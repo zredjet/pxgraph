@@ -1,0 +1,312 @@
+{
+  "version": 1,
+  "description": "96x64 6F オーロラと天空浮遊城砦（Phase 27: draw.sky［100番目ノード］極光カーテン＆三日月星空 + draw.rock 天空浮遊島＋鋭利ファセット3D法線 + draw.arch ゴシック城壁 + draw.flora そよぐ崖草 + vfx.waterfall 落下滝 + bridgeRamp + pixel.bloom + pixel.rimlight）",
+  "canvas": {
+    "size": [96, 64],
+    "frames": 6,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [48, 58]
+  },
+  "params": {
+    "shadowAnchor": { "type": "color", "value": "#10142a", "label": "共通影アンカー色" },
+    "lightAnchor": { "type": "color", "value": "#eef8ff", "label": "共通光源アンカー色" },
+    "skyColor": { "type": "color", "value": "#1e3a68", "label": "夜空のベース色" },
+    "auroraColor": { "type": "color", "value": "#48e2b6", "label": "オーロラの主色" },
+    "rockColor": { "type": "color", "value": "#646c88", "label": "浮遊島・城壁の岩色" },
+    "turfColor": { "type": "color", "value": "#4ea466", "label": "島天板の草・雪色" },
+    "warmColor": { "type": "color", "value": "#ffcf68", "label": "城砦窓・月の黄金光色" }
+  },
+  "palette": {
+    "ink": "#0e1022",
+    "sky": "bridgeRamp($skyColor, 4, $shadowAnchor, $lightAnchor, 0.14, 0.48)",
+    "aurora": "oklchRamp($auroraColor, 4, -24, 28, 0.44, 0.90)",
+    "rock": "bridgeRamp($rockColor, 4, $shadowAnchor, $lightAnchor, 0.22, 0.80)",
+    "turf": "bridgeRamp($turfColor, 3, $shadowAnchor, $lightAnchor, 0.28, 0.84)",
+    "water": "bridgeRamp(#4cb8e8, 3, $shadowAnchor, $lightAnchor, 0.36, 0.92)",
+    "warm": "oklchRamp($warmColor, 3, -14, 12, 0.56, 0.98)"
+  },
+  "variants": {
+    "crimson": {
+      "skyColor": "#3a1e44",
+      "auroraColor": "#ff6c88",
+      "rockColor": "#6a5c74",
+      "turfColor": "#c88648",
+      "warmColor": "#ffe684"
+    },
+    "winter": {
+      "skyColor": "#182c5c",
+      "auroraColor": "#72c4ff",
+      "rockColor": "#5c7094",
+      "turfColor": "#d2ebff",
+      "warmColor": "#ffd884"
+    }
+  },
+  "nodes": {
+    "skyBg": {
+      "type": "draw.sky",
+      "style": "aurora",
+      "skyRamp": "@sky",
+      "accentRamp": "@aurora",
+      "celestial": true,
+      "celestialX": 78,
+      "celestialY": 15,
+      "celestialRadius": 5,
+      "moonPhase": 0.46,
+      "celestialColor": "@warm[2]",
+      "stars": 0.65,
+      "twinkle": true,
+      "auroraBands": 2,
+      "auroraSpeed": 1,
+      "dither": "none",
+      "tile": true,
+      "emissive": 175,
+      "seed": 5
+    },
+    "lowMist": {
+      "type": "draw.cloud",
+      "in": "skyBg",
+      "style": "stratus",
+      "cx": 48,
+      "cy": 54,
+      "width": 74,
+      "height": 8,
+      "puffs": 7,
+      "flatBottom": 0.88,
+      "dither": "none",
+      "scroll": 0,
+      "ramp": "@sky",
+      "seed": 9
+    },
+    "floatingIsland": {
+      "type": "draw.rock",
+      "style": "floatingIsland",
+      "x": 18,
+      "y": 26,
+      "w": 58,
+      "h": 31,
+      "ramp": "@rock",
+      "capRamp": "@turf",
+      "capThickness": 4,
+      "strata": 0.62,
+      "roots": true,
+      "cracks": 0.34,
+      "bobAmp": 0,
+      "height": 195,
+      "writeNormal": true,
+      "seed": 3
+    },
+    "citadelWall": {
+      "type": "draw.arch",
+      "style": "battlement",
+      "x": 32,
+      "y": 18,
+      "w": 28,
+      "h": 13,
+      "spokes": 5,
+      "ramp": "@rock",
+      "writeNormal": true,
+      "seed": 2
+    },
+    "citadelSpire": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [46, 17], "size": [10, 15], "r2": 1 },
+        { "kind": "polygon", "op": "union", "points": [[46, 6], [53, 13], [39, 13]] },
+        { "kind": "roundedBox", "op": "union", "pos": [35, 19], "size": [6, 11], "r2": 0.8 },
+        { "kind": "polygon", "op": "union", "points": [[35, 10], [39, 15], [31, 15]] },
+        { "kind": "roundedBox", "op": "union", "pos": [57, 20], "size": [6, 9], "r2": 0.8 },
+        { "kind": "polygon", "op": "union", "points": [[57, 12], [61, 16], [53, 16]] }
+      ],
+      "ramp": "@rock",
+      "profile": "bevel",
+      "bevelPx": 2,
+      "height": 225,
+      "writeNormal": true
+    },
+    "citadelWindows": {
+      "type": "draw.grid",
+      "x": 34,
+      "y": 15,
+      "rows": [
+        "...........WW.............",
+        "...........WW.............",
+        "...........WW.............",
+        "..........................",
+        ".GG........WW........GG...",
+        ".GG........WW........GG...",
+        "...........GG.............",
+        "...........GG............."
+      ],
+      "legend": {
+        "W": "@warm[2]",
+        "G": "@warm[1]"
+      }
+    },
+    "ridgeGrass": {
+      "type": "draw.flora",
+      "style": "grass",
+      "x": 20,
+      "y": 21,
+      "w": 14,
+      "h": 10,
+      "ramp": "@turf",
+      "accentRamp": "@turf",
+      "count": 4,
+      "density": 0.8,
+      "swayAmp": 0.7,
+      "swayCycles": 1,
+      "writeNormal": true,
+      "seed": 4
+    },
+    "islandMerged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "floatingIsland" },
+        { "in": "citadelWall" },
+        { "in": "citadelSpire" },
+        { "in": "ridgeGrass" }
+      ]
+    },
+    "islandShaded": {
+      "type": "pixel.shade",
+      "in": "islandMerged",
+      "light": [-0.58, -0.72],
+      "ao": 0.38,
+      "dither": "none",
+      "bounceDir": [0.1, -0.85],
+      "bounceColor": "@aurora[2]",
+      "bounceStrength": 0.28,
+      "snapLightsToPalette": true
+    },
+    "islandCreased": {
+      "type": "pixel.crease",
+      "in": "islandShaded",
+      "mode": "selective",
+      "shadowSideOnly": true,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "islandWithLights": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "islandCreased" },
+        { "in": "citadelWindows" }
+      ]
+    },
+    "islandOutlined": {
+      "type": "pixel.outline",
+      "in": "islandWithLights",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "islandRimmed": {
+      "type": "pixel.rimlight",
+      "in": "islandOutlined",
+      "light": [0.35, -0.92],
+      "color": "@aurora[2]",
+      "strength": 0.72,
+      "rimWidth": 1,
+      "spread": 0.44,
+      "skipOutline": true,
+      "softenOutline": true,
+      "emissive": 95,
+      "snapToPalette": true
+    },
+    "falls": {
+      "type": "vfx.waterfall",
+      "x": 58,
+      "y": 31,
+      "w": 5,
+      "h": 26,
+      "ramp": "@water",
+      "foamColor": "@aurora[2]",
+      "streams": 2,
+      "cycles": 1,
+      "splashHeight": 4,
+      "edgeFoam": true,
+      "seed": 7
+    },
+    "winGlow": {
+      "type": "pixel.glow",
+      "in": "citadelWindows",
+      "color": "@warm[1]",
+      "radius": 1
+    },
+    "composed": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "lowMist" },
+        { "in": "islandRimmed" },
+        { "in": "falls" },
+        { "in": "winGlow" }
+      ]
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "composed",
+      "source": "emissive",
+      "radius": 2,
+      "intensity": "0.52 + 0.14 * sin(t * TAU)",
+      "starLength": 0,
+      "tint": "@aurora[2]",
+      "insideOnly": true,
+      "dither": "none",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cardMask": {
+      "type": "draw.rect",
+      "x": 4,
+      "y": 4,
+      "w": 88,
+      "h": 56,
+      "radius": 10,
+      "color": "@ink"
+    },
+    "framedCard": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "bloomed" },
+        { "in": "cardMask", "mode": "mask" }
+      ]
+    },
+    "cardOutlined": {
+      "type": "pixel.outline",
+      "in": "framedCard",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "cleanedDoubles": {
+      "type": "pixel.cleanup",
+      "in": "cardOutlined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cleanedDoubles",
+      "removeOrphans": true,
+      "cleanDoubles": false
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 3
+    }
+  }
+}

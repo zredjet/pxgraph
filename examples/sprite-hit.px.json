@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "description": "既存スプライトシート（slime-sheet.png）の加工例：色相変更＋白縁取り＋被弾白フラッシュ",
+  "canvas": { "size": [28, 28], "frames": 6, "fps": 8, "loop": true, "tile": false, "allowSemiAlpha": true },
+  "palette": {
+    "rim": "$outlineColor"
+  },
+  "params": {
+    "hueShift": { "type": "number", "value": 160, "min": -180, "max": 180, "label": "色相回転（度）" },
+    "outlineColor": { "type": "color", "value": "#ffffff", "label": "縁取りの色" }
+  },
+  "nodes": {
+    "src": {
+      "type": "image.load",
+      "file": "assets/slime-sheet.png",
+      "cellCols": 6,
+      "cellRows": 1,
+      "cell": "frame",
+      "center": true
+    },
+    "hit": {
+      "type": "pixel.paletteSwap",
+      "in": "src",
+      "hueShift": "$hueShift",
+      "flash": { "keys": [[0, 0, "step"], [0.33, 0.85, "step"], [0.5, 0.4, "step"], [0.66, 0, "step"]] }
+    },
+    "lined": { "type": "pixel.outline", "in": "hit", "mode": "solid", "connectivity": 4, "color": "@rim" },
+    "out": { "type": "output.sheet", "in": "lined" },
+    "gif": { "type": "output.gif", "in": "lined", "scale": 4, "loop": true }
+  }
+}

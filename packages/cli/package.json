@@ -1,0 +1,13 @@
+{
+  "name": "pxgraph",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "pxgraph": "./dist/pxgraph.js"
+  },
+  "dependencies": {
+    "@pxgraph/core": "workspace:*"
+  }
+}

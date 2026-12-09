@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "description": "48x48 6F 聖堂ステンドグラス・レリックランタン（Phase 21: composite.layers v2 multiply 格子影＆screen 光暈＆clip ガラス模様 + pixel.bloom 十字スターグレア光学ブルーム + pixel.rimlight 月光逆光リムライト）",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [24, 43]
+  },
+  "params": {
+    "ironColor": { "type": "color", "value": "#58627a", "label": "錬鉄フレーム色" },
+    "goldColor": { "type": "color", "value": "#d8a64a", "label": "真鍮装飾色" },
+    "flameColor": { "type": "color", "value": "#ff9e34", "label": "聖火の炎色" },
+    "moonRimColor": { "type": "color", "value": "#78d2ff", "label": "月光リムライト色" }
+  },
+  "palette": {
+    "shadowAnchor": "#16142a",
+    "lightAnchor": "#fff4cc",
+    "ink": "#141022",
+    "iron": "bridgeRamp($ironColor, 4, @shadowAnchor, @lightAnchor, 0.20, 0.78)",
+    "gold": "bridgeRamp($goldColor, 3, @shadowAnchor, @lightAnchor, 0.30, 0.92)",
+    "flame": "oklchRamp($flameColor, 4, -22, 18, 0.38, 0.98)",
+    "moon": "oklchRamp($moonRimColor, 3, -16, 10, 0.44, 0.94)"
+  },
+  "variants": {
+    "amethyst": {
+      "ironColor": "#544c72",
+      "goldColor": "#d2b6d8",
+      "flameColor": "#cc58ff",
+      "moonRimColor": "#82e4ff"
+    },
+    "emerald": {
+      "ironColor": "#486460",
+      "goldColor": "#d8ba68",
+      "flameColor": "#3ee688",
+      "moonRimColor": "#ffe28a"
+    }
+  },
+  "nodes": {
+    "glassChamber": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [24, 27], "size": [14, 15], "r2": 2 }
+      ],
+      "ramp": "@flame",
+      "profile": "dome",
+      "bevelPx": 5,
+      "writeNormal": true
+    },
+    "innerFlame": {
+      "type": "vfx.flame",
+      "cx": 24,
+      "baseY": 33,
+      "width": 7,
+      "height": 11,
+      "ramp": "@flame",
+      "seed": 5
+    },
+    "mullionPattern": {
+      "type": "pattern.checker",
+      "cellW": 3,
+      "cellH": 3,
+      "colorA": "@iron[1]",
+      "colorB": "@flame[3]"
+    },
+    "glassLit": {
+      "type": "composite.layers",
+      "snapToPalette": true,
+      "layers": [
+        { "in": "glassChamber", "offset": [0, 0] },
+        { "in": "mullionPattern", "mode": "multiply", "opacity": 0.32, "snapToPalette": true },
+        { "in": "innerFlame", "mode": "clip", "opacity": 1.0, "snapToPalette": true }
+      ]
+    },
+    "ironFrame": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "ring", "pos": [24, 9], "r": 3.4, "r2": 1.2 },
+        { "kind": "polygon", "op": "smoothUnion", "smoothK": 1.2, "points": [[14, 19], [24, 11], [34, 19]] },
+        { "kind": "roundedBox", "op": "union", "pos": [24, 19], "size": [22, 3], "r2": 1 },
+        { "kind": "roundedBox", "op": "union", "pos": [24, 36], "size": [20, 3], "r2": 1 },
+        { "kind": "polygon", "op": "smoothUnion", "smoothK": 1.0, "points": [[18, 37], [30, 37], [24, 43]] },
+        { "kind": "box", "op": "union", "pos": [16, 27], "size": [2.2, 16] },
+        { "kind": "box", "op": "union", "pos": [32, 27], "size": [2.2, 16] },
+        { "kind": "box", "op": "union", "pos": [24, 27], "size": [1.4, 16] }
+      ],
+      "ramp": "@iron",
+      "profile": "dome",
+      "bevelPx": 2,
+      "writeNormal": true
+    },
+    "goldTrim": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [24, 19], "size": [18, 1.8], "r2": 0.6 },
+        { "kind": "roundedBox", "op": "union", "pos": [24, 36], "size": [16, 1.8], "r2": 0.6 },
+        { "kind": "circle", "op": "union", "pos": [24, 12], "r": 1.8 }
+      ],
+      "ramp": "@gold",
+      "profile": "dome",
+      "bevelPx": 1,
+      "writeNormal": true
+    },
+    "lanternBody": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "glassLit", "offset": [0, 0] },
+        { "in": "ironFrame", "offset": [0, 0] },
+        { "in": "goldTrim", "offset": [0, 0] }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "lanternBody",
+      "light": [-0.58, -0.82],
+      "materials": {
+        "@iron": "chrome",
+        "@gold": "metal"
+      },
+      "dither": "blueNoise",
+      "pointLight": [24, 27],
+      "pointZ": 8,
+      "pointRadius": 18,
+      "pointColor": "$flameColor",
+      "pointStrength": "0.52 + 0.22 * sin(t * TAU)",
+      "snapLightsToPalette": true
+    },
+    "lightHaloWash": {
+      "type": "draw.ellipse",
+      "x": 14,
+      "y": 17,
+      "w": 20,
+      "h": 20,
+      "color": "@flame[2]"
+    },
+    "screenLit": {
+      "type": "composite.layers",
+      "snapToPalette": true,
+      "layers": [
+        { "in": "shaded", "offset": [0, 0] },
+        { "in": "lightHaloWash", "mode": "screen", "opacity": "0.22 + 0.10 * sin(t * TAU)", "dither": "blueNoise", "snapToPalette": true }
+      ]
+    },
+    "creased": {
+      "type": "pixel.crease",
+      "in": "screenLit",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "creased",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "outlined",
+      "source": "emissive",
+      "radius": 5,
+      "intensity": "0.72 + 0.24 * sin(t * TAU)",
+      "starLength": "round(5 + 2 * sin(t * TAU))",
+      "starAngle": 0,
+      "tint": "@flame[2]",
+      "dither": "blueNoise",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "moonRim": {
+      "type": "pixel.rimlight",
+      "in": "bloomed",
+      "light": [-0.82, -0.58],
+      "color": "@moon[2]",
+      "strength": 0.84,
+      "rimWidth": 1,
+      "spread": 0.36,
+      "skipOutline": true,
+      "softenOutline": true,
+      "emissive": 0,
+      "snapToPalette": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "moonRim",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

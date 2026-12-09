@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "description": "聖域の村広場（320x192 6F HD-2D シーン合成：4層パララックス・47枚オートタイル島・Yソート建築＆VFX・継承パーティ3職業・6点光源・日本語RPG HUD）",
+  "canvas": {
+    "size": [320, 192],
+    "frames": 6,
+    "fps": 8,
+    "loop": true
+  },
+  "tileSize": 16,
+  "background": "#1d2648",
+  "camera": {
+    "x": 0,
+    "y": 0
+  },
+  "parallax": {
+    "graph": "../parallax-horizon.px.json",
+    "variant": "daylight",
+    "y": 0,
+    "scrollSpeed": 1,
+    "repeatX": true
+  },
+  "tilesets": {
+    "water": {
+      "graph": "../verification/water-tile.px.json",
+      "mode": "single"
+    },
+    "island": {
+      "graph": "../cliff-island-autotile.px.json",
+      "mode": "autotile47",
+      "solid": true
+    }
+  },
+  "tilemaps": [
+    {
+      "name": "sea",
+      "offset": [0, 48],
+      "z": 0,
+      "legend": { "~": "water", ".": null },
+      "rows": [
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~"
+      ]
+    },
+    {
+      "name": "sanctuary_island",
+      "offset": [0, 48],
+      "z": 1,
+      "legend": { "#": "island", ".": null },
+      "rows": [
+        "....................",
+        "..################..",
+        ".##################.",
+        ".##################.",
+        ".##################.",
+        "..################..",
+        "....############....",
+        "....................",
+        "...................."
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "id": "tree_west",
+      "graph": "../ancient-tree.px.json",
+      "x": 42,
+      "y": 98,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "cottage",
+      "graph": "../rpg-cottage.px.json",
+      "x": 96,
+      "y": 108,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "obelisk",
+      "graph": "../storm-obelisk.px.json",
+      "x": 236,
+      "y": 100,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "tree_east",
+      "graph": "../ancient-tree.px.json",
+      "x": 280,
+      "y": 112,
+      "anchor": "bottom-center",
+      "flipX": true
+    },
+    {
+      "id": "fountain",
+      "graph": "../fountain-plaza.px.json",
+      "x": 168,
+      "y": 120,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "campfire",
+      "graph": "../campfire-vfx.px.json",
+      "x": 74,
+      "y": 140,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "rogue",
+      "graph": "../hero-rogue.px.json",
+      "x": 112,
+      "y": 138,
+      "anchor": "bottom-center",
+      "clip": "idle"
+    },
+    {
+      "id": "mage",
+      "graph": "../hero-mage.px.json",
+      "x": 208,
+      "y": 140,
+      "anchor": "bottom-center",
+      "clip": "cast",
+      "flipX": true
+    },
+    {
+      "id": "shrine",
+      "graph": "../crystal-shrine.px.json",
+      "x": 258,
+      "y": 146,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "hero_walker",
+      "graph": "../hero-base.px.json",
+      "x": { "from": 136, "to": 166, "ease": "linear" },
+      "y": 152,
+      "anchor": "bottom-center",
+      "clip": "walk"
+    }
+  ],
+  "hud": [
+    {
+      "id": "portrait",
+      "graph": "../rpg-portrait-heroine.px.json",
+      "x": 4,
+      "y": 2,
+      "clip": "happy"
+    },
+    {
+      "id": "status_hud",
+      "graph": "../rpg-hud-jp.px.json",
+      "x": 54,
+      "y": 2
+    }
+  ],
+  "lighting": {
+    "enabled": true,
+    "preset": "twilight",
+    "bloom": 0.62,
+    "bloomRadius": 2,
+    "lights": [
+      {
+        "id": "campfire_light",
+        "x": 74,
+        "y": 128,
+        "z": 16,
+        "radius": 68,
+        "color": "#ff9e44",
+        "intensity": 1.15,
+        "flicker": 0.22
+      },
+      {
+        "id": "cottage_window",
+        "x": 96,
+        "y": 90,
+        "z": 14,
+        "radius": 52,
+        "color": "#ffd278",
+        "intensity": 0.8,
+        "flicker": 0.08
+      },
+      {
+        "id": "fountain_glow",
+        "x": 168,
+        "y": 104,
+        "z": 18,
+        "radius": 58,
+        "color": "#6ce4ff",
+        "intensity": 0.72,
+        "flicker": 0.1
+      },
+      {
+        "id": "obelisk_arc",
+        "x": 236,
+        "y": 78,
+        "z": 20,
+        "radius": 64,
+        "color": "#8cb8ff",
+        "intensity": 0.92,
+        "flicker": 0.32
+      },
+      {
+        "id": "shrine_crystal",
+        "x": 258,
+        "y": 128,
+        "z": 18,
+        "radius": 62,
+        "color": "#78f2ff",
+        "intensity": 0.85,
+        "flicker": 0.12
+      },
+      {
+        "id": "mage_spell",
+        "x": 200,
+        "y": 118,
+        "z": 16,
+        "radius": 44,
+        "color": "#d078ff",
+        "intensity": 0.82,
+        "flicker": 0.16
+      }
+    ]
+  }
+}

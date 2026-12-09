@@ -1,0 +1,383 @@
+{
+  "version": 1,
+  "description": "36x36 モジュラー着せ替え勇者（rig v2 回転継承＋2ボーンIK腕＋バネ遅延マント・draw.ribbon・xform.shear・4スロット分割・ソケット＆ヒットボックス・HD-2D 3チャンネル出力）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [36, 36],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [18, 32]
+  },
+  "palette": {
+    "skin": [
+      "darken($skinColor, 0.28)",
+      "darken($skinColor, 0.1)",
+      "$skinColor",
+      "lighten($skinColor, 0.16)"
+    ],
+    "armor": "ramp($armorColor, 4)",
+    "cape": "ramp($capeColor, 4)",
+    "blade": "ramp($bladeColor, 4)"
+  },
+  "params": {
+    "skinColor": { "type": "color", "value": "#f0c4a0", "label": "肌の色" },
+    "armorColor": { "type": "color", "value": "#6b84b8", "label": "鎧の色" },
+    "capeColor": { "type": "color", "value": "#c9384a", "label": "マントの色" },
+    "bladeColor": { "type": "color", "value": "#68d8f8", "label": "魔剣の色" }
+  },
+  "vars": {
+    "bob": "round(sin(t * TAU) * 1.2)",
+    "stride": "round(sin(t * TAU) * 2)",
+    "lean": "sin(t * TAU) * 0.08"
+  },
+  "rig": {
+    "torso": {
+      "offset": [18, "20 + $bob"],
+      "angle": "sin(t * TAU) * 4"
+    },
+    "head": {
+      "parent": "torso",
+      "offset": [0, -7],
+      "angle": "sin(t * TAU - 0.5) * 3"
+    },
+    "shoulderR": {
+      "parent": "torso",
+      "offset": [4, -2]
+    },
+    "elbowR": {
+      "parent": "shoulderR",
+      "ik": {
+        "target": ["25 + sin(t * TAU) * 1.8", "19 - cos(t * TAU) * 3.5"],
+        "len1": 4,
+        "len2": 4,
+        "bend": 1
+      }
+    },
+    "handR": {
+      "parent": "elbowR",
+      "offset": [4, 0]
+    },
+    "capeAnchor": {
+      "parent": "torso",
+      "offset": [-4, -2],
+      "spring": { "stiffness": 0.32, "damping": 0.55 }
+    }
+  },
+  "slots": {
+    "cape": { "node": "capeSlot", "z": 0 },
+    "body": { "node": "bodySlot", "z": 1 },
+    "armor": { "node": "armorSlot", "z": 2 },
+    "weapon": { "node": "weaponSlot", "z": 3 }
+  },
+  "sockets": {
+    "handR": { "bone": "handR", "offset": [0, 0] },
+    "headTop": { "bone": "head", "offset": [0, -5] },
+    "capeBase": { "bone": "capeAnchor", "offset": [0, 0] }
+  },
+  "hitboxes": {
+    "hurt": { "kind": "hurtbox", "node": "bodyAndArmor", "pad": 0 },
+    "attack": { "kind": "hitbox", "node": "swordGlow", "pad": 1, "visible": "gte(frame, 1) * lte(frame, 3)" },
+    "feet": { "kind": "collider", "rect": [14, 29, 8, 4] }
+  },
+  "variants": {
+    "paladin": { "armorColor": "#6b84b8", "capeColor": "#c9384a", "bladeColor": "#68d8f8" },
+    "emerald": { "armorColor": "#4f8f5b", "capeColor": "#d4a63a", "bladeColor": "#8cf07c" },
+    "shadow": { "armorColor": "#4b4566", "capeColor": "#883496", "bladeColor": "#ff6bb8" }
+  },
+  "nodes": {
+    "capeRaw": {
+      "type": "draw.ribbon",
+      "from": ["$rig_capeAnchor_x", "$rig_capeAnchor_y"],
+      "to": ["9 + round(sin(t * TAU) * 1.2)", "27 + $bob"],
+      "widthStart": 4.2,
+      "widthEnd": 5.8,
+      "waveAmp": 1.6,
+      "waveFreq": 1.1,
+      "cycles": 1,
+      "sag": 1.8,
+      "style": "cloth",
+      "ramp": "@cape",
+      "height": 150
+    },
+    "capeShaded": {
+      "type": "pixel.shade",
+      "in": "capeRaw",
+      "material": "cloth",
+      "ambient": 0.54,
+      "strength": 1.05
+    },
+    "capeSlot": {
+      "type": "pixel.outline",
+      "in": "capeShaded",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+
+    "legL": {
+      "type": "draw.capsule",
+      "from": [16, "24 + $bob"],
+      "to": ["15 - $stride", 30],
+      "rStart": 1.7,
+      "rEnd": 1.6,
+      "ramp": "@armor",
+      "height": 175
+    },
+    "legR": {
+      "type": "draw.capsule",
+      "from": [20, "24 + $bob"],
+      "to": ["21 + $stride", 30],
+      "rStart": 1.7,
+      "rEnd": 1.6,
+      "ramp": "@armor",
+      "height": 182
+    },
+    "headShape": {
+      "type": "draw.ellipse",
+      "x": "round($rig_head_x) - 4",
+      "y": "round($rig_head_y) - 4",
+      "w": 9,
+      "h": 8,
+      "ramp": "@skin",
+      "profile": "dome",
+      "height": 215
+    },
+    "faceDetails": {
+      "type": "draw.grid",
+      "x": "round($rig_head_x) - 2",
+      "y": "round($rig_head_y) - 1",
+      "rows": [
+        "k.k.",
+        "k.k."
+      ],
+      "legend": { "k": "@ink" },
+      "height": 230
+    },
+    "armUpper": {
+      "type": "draw.capsule",
+      "from": ["$rig_shoulderR_x", "$rig_shoulderR_y"],
+      "to": ["$rig_elbowR_x", "$rig_elbowR_y"],
+      "rStart": 1.5,
+      "rEnd": 1.4,
+      "ramp": "@armor",
+      "height": 195
+    },
+    "armLower": {
+      "type": "draw.capsule",
+      "from": ["$rig_elbowR_x", "$rig_elbowR_y"],
+      "to": ["$rig_handR_x", "$rig_handR_y"],
+      "rStart": 1.4,
+      "rEnd": 1.3,
+      "ramp": "@skin",
+      "height": 205
+    },
+    "bodyRaw": {
+      "type": "composite.layers",
+      "layers": ["legL", "legR", "headShape", "faceDetails", "armUpper", "armLower"]
+    },
+    "bodyShaded": {
+      "type": "pixel.shade",
+      "in": "bodyRaw",
+      "material": "matte",
+      "ambient": 0.58,
+      "ao": 0.3
+    },
+    "bodySlot": {
+      "type": "pixel.outline",
+      "in": "bodyShaded",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+
+    "chestPlate": {
+      "type": "draw.rect",
+      "x": "round($rig_torso_x) - 4",
+      "y": "round($rig_torso_y) - 3",
+      "w": 9,
+      "h": 7,
+      "radius": 2,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 225
+    },
+    "helmet": {
+      "type": "draw.ellipse",
+      "x": "round($rig_head_x) - 5",
+      "y": "round($rig_head_y) - 5",
+      "w": 11,
+      "h": 5,
+      "taperTop": 0.25,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 235
+    },
+    "plume": {
+      "type": "draw.ribbon",
+      "from": ["$rig_head_x", "$rig_head_y - 5"],
+      "to": ["$rig_head_x - 6", "$rig_head_y - 3"],
+      "widthStart": 2.4,
+      "widthEnd": 1.2,
+      "waveAmp": 1.1,
+      "cycles": 1,
+      "sag": 0.6,
+      "style": "tail",
+      "ramp": "@cape",
+      "height": 220
+    },
+    "belt": {
+      "type": "draw.rect",
+      "x": "round($rig_torso_x) - 4",
+      "y": "round($rig_torso_y) + 2",
+      "w": 9,
+      "h": 2,
+      "color": "@gold[2]",
+      "height": 232
+    },
+    "armorRaw": {
+      "type": "composite.layers",
+      "layers": ["chestPlate", "belt", "helmet", "plume"]
+    },
+    "armorShaded": {
+      "type": "pixel.shade",
+      "in": "armorRaw",
+      "material": "metal",
+      "ambient": 0.54,
+      "specular": 0.45,
+      "ao": 0.4
+    },
+    "armorSlot": {
+      "type": "pixel.outline",
+      "in": "armorShaded",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+
+    "swordGrip": {
+      "type": "draw.rect",
+      "x": "round($rig_handR_x) - 1",
+      "y": "round($rig_handR_y) - 1",
+      "w": 3,
+      "h": 3,
+      "color": "@gold[2]",
+      "height": 236
+    },
+    "swordBlade": {
+      "type": "draw.capsule",
+      "from": ["$rig_handR_x", "$rig_handR_y - 1"],
+      "to": ["$rig_handR_x + 2 + round(sin(t * TAU) * 1.2)", "$rig_handR_y - 10"],
+      "rStart": 1.4,
+      "rEnd": 0.9,
+      "ramp": "@blade",
+      "height": 248
+    },
+    "swordRaw": {
+      "type": "composite.layers",
+      "layers": ["swordBlade", "swordGrip"]
+    },
+    "swordShaded": {
+      "type": "pixel.shade",
+      "in": "swordRaw",
+      "material": "gem",
+      "ambient": 0.56,
+      "specular": 0.65
+    },
+    "swordLined": {
+      "type": "pixel.outline",
+      "in": "swordShaded",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "swordGlow": {
+      "type": "pixel.glow",
+      "in": "swordLined",
+      "mask": "swordBlade",
+      "ramp": "@blade",
+      "radius": 2,
+      "intensity": 0.72,
+      "mode": "dither",
+      "innerBoost": 0,
+      "surfaceTint": 0.2,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "weaponSlot": {
+      "type": "pixel.cleanup",
+      "in": "swordGlow",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+
+    "bodyAndArmor": {
+      "type": "composite.layers",
+      "layers": ["bodyRaw", "armorRaw"]
+    },
+    "heroRaw": {
+      "type": "composite.layers",
+      "layers": ["capeRaw", "bodyRaw", "armorRaw", "swordRaw"]
+    },
+    "heroLeaned": {
+      "type": "xform.shear",
+      "in": "heroRaw",
+      "shearX": "$lean",
+      "anchor": "bottom"
+    },
+    "heroShaded": {
+      "type": "pixel.shade",
+      "in": "heroLeaned",
+      "material": "metal",
+      "ambient": 0.54,
+      "ao": 0.42,
+      "specular": 0.38
+    },
+    "heroLined": {
+      "type": "pixel.outline",
+      "in": "heroShaded",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "heroGlow": {
+      "type": "pixel.glow",
+      "in": "heroLined",
+      "mask": "swordBlade",
+      "ramp": "@blade",
+      "radius": 2,
+      "intensity": 0.68,
+      "mode": "dither",
+      "innerBoost": 0,
+      "surfaceTint": 0.22,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "heroGlow",
+      "mode": "ground",
+      "groundY": 31
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "shadowed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "normalStrength": 2.2,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

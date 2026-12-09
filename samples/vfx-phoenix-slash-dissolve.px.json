@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "description": "48x48 8F 不死鳥斬撃＆炎上崩壊 VFX（Phase 20: vfx.slash 三日月斬撃波 + vfx.impact 衝撃波＆十字星スパーク + vfx.dissolve burn 発光エンバー燃焼崩壊 + bridgeRamp 統一パレット + HD-2D 発光マップ）",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 8,
+    "fps": 10,
+    "loop": false,
+    "tile": false,
+    "anchor": [24, 42]
+  },
+  "params": {
+    "armorColor": { "type": "color", "value": "#586888", "label": "標的紋章の鋼色" },
+    "goldColor": { "type": "color", "value": "#e2ae48", "label": "標的装飾の金色" },
+    "slashColor": { "type": "color", "value": "#ff6a28", "label": "斬撃・燃焼の炎色" },
+    "coreColor": { "type": "color", "value": "#fffce6", "label": "閃光ハイライト芯色" }
+  },
+  "palette": {
+    "shadowAnchor": "#1a1430",
+    "lightAnchor": "#fff4cc",
+    "ink": "#141022",
+    "armor": "bridgeRamp($armorColor, 4, @shadowAnchor, @lightAnchor, 0.24, 0.84)",
+    "gold": "bridgeRamp($goldColor, 3, @shadowAnchor, @lightAnchor, 0.34, 0.94)",
+    "flame": "oklchRamp($slashColor, 4, -20, 18, 0.32, 0.96)",
+    "core": "$coreColor"
+  },
+  "variants": {
+    "frost": {
+      "armorColor": "#4c5c78",
+      "goldColor": "#b8cce2",
+      "slashColor": "#3cd4ff",
+      "coreColor": "#eefcff"
+    },
+    "void": {
+      "armorColor": "#4e466c",
+      "goldColor": "#d2a8e8",
+      "slashColor": "#c846ff",
+      "coreColor": "#fff0ff"
+    }
+  },
+  "nodes": {
+    "crestBody": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [24, 24], "size": [18, 22], "r2": 4 },
+        { "kind": "polygon", "op": "smoothUnion", "smoothK": 2.4, "points": [[15, 29], [33, 29], [24, 41]] },
+        { "kind": "star", "op": "smoothUnion", "smoothK": 1.8, "pos": [24, 13], "r": 7.5, "r2": 3.8, "spikes": 4 },
+        { "kind": "circle", "op": "smoothSubtract", "smoothK": 1.2, "pos": [15, 13], "r": 3.4 },
+        { "kind": "circle", "op": "smoothSubtract", "smoothK": 1.2, "pos": [33, 13], "r": 3.4 }
+      ],
+      "ramp": "@armor",
+      "profile": "dome",
+      "bevelPx": 5,
+      "writeNormal": true
+    },
+    "crestEmblem": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "ring", "pos": [24, 24], "r": 5.2, "r2": 1.5 },
+        { "kind": "capsule", "op": "smoothUnion", "smoothK": 1.0, "pos": [24, 16], "to": [24, 33], "r": 1.5, "r2": 1.1 }
+      ],
+      "ramp": "@gold",
+      "profile": "dome",
+      "bevelPx": 2,
+      "writeNormal": true
+    },
+    "crestMerged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "crestBody", "offset": [0, 0] },
+        { "in": "crestEmblem", "offset": [0, 0] }
+      ]
+    },
+    "crestShaded": {
+      "type": "pixel.shade",
+      "in": "crestMerged",
+      "light": [-0.65, -0.82],
+      "materials": {
+        "@armor": "chrome",
+        "@gold": "metal"
+      },
+      "dither": "blueNoise",
+      "pointLight": [26, 22],
+      "pointZ": 10,
+      "pointRadius": 22,
+      "pointColor": "$slashColor",
+      "pointStrength": "0.25 + 0.55 * sin(t * PI)",
+      "snapLightsToPalette": true
+    },
+    "crestLined": {
+      "type": "pixel.outline",
+      "in": "crestShaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "dissolved": {
+      "type": "vfx.dissolve",
+      "in": "crestLined",
+      "mode": "burn",
+      "progress": "0.04 + t * 0.44",
+      "direction": "bottomUp",
+      "edgeWidth": 0.16,
+      "noiseScale": 3.4,
+      "scatterDist": 7,
+      "ramp": "@flame",
+      "edgeColor": "@core",
+      "emissive": 245,
+      "seed": 7
+    },
+    "slashed": {
+      "type": "vfx.slash",
+      "in": "dissolved",
+      "cx": 24,
+      "cy": 24,
+      "rx": 19,
+      "ry": 15,
+      "startAngle": -148,
+      "sweep": 230,
+      "progress": "0.14 + t * 0.78",
+      "thickness": 6.5,
+      "taper": 0.82,
+      "streaks": 3,
+      "sparks": 5,
+      "ramp": "@flame",
+      "coreColor": "@core",
+      "emissive": 250,
+      "seed": 3
+    },
+    "impacted": {
+      "type": "vfx.impact",
+      "in": "slashed",
+      "mode": "burst",
+      "cx": 26,
+      "cy": 21,
+      "radius": 16,
+      "progress": "0.18 + t * 0.70",
+      "rays": 8,
+      "ringThickness": 1.6,
+      "squashY": 0.76,
+      "rotation": 18,
+      "ramp": "@flame",
+      "coreColor": "@core",
+      "emissive": 255,
+      "seed": 5
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "impacted",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "fx-slash",
+  "source": "assets/v2/fx-slash.px.json",
+  "image": "fx-slash.sheet.png",
+  "guid": "2aab1535c9623fb8dbabb62cbb7e514d",
+  "pixelsPerUnit": 16,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    192,
+    32
+  ],
+  "frameSize": [
+    32,
+    32
+  ],
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "fps": 9,
+  "loop": false,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_EmissionMap",
+      "file": "fx-slash.emissive.png",
+      "guid": "0d436d41daaee5159c39217f8cf3ba04"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "fx-slash_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-slash_01",
+      "rect": {
+        "x": 32,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-slash_02",
+      "rect": {
+        "x": 64,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-slash_03",
+      "rect": {
+        "x": 96,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-slash_04",
+      "rect": {
+        "x": 128,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-slash_05",
+      "rect": {
+        "x": 160,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "waterfall-cliff",
+  "source": "assets/v2/waterfall-cliff.px.json",
+  "image": "waterfall-cliff.sheet.png",
+  "guid": "9902ec43dda2991a4cbcfcde4128e605",
+  "pixelsPerUnit": 32,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    288,
+    48
+  ],
+  "frameSize": [
+    48,
+    48
+  ],
+  "pivot": [
+    0.5,
+    0.0625
+  ],
+  "fps": 10,
+  "loop": true,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_NormalMap",
+      "file": "waterfall-cliff.normal.png",
+      "guid": "8540ec3171b495b9f0cef81b5b0d2dc2"
+    },
+    {
+      "name": "_MaskTex",
+      "file": "waterfall-cliff.specular.png",
+      "guid": "029da1a12e7ae9a6b4e62f444a70c307"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "waterfall-cliff_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0625
+      }
+    },
+    {
+      "name": "waterfall-cliff_01",
+      "rect": {
+        "x": 48,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0625
+      }
+    },
+    {
+      "name": "waterfall-cliff_02",
+      "rect": {
+        "x": 96,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0625
+      }
+    },
+    {
+      "name": "waterfall-cliff_03",
+      "rect": {
+        "x": 144,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0625
+      }
+    },
+    {
+      "name": "waterfall-cliff_04",
+      "rect": {
+        "x": 192,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0625
+      }
+    },
+    {
+      "name": "waterfall-cliff_05",
+      "rect": {
+        "x": 240,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0625
+      }
+    }
+  ]
+}

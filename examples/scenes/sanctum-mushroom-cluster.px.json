@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "description": "44x40 6F シーン配置用・透明背景の発光キノコ＆苔岩クラスター（draw.flora mushrooms/fern + draw.rock boulder + emissiveMap）",
+  "canvas": {
+    "size": [44, 40],
+    "frames": 6,
+    "fps": 8,
+    "loop": true
+  },
+  "palette": {
+    "ink": "#0c0e20",
+    "shadowAnchor": "#10142a",
+    "lightAnchor": "#ecfcff",
+    "rock": "bridgeRamp(#546078, 4, @shadowAnchor, @lightAnchor, 0.20, 0.74)",
+    "moss": "bridgeRamp(#3e945e, 4, @shadowAnchor, @lightAnchor, 0.22, 0.82)",
+    "stem": "bridgeRamp(#b8c6de, 3, @shadowAnchor, @lightAnchor, 0.36, 0.90)",
+    "glow": "oklchRamp(#42e6ff, 4, -18, 12, 0.42, 0.98)"
+  },
+  "nodes": {
+    "ferns": {
+      "type": "draw.flora",
+      "style": "fern",
+      "x": 2,
+      "y": 10,
+      "w": 40,
+      "h": 24,
+      "ramp": "@moss",
+      "accentRamp": "@moss",
+      "count": 4,
+      "swayAmp": 0.7,
+      "writeNormal": true,
+      "seed": 3
+    },
+    "boulder": {
+      "type": "draw.rock",
+      "style": "boulder",
+      "x": 4,
+      "y": 21,
+      "w": 36,
+      "h": 17,
+      "ramp": "@rock",
+      "capRamp": "@moss",
+      "capThickness": 3,
+      "cracks": 0.3,
+      "writeNormal": true,
+      "seed": 7
+    },
+    "shrooms": {
+      "type": "draw.flora",
+      "style": "mushrooms",
+      "x": 4,
+      "y": 4,
+      "w": 36,
+      "h": 28,
+      "ramp": "@stem",
+      "accentRamp": "@glow",
+      "spotColor": "@glow[3]",
+      "count": 4,
+      "swayAmp": 0,
+      "emissive": 240,
+      "writeNormal": true,
+      "seed": 5
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "ferns" },
+        { "in": "boulder" },
+        { "in": "shrooms" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-0.55, -0.72],
+      "ao": 0.4,
+      "bounceDir": [0, -0.75],
+      "bounceColor": "@glow[1]",
+      "bounceStrength": 0.34,
+      "snapLightsToPalette": true
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "outlined",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    }
+  }
+}

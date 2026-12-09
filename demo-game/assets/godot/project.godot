@@ -1,0 +1,10 @@
+; Engine configuration file.
+; Minimal Godot 4 project stub for pxgraph res:// path resolution.
+
+config_version=5
+
+[application]
+config/name="pxgraph Demo RPG"
+
+[rendering]
+textures/canvas_textures/default_texture_filter=0

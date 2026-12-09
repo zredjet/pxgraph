@@ -1,0 +1,35 @@
+{
+  "name": "parallax-horizon_sunset",
+  "size": [
+    96,
+    48
+  ],
+  "frames": 4,
+  "fps": 6,
+  "layers": [
+    {
+      "index": 0,
+      "name": "sky",
+      "speed": 0.08,
+      "file": "layers/parallax-horizon_sunset_00_sky.png"
+    },
+    {
+      "index": 1,
+      "name": "mountains",
+      "speed": 0.25,
+      "file": "layers/parallax-horizon_sunset_01_mountains.png"
+    },
+    {
+      "index": 2,
+      "name": "midground",
+      "speed": 0.55,
+      "file": "layers/parallax-horizon_sunset_02_midground.png"
+    },
+    {
+      "index": 3,
+      "name": "foreground",
+      "speed": 1,
+      "file": "layers/parallax-horizon_sunset_03_foreground.png"
+    }
+  ]
+}

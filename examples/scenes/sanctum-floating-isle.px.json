@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "description": "64x44 6F シーン配置用・天空浮遊島＆聖水晶（draw.rock floatingIsland + draw.crystal + pixel.shade v2 + pixel.rimlight）",
+  "canvas": {
+    "size": [64, 44],
+    "frames": 6,
+    "fps": 8,
+    "loop": true
+  },
+  "palette": {
+    "ink": "#0e1024",
+    "shadowAnchor": "#10142c",
+    "lightAnchor": "#e8fbff",
+    "rock": "bridgeRamp(#5c6888, 4, @shadowAnchor, @lightAnchor, 0.22, 0.78)",
+    "turf": "bridgeRamp(#469c68, 3, @shadowAnchor, @lightAnchor, 0.26, 0.80)",
+    "gem": "oklchRamp(#52e6ff, 4, -18, 12, 0.42, 0.98)"
+  },
+  "nodes": {
+    "isle": {
+      "type": "draw.rock",
+      "style": "floatingIsland",
+      "x": 4,
+      "y": 10,
+      "w": 56,
+      "h": 30,
+      "ramp": "@rock",
+      "capRamp": "@turf",
+      "capThickness": 4,
+      "strata": 0.6,
+      "roots": true,
+      "cracks": 0.34,
+      "bobAmp": 1,
+      "writeNormal": true,
+      "seed": 3
+    },
+    "spire": {
+      "type": "draw.crystal",
+      "cx": 32,
+      "baseY": 16,
+      "count": 3,
+      "width": 7,
+      "height": 13,
+      "spread": 2.2,
+      "ramp": "@gem",
+      "glowCore": 0.9,
+      "seed": 5
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "isle" },
+        { "in": "spire" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-0.55, -0.72],
+      "ao": 0.38,
+      "bounceDir": [0, -0.8],
+      "bounceColor": "@gem[1]",
+      "bounceStrength": 0.28,
+      "snapLightsToPalette": true
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "rimmed": {
+      "type": "pixel.rimlight",
+      "in": "outlined",
+      "light": [0.3, -0.9],
+      "color": "@gem[2]",
+      "strength": 0.72,
+      "rimWidth": 1,
+      "skipOutline": true,
+      "emissive": 110,
+      "snapToPalette": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "rimmed",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    }
+  }
+}

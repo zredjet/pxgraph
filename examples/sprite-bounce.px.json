@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "description": "既存アイコン PNG（gem.png）に xform.squash で弾みアニメと接地影を付ける加工例",
+  "canvas": { "size": [24, 24], "frames": 6, "fps": 10, "loop": true, "tile": false, "anchor": [12, 20] },
+  "params": {
+    "bounce": { "type": "number", "value": 0.2, "min": 0.05, "max": 0.35, "label": "弾み量" }
+  },
+  "vars": {
+    "lift": "round(-3 * max(0, sin(t * TAU)))",
+    "sq": "sin(t * TAU - 1.2) * $bounce"
+  },
+  "nodes": {
+    "src": { "type": "image.load", "file": "assets/gem.png", "center": true },
+    "bounced": {
+      "type": "xform.squash",
+      "in": "src",
+      "amount": "$sq",
+      "anchor": [12, 19],
+      "offset": [0, "$lift"]
+    },
+    "cleaned": { "type": "pixel.cleanup", "in": "bounced", "removeOrphans": true, "cleanDoubles": true },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "cleaned",
+      "mode": "ground",
+      "color": "#08061480",
+      "groundY": 20,
+      "widthScale": 0.65,
+      "heightPx": 2
+    },
+    "out": { "type": "output.sheet", "in": "shadowed" },
+    "gif": { "type": "output.gif", "in": "shadowed", "scale": 4, "loop": true }
+  }
+}

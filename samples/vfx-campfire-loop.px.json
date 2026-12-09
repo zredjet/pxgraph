@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "description": "32x32 完全シームレスループ RPG 焚き火（vfx.flame 6F 炎 + vfx.particles 上昇火の粉 + pixel.glow 暖色照り返し + 4 色バリアント + GIF + 法線マップ）",
+  "canvas": {
+    "size": [32, 32],
+    "frames": 6,
+    "fps": 10,
+    "loop": true,
+    "tile": false,
+    "anchor": [16, 26]
+  },
+  "palette": {
+    "ink": "#181220",
+    "wood": "ramp(#7a4830, 4)",
+    "stone": "ramp(#6b7288, 4)",
+    "fire": "ramp($fireColor, 4)"
+  },
+  "params": {
+    "fireColor": { "type": "color", "value": "#ff7a18", "label": "炎の色" },
+    "turbulence": { "type": "number", "value": 0.62, "min": 0.1, "max": 1.0, "label": "揺らぎ強度" },
+    "seed": { "type": "int", "value": 5, "min": 1, "max": 999, "label": "炎シード" }
+  },
+  "vars": {
+    "flicker": "0.74 + 0.20 * sin(t * TAU * 2)"
+  },
+  "variants": {
+    "campfire": { "fireColor": "#ff7a18" },
+    "soulfire": { "fireColor": "#38dcff" },
+    "arcane": { "fireColor": "#d94eff" },
+    "emerald": { "fireColor": "#42de68" }
+  },
+  "nodes": {
+    "logL": {
+      "type": "draw.capsule",
+      "from": [8, 24],
+      "to": [23, 21],
+      "rStart": 2,
+      "rEnd": 2,
+      "ramp": "@wood",
+      "height": 175
+    },
+    "logR": {
+      "type": "draw.capsule",
+      "from": [24, 24],
+      "to": [9, 21],
+      "rStart": 2,
+      "rEnd": 2,
+      "ramp": "@wood",
+      "height": 188
+    },
+    "stones": {
+      "type": "draw.metaball",
+      "points": [
+        [7, 25],
+        [12, 26],
+        [16, 26],
+        [20, 26],
+        [25, 25]
+      ],
+      "radius": 2.2,
+      "threshold": 1.0,
+      "ramp": "@stone",
+      "profile": "dome",
+      "height": 195
+    },
+    "baseProps": {
+      "type": "composite.layers",
+      "layers": ["logL", "logR", "stones"]
+    },
+    "baseShaded": {
+      "type": "pixel.shade",
+      "in": "baseProps",
+      "light": [0, -1],
+      "ambient": 0.50,
+      "strength": 1.15,
+      "ao": 0.50,
+      "aoRadius": 2
+    },
+    "baseOutlined": {
+      "type": "pixel.outline",
+      "in": "baseShaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "flame": {
+      "type": "vfx.flame",
+      "cx": 16,
+      "baseY": 22,
+      "width": 13,
+      "height": 16,
+      "tongues": 3,
+      "turbulence": "$turbulence",
+      "cycles": 1,
+      "sparks": 2,
+      "ramp": "@fire",
+      "outlineColor": "@ink",
+      "seed": "$seed"
+    },
+    "embers": {
+      "type": "vfx.particles",
+      "preset": "rise",
+      "origin": [16, 9],
+      "spread": [7, 3],
+      "count": 3,
+      "size": 1,
+      "shape": "plus",
+      "loop": "true",
+      "ramp": "@fire",
+      "seed": 19
+    },
+    "combined": {
+      "type": "composite.layers",
+      "layers": ["baseOutlined", "flame", "embers"]
+    },
+    "glowing": {
+      "type": "pixel.glow",
+      "in": "combined",
+      "mask": "flame",
+      "ramp": "@fire",
+      "radius": 2,
+      "intensity": "$flicker",
+      "mode": "dither",
+      "ditherMatrix": "bayer4",
+      "innerBoost": 0,
+      "surfaceTint": 0.42,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "glowing",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "cleaned",
+      "mode": "ground",
+      "offset": [0, 1]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shadowed",
+      "normal": true,
+      "normalStrength": 2.0
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "shadowed",
+      "scale": 4
+    }
+  }
+}

@@ -1,0 +1,21 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://sword.sheet.png" id="1_sheet"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1"]
+atlas = ExtResource("1_sheet")
+region = Rect2(0, 0, 16, 16)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_1")
+}],
+"loop": false,
+"name": &"default",
+"speed": 8.0
+}]
+metadata/pxgraph_source = "assets/src/sword.px.json"
+metadata/pxgraph_anchor = Vector2(8.0, 8.0)
+metadata/pxgraph_offset = Vector2(0.0, 0.0)

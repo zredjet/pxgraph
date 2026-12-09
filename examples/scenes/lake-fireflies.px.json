@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "description": "湖畔ホタル群オーバーレイ（Phase 20 シーン合成用: vfx.weather fireflies 6F 完全ループ＋HD-2D 自発光）",
+  "canvas": {
+    "size": [224, 64],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [112, 32]
+  },
+  "palette": {
+    "firefly": ["#80cc58", "#d8f678", "#fffce0"]
+  },
+  "nodes": {
+    "flies": {
+      "type": "vfx.weather",
+      "mode": "fireflies",
+      "count": 20,
+      "wind": 0.25,
+      "speed": 1.0,
+      "ramp": "@firefly",
+      "emissive": 250,
+      "seed": 19
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "flies",
+      "emissive": true
+    }
+  }
+}

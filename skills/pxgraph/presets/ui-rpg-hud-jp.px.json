@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "description": "96x48 日本語 RPG バトルステータス HUD（draw.text jp7 ひらがな・カタカナ・RPGアイコン・draw.progressBar シマーHP/MPゲージ・draw.iconFrame クールダウンスキル枠・draw.cursor 選択ポインタ）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [96, 48],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [48, 24]
+  },
+  "palette": {
+    "hp": "oklchRamp($hpColor, 4)",
+    "mp": "oklchRamp($mpColor, 4)",
+    "panelBg": "#1e2747",
+    "panelRim": "oklchRamp(#d9a848, 4)"
+  },
+  "params": {
+    "hpColor": { "type": "color", "value": "#e84855", "label": "HP ゲージ色" },
+    "mpColor": { "type": "color", "value": "#3fa4f0", "label": "MP ゲージ色" },
+    "hpRatio": { "type": "number", "value": 0.82, "min": 0, "max": 1, "label": "HP 残量" },
+    "mpRatio": { "type": "number", "value": 0.65, "min": 0, "max": 1, "label": "MP 残量" }
+  },
+  "nodes": {
+    "panel": {
+      "type": "draw.nineSlice",
+      "x": 2,
+      "y": 2,
+      "w": 92,
+      "h": 44,
+      "slice": 5,
+      "borderPx": 2,
+      "fillColor": "@panelBg",
+      "frameRamp": "@panelRim",
+      "outlineColor": "@ink"
+    },
+    "skillGem": {
+      "type": "draw.crystal",
+      "cx": 18,
+      "baseY": 29,
+      "count": 3,
+      "height": 12,
+      "width": 5,
+      "spread": 0.45,
+      "ramp": "@mp",
+      "glowCore": 0.85,
+      "seed": 12
+    },
+    "skillSlot": {
+      "type": "draw.iconFrame",
+      "in": "skillGem",
+      "x": 7,
+      "y": 11,
+      "w": 22,
+      "h": 22,
+      "style": "ornate",
+      "rarity": "legendary",
+      "outlineColor": "@ink",
+      "cooldown": 0.28,
+      "selected": true
+    },
+    "titleJp": {
+      "type": "draw.text",
+      "text": "ゆうしゃ{star}LV12",
+      "x": 32,
+      "y": 7,
+      "font": "jp7",
+      "letterSpacing": 0,
+      "ramp": "@panelRim",
+      "outlineColor": "@ink"
+    },
+    "hpLabel": {
+      "type": "draw.text",
+      "text": "HP",
+      "x": 33,
+      "y": 18,
+      "font": "3x5",
+      "color": "#ffd2d6",
+      "outlineColor": "@ink"
+    },
+    "hpBar": {
+      "type": "draw.progressBar",
+      "x": 43,
+      "y": 17,
+      "w": 45,
+      "h": 7,
+      "value": "$hpRatio",
+      "segments": 5,
+      "style": "bevel",
+      "fillRamp": "@hp",
+      "outlineColor": "@ink",
+      "shimmer": true
+    },
+    "mpLabel": {
+      "type": "draw.text",
+      "text": "MP",
+      "x": 33,
+      "y": 27,
+      "font": "3x5",
+      "color": "#cceeff",
+      "outlineColor": "@ink"
+    },
+    "mpBar": {
+      "type": "draw.progressBar",
+      "x": 43,
+      "y": 26,
+      "w": 45,
+      "h": 7,
+      "value": "$mpRatio",
+      "segments": 4,
+      "style": "crystal",
+      "fillRamp": "@mp",
+      "outlineColor": "@ink",
+      "shimmer": true
+    },
+    "cursor": {
+      "type": "draw.cursor",
+      "x": 33,
+      "y": 35,
+      "style": "arrow",
+      "bob": 1.2,
+      "ramp": "@panelRim",
+      "outlineColor": "@ink"
+    },
+    "cmdJp": {
+      "type": "draw.text",
+      "text": "{sword}こうげき",
+      "x": 42,
+      "y": 35,
+      "font": "jp7",
+      "letterSpacing": 1,
+      "color": "#fffbe0",
+      "outlineColor": "@ink"
+    },
+    "hud": {
+      "type": "composite.layers",
+      "layers": [
+        "panel",
+        "skillSlot",
+        "titleJp",
+        "hpLabel",
+        "hpBar",
+        "mpLabel",
+        "mpBar",
+        "cursor",
+        "cmdJp"
+      ]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "hud",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "hud",
+      "scale": 3
+    }
+  }
+}

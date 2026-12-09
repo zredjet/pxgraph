@@ -1,0 +1,489 @@
+{
+  "version": 1,
+  "description": "48x48 4F 古代石造ゴーレム（Phase 17: pixel.shade v2 1パス部位別材質 chrome/gem/matte + 法線連動コア点光源 & 地面バウンス + pixel.weather 苔堆積・ひび割れ・金属エッジ摩耗・足元汚れ）",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 4,
+    "fps": 5,
+    "loop": true,
+    "tile": false,
+    "anchor": [24, 44]
+  },
+  "params": {
+    "stoneColor": { "type": "color", "value": "#6f7785", "label": "石材色" },
+    "armorColor": { "type": "color", "value": "#9cb4c9", "label": "古代鋼肩当て色" },
+    "goldColor": { "type": "color", "value": "#d6a74e", "label": "古代真鍮色" },
+    "mossColor": { "type": "color", "value": "#589c46", "label": "苔色" },
+    "coreColor": { "type": "color", "value": "#48f2a8", "label": "魔力コア色" }
+  },
+  "palette": {
+    "stone": "oklchRamp($stoneColor, 4, -18, 12, 0.24, 0.76)",
+    "armor": "oklchRamp($armorColor, 4, -14, 16, 0.24, 0.92)",
+    "gold": "oklchRamp($goldColor, 4, -20, 14, 0.30, 0.92)",
+    "moss": "oklchRamp($mossColor, 4, -22, 20, 0.26, 0.80)",
+    "core": "oklchRamp($coreColor, 4, -18, 16, 0.42, 0.96)",
+    "ink": "#141220",
+    "visor": "#181628",
+    "eyeBright": "#d8fff0"
+  },
+  "vars": {
+    "bob": "round(sin(t * TAU) * 1)",
+    "armSwing": "round(cos(t * TAU) * 1)",
+    "pulse": "0.95 + sin(t * TAU) * 0.25"
+  },
+  "rig": {
+    "body": { "offset": [0, "$bob"] },
+    "head": { "parent": "body", "offset": [0, 0] },
+    "armL": { "parent": "body", "offset": [0, "$armSwing"] },
+    "armR": { "parent": "body", "offset": [0, "-$armSwing"] }
+  },
+  "variants": {
+    "volcanic": {
+      "stoneColor": "#4e4752",
+      "armorColor": "#988e9c",
+      "goldColor": "#e09a3c",
+      "mossColor": "#a8522e",
+      "coreColor": "#ff6a28"
+    },
+    "glacier": {
+      "stoneColor": "#6a829c",
+      "armorColor": "#b8d4ea",
+      "goldColor": "#a6c8dc",
+      "mossColor": "#d8ecff",
+      "coreColor": "#54d8ff"
+    }
+  },
+  "nodes": {
+    "legL": {
+      "type": "draw.rect",
+      "x": 15,
+      "y": 33,
+      "w": 7,
+      "h": 11,
+      "radius": 1,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 2,
+      "height": 175
+    },
+    "legR": {
+      "type": "draw.rect",
+      "x": 26,
+      "y": 33,
+      "w": 7,
+      "h": 11,
+      "radius": 1,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 2,
+      "height": 175
+    },
+    "kneeBandL": {
+      "type": "draw.rect",
+      "x": 15,
+      "y": 36,
+      "w": 7,
+      "h": 3,
+      "ramp": "@armor",
+      "profile": "cylinderV",
+      "height": 195
+    },
+    "kneeBandR": {
+      "type": "draw.rect",
+      "x": 26,
+      "y": 36,
+      "w": 7,
+      "h": 3,
+      "ramp": "@armor",
+      "profile": "cylinderV",
+      "height": 195
+    },
+    "torso": {
+      "type": "draw.polygon",
+      "points": [
+        [14, 14],
+        [34, 14],
+        [35, 22],
+        [31, 34],
+        [17, 34],
+        [13, 22]
+      ],
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 4,
+      "height": 205
+    },
+    "chestPlate": {
+      "type": "draw.polygon",
+      "points": [
+        [17, 16],
+        [31, 16],
+        [32, 24],
+        [28, 30],
+        [20, 30],
+        [16, 24]
+      ],
+      "ramp": "@stone",
+      "profile": "dome",
+      "height": 218
+    },
+    "belt": {
+      "type": "draw.rect",
+      "x": 16,
+      "y": 30,
+      "w": 16,
+      "h": 4,
+      "radius": 1,
+      "ramp": "@gold",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 222
+    },
+    "beltBuckle": {
+      "type": "draw.rect",
+      "x": 21,
+      "y": 30,
+      "w": 6,
+      "h": 4,
+      "ramp": "@armor",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 235
+    },
+    "coreRecess": {
+      "type": "draw.ellipse",
+      "x": 19,
+      "y": 19,
+      "w": 10,
+      "h": 10,
+      "color": "@visor",
+      "height": 130
+    },
+    "coreFrame": {
+      "type": "draw.ellipse",
+      "x": 19,
+      "y": 19,
+      "w": 10,
+      "h": 10,
+      "hollow": true,
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 236
+    },
+    "coreGem": {
+      "type": "draw.polygon",
+      "points": [
+        [24, 19],
+        [28, 24],
+        [24, 29],
+        [20, 24]
+      ],
+      "ramp": "@core",
+      "profile": "dome",
+      "height": 248
+    },
+    "coreSpark": {
+      "type": "draw.rect",
+      "x": 23,
+      "y": 21,
+      "w": 2,
+      "h": 2,
+      "color": "@eyeBright",
+      "height": 255
+    },
+    "pauldronL": {
+      "type": "draw.ellipse",
+      "x": 5,
+      "y": 12,
+      "w": 12,
+      "h": 11,
+      "taperTop": 0.15,
+      "flatBottom": 0.2,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 232
+    },
+    "pauldronTrimL": {
+      "type": "draw.rect",
+      "x": 6,
+      "y": 20,
+      "w": 10,
+      "h": 2,
+      "ramp": "@gold",
+      "profile": "cylinderH",
+      "height": 238
+    },
+    "pauldronR": {
+      "type": "draw.ellipse",
+      "x": 31,
+      "y": 12,
+      "w": 12,
+      "h": 11,
+      "taperTop": 0.15,
+      "flatBottom": 0.2,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 232
+    },
+    "pauldronTrimR": {
+      "type": "draw.rect",
+      "x": 32,
+      "y": 20,
+      "w": 10,
+      "h": 2,
+      "ramp": "@gold",
+      "profile": "cylinderH",
+      "height": 238
+    },
+    "forearmL": {
+      "type": "draw.rect",
+      "x": 5,
+      "y": 22,
+      "w": 7,
+      "h": 14,
+      "radius": 2,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 2,
+      "height": 215
+    },
+    "gauntletL": {
+      "type": "draw.rect",
+      "x": 5,
+      "y": 31,
+      "w": 7,
+      "h": 4,
+      "ramp": "@armor",
+      "profile": "cylinderV",
+      "height": 226
+    },
+    "forearmR": {
+      "type": "draw.rect",
+      "x": 36,
+      "y": 22,
+      "w": 7,
+      "h": 14,
+      "radius": 2,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 2,
+      "height": 215
+    },
+    "gauntletR": {
+      "type": "draw.rect",
+      "x": 36,
+      "y": 31,
+      "w": 7,
+      "h": 4,
+      "ramp": "@armor",
+      "profile": "cylinderV",
+      "height": 226
+    },
+    "headBlock": {
+      "type": "draw.rect",
+      "x": 18,
+      "y": 6,
+      "w": 12,
+      "h": 10,
+      "radius": 2,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 2,
+      "height": 228
+    },
+    "browPlate": {
+      "type": "draw.rect",
+      "x": 18,
+      "y": 7,
+      "w": 12,
+      "h": 3,
+      "radius": 1,
+      "ramp": "@armor",
+      "profile": "ridge",
+      "height": 240
+    },
+    "visorSlit": {
+      "type": "draw.rect",
+      "x": 20,
+      "y": 11,
+      "w": 8,
+      "h": 2,
+      "color": "@visor",
+      "height": 180
+    },
+    "eyes": {
+      "type": "draw.grid",
+      "x": 20,
+      "y": 11,
+      "rows": [
+        ".EE..EE.",
+        ".cc..cc."
+      ],
+      "legend": {
+        "E": "@eyeBright",
+        "c": "@core[2]"
+      },
+      "height": 250
+    },
+    "assembled": {
+      "type": "composite.layers",
+      "layers": [
+        "legL",
+        "legR",
+        "kneeBandL",
+        "kneeBandR",
+        { "in": "torso", "bone": "body" },
+        { "in": "chestPlate", "bone": "body" },
+        { "in": "belt", "bone": "body" },
+        { "in": "beltBuckle", "bone": "body" },
+        { "in": "forearmL", "bone": "armL" },
+        { "in": "gauntletL", "bone": "armL" },
+        { "in": "forearmR", "bone": "armR" },
+        { "in": "gauntletR", "bone": "armR" },
+        { "in": "pauldronL", "bone": "armL" },
+        { "in": "pauldronTrimL", "bone": "armL" },
+        { "in": "pauldronR", "bone": "armR" },
+        { "in": "pauldronTrimR", "bone": "armR" },
+        { "in": "coreRecess", "bone": "body" },
+        { "in": "coreGem", "bone": "body" },
+        { "in": "coreFrame", "bone": "body" },
+        { "in": "coreSpark", "bone": "body" },
+        { "in": "headBlock", "bone": "head" },
+        { "in": "browPlate", "bone": "head" },
+        { "in": "visorSlit", "bone": "head" },
+        { "in": "eyes", "bone": "head" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "assembled",
+      "light": [-1, -1],
+      "ambient": 0.48,
+      "strength": 1.08,
+      "material": "matte",
+      "materials": {
+        "@stone": "matte",
+        "@armor": "chrome",
+        "@gold": "metal",
+        "@core": "gem"
+      },
+      "ao": 0.5,
+      "aoRadius": 2,
+      "rimStrength": 0.36,
+      "rimLight": [1, 1],
+      "bounceDir": [0, 1],
+      "bounceColor": "@moss[1]",
+      "bounceStrength": 0.36,
+      "pointLight": [24, "24 + $bob"],
+      "pointZ": 7,
+      "pointRadius": 16,
+      "pointColor": "$coreColor",
+      "pointStrength": "$pulse",
+      "snapLightsToPalette": true,
+      "castShadow": true
+    },
+    "stoneCracks": {
+      "type": "pixel.weather",
+      "in": "shaded",
+      "mode": "cracks",
+      "maskRamp": "@stone",
+      "amount": 0.45,
+      "thickness": 2,
+      "highlightEdge": true,
+      "seed": 11
+    },
+    "stoneStipple": {
+      "type": "pixel.weather",
+      "in": "stoneCracks",
+      "mode": "microTex",
+      "texture": "stipple",
+      "maskRamp": "@stone",
+      "amount": 0.32,
+      "seed": 23
+    },
+    "mossCap": {
+      "type": "pixel.weather",
+      "in": "stoneStipple",
+      "mode": "accumulate",
+      "maskRamp": "@stone",
+      "ramp": "@moss",
+      "amount": 0.72,
+      "thickness": 2,
+      "drip": 0.55,
+      "highlightEdge": true,
+      "seed": 7
+    },
+    "armorWear": {
+      "type": "pixel.weather",
+      "in": "mossCap",
+      "mode": "wear",
+      "maskRamp": "@armor",
+      "amount": 0.56,
+      "highlightEdge": true,
+      "seed": 5
+    },
+    "footGrime": {
+      "type": "pixel.weather",
+      "in": "armorWear",
+      "mode": "grime",
+      "maskRamp": "@stone",
+      "amount": 0.42,
+      "thickness": 2,
+      "bottomBias": 0.78,
+      "seed": 19
+    },
+    "emissiveMask": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "coreGem", "bone": "body" },
+        { "in": "coreSpark", "bone": "body" },
+        { "in": "eyes", "bone": "head" }
+      ]
+    },
+    "glowed": {
+      "type": "pixel.glow",
+      "in": "footGrime",
+      "mask": "emissiveMask",
+      "ramp": "@core",
+      "radius": 2,
+      "intensity": 0.72,
+      "mode": "dither",
+      "ditherMatrix": "bayer4",
+      "innerBoost": 0.3,
+      "surfaceTint": 0.18,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "glowed",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "lined",
+      "mode": "ground",
+      "color": "@ink",
+      "dither": false,
+      "groundY": 44,
+      "widthScale": 0.62,
+      "heightPx": 3
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shadowed",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "shadowed",
+      "scale": 4
+    }
+  }
+}

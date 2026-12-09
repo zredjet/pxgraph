@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "description": "夜空の層雲＆積乱雲バナー（Phase 20 シーン合成用: draw.cloud 6F シームレス横スクロール）",
+  "canvas": {
+    "size": [320, 40],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [160, 20]
+  },
+  "palette": {
+    "cloud": "bridgeRamp(#8ea8d4, 4, #1e244c, #eef4ff, 0.34, 0.92)"
+  },
+  "nodes": {
+    "c1": {
+      "type": "draw.cloud",
+      "style": "stratus",
+      "cx": 86,
+      "cy": 18,
+      "width": 76,
+      "height": 14,
+      "puffs": 7,
+      "flatBottom": 0.85,
+      "dither": "blueNoise",
+      "scroll": 1,
+      "ramp": "@cloud",
+      "seed": 3
+    },
+    "c2": {
+      "type": "draw.cloud",
+      "in": "c1",
+      "style": "cumulus",
+      "cx": 236,
+      "cy": 22,
+      "width": 68,
+      "height": 22,
+      "puffs": 8,
+      "flatBottom": 0.82,
+      "dither": "blueNoise",
+      "scroll": 1,
+      "ramp": "@cloud",
+      "seed": 14
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "c2"
+    }
+  }
+}

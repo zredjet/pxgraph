@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "description": "48x48 6F 錬金術師の吊り旗＆魔法薬フラスコ（vfx.cloth Verlet物理旗＆鎖 ＋ vfx.liquid 流体魔法薬・完全ループ・HD-2D 3ch）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [24, 44]
+  },
+  "palette": {
+    "wood": "oklchRamp($woodColor, 4)",
+    "banner": "oklchRamp($bannerColor, 4)",
+    "iron": "oklchRamp($ironColor, 4)",
+    "potion": "oklchRamp($potionColor, 4, -14, 12, 0.34, 0.94)",
+    "glass": "oklchRamp(#9cc8dc, 3, -8, 6, 0.55, 0.92)",
+    "gold": "oklchRamp(#e6b446, 3, -10, 10, 0.45, 0.92)"
+  },
+  "params": {
+    "woodColor": { "type": "color", "value": "#7a5036", "label": "支柱木色" },
+    "bannerColor": { "type": "color", "value": "#b83a52", "label": "旗の色" },
+    "ironColor": { "type": "color", "value": "#6c7894", "label": "鎖の色" },
+    "potionColor": { "type": "color", "value": "#38d898", "label": "魔法薬色" }
+  },
+  "nodes": {
+    "postV": {
+      "type": "draw.rect",
+      "x": 5,
+      "y": 5,
+      "w": 4,
+      "h": 39,
+      "ramp": "@wood",
+      "profile": "cylinderV",
+      "height": 180
+    },
+    "postArm": {
+      "type": "draw.rect",
+      "x": 5,
+      "y": 6,
+      "w": 34,
+      "h": 3,
+      "ramp": "@wood",
+      "profile": "cylinderH",
+      "height": 190
+    },
+    "postFinial": {
+      "type": "draw.ellipse",
+      "x": 38,
+      "y": 5,
+      "w": 5,
+      "h": 5,
+      "ramp": "@gold",
+      "profile": "dome",
+      "height": 210
+    },
+    "bannerCloth": {
+      "type": "vfx.cloth",
+      "pinA": [9, 10],
+      "pinB": [9, 19],
+      "style": "banner",
+      "length": 16,
+      "segments": 8,
+      "wind": [2.1, -0.15],
+      "gust": 1.1,
+      "gravity": 0.45,
+      "stiffness": 0.74,
+      "swallowtail": 0.24,
+      "ramp": "@banner",
+      "trimColor": "@gold[2]",
+      "height": 195,
+      "seed": 7
+    },
+    "hangChain": {
+      "type": "vfx.cloth",
+      "pinA": [34, 9],
+      "style": "chain",
+      "length": 11,
+      "width": 2.4,
+      "segments": 5,
+      "wind": [0.4, 0],
+      "gust": 0.5,
+      "gravity": 1.35,
+      "stiffness": 0.85,
+      "ramp": "@iron",
+      "height": 200,
+      "seed": 3
+    },
+    "flaskNeck": {
+      "type": "draw.rect",
+      "x": 32,
+      "y": 19,
+      "w": 5,
+      "h": 5,
+      "ramp": "@glass",
+      "profile": "cylinderV",
+      "height": 205
+    },
+    "flaskCork": {
+      "type": "draw.rect",
+      "x": 33,
+      "y": 17,
+      "w": 3,
+      "h": 3,
+      "ramp": "@wood",
+      "height": 212
+    },
+    "flaskRim": {
+      "type": "draw.rect",
+      "x": 31,
+      "y": 19,
+      "w": 7,
+      "h": 2,
+      "ramp": "@gold",
+      "height": 215
+    },
+    "flaskBody": {
+      "type": "draw.ellipse",
+      "x": 25,
+      "y": 23,
+      "w": 19,
+      "h": 17,
+      "ramp": "@glass",
+      "profile": "dome",
+      "height": 210
+    },
+    "flaskInner": {
+      "type": "draw.ellipse",
+      "x": 27,
+      "y": 25,
+      "w": 15,
+      "h": 13,
+      "color": "#ffffff",
+      "height": 216
+    },
+    "potionFluid": {
+      "type": "vfx.liquid",
+      "mask": "flaskInner",
+      "level": 0.68,
+      "style": "potion",
+      "waveAmp": 1.35,
+      "waveFreq": 1.4,
+      "cycles": 1,
+      "bubbles": 6,
+      "splash": 0.25,
+      "ramp": "@potion",
+      "foamColor": "@potion[3]",
+      "emissive": 210,
+      "dither": "bayer2",
+      "height": 222,
+      "seed": 11
+    },
+    "glassGlint": {
+      "type": "draw.grid",
+      "x": 29,
+      "y": 27,
+      "rows": ["w.", "w.", ".w"],
+      "legend": { "w": "@glass[2]" },
+      "height": 240
+    },
+    "baseStruct": {
+      "type": "composite.layers",
+      "layers": ["postV", "postArm", "postFinial", "bannerCloth", "hangChain", "flaskNeck", "flaskCork", "flaskRim", "flaskBody"]
+    },
+    "shadedStruct": {
+      "type": "pixel.shade",
+      "in": "baseStruct",
+      "material": "cloth",
+      "ambient": 0.56,
+      "ao": 0.32
+    },
+    "combined": {
+      "type": "composite.layers",
+      "layers": ["shadedStruct", "potionFluid", "glassGlint"]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "combined",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "glow": {
+      "type": "pixel.glow",
+      "in": "outlined",
+      "mask": "potionFluid",
+      "ramp": "@potion",
+      "radius": 2,
+      "intensity": 0.55,
+      "mode": "dither",
+      "innerBoost": 0,
+      "surfaceTint": 0.14,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "glow",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "description": "144x56 多言語対応 RPG クエスト会話ウィンドウ（locales ja/en + @i18n.* + draw.text jp7 + draw.nineSlice + draw.iconFrame + draw.cursor）",
+  "style": "./pxgraph.style.json",
+  "locales": {
+    "ja": {
+      "speaker": "{star}ゆうしゃ アリア",
+      "line1": "でんせつの つるぎ を",
+      "line2": "てにいれた！ {sword}",
+      "reward": "{coin} 500G  {heart} MAX"
+    },
+    "en": {
+      "speaker": "{star}HERO ARIA",
+      "line1": "YOU FOUND THE",
+      "line2": "SACRED BLADE! {sword}",
+      "reward": "{coin} 500G  {heart} MAX"
+    }
+  },
+  "canvas": {
+    "size": [144, 56],
+    "frames": 4,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [72, 28]
+  },
+  "palette": {
+    "panelBg": "#19223d",
+    "panelInner": "#233054",
+    "frameGold": "oklchRamp($frameColor, 4)",
+    "gem": "oklchRamp($gemColor, 4)",
+    "textLight": "#f7f2e3",
+    "textSub": "#9fd4ff"
+  },
+  "params": {
+    "frameColor": { "type": "color", "value": "#d8a645", "label": "枠ゴールド" },
+    "gemColor": { "type": "color", "value": "#45b8f2", "label": "エンブレム色" }
+  },
+  "nodes": {
+    "window": {
+      "type": "draw.nineSlice",
+      "x": 3,
+      "y": 3,
+      "w": 138,
+      "h": 50,
+      "slice": 5,
+      "borderPx": 2,
+      "fillColor": "@panelBg",
+      "frameRamp": "@frameGold",
+      "outlineColor": "@ink"
+    },
+    "nameplate": {
+      "type": "draw.rect",
+      "x": 33,
+      "y": 7,
+      "w": 102,
+      "h": 11,
+      "radius": 1,
+      "color": "@panelInner"
+    },
+    "emblemGem": {
+      "type": "draw.crystal",
+      "cx": 18,
+      "baseY": 35,
+      "count": 3,
+      "height": 13,
+      "width": 5,
+      "spread": 0.42,
+      "ramp": "@gem",
+      "glowCore": 0.85,
+      "seed": 7
+    },
+    "portraitBox": {
+      "type": "draw.iconFrame",
+      "in": "emblemGem",
+      "x": 7,
+      "y": 14,
+      "w": 22,
+      "h": 26,
+      "style": "ornate",
+      "rarity": "legendary",
+      "outlineColor": "@ink",
+      "selected": true
+    },
+    "speakerText": {
+      "type": "draw.text",
+      "text": "@i18n.speaker",
+      "x": 36,
+      "y": 9,
+      "font": "jp7",
+      "letterSpacing": 0,
+      "ramp": "@frameGold",
+      "outlineColor": "@ink"
+    },
+    "bodyLine1": {
+      "type": "draw.text",
+      "text": "@i18n.line1",
+      "x": 36,
+      "y": 21,
+      "font": "jp7",
+      "letterSpacing": 0,
+      "color": "@textLight",
+      "outlineColor": "@ink"
+    },
+    "bodyLine2": {
+      "type": "draw.text",
+      "text": "@i18n.line2",
+      "x": 36,
+      "y": 31,
+      "font": "jp7",
+      "letterSpacing": 0,
+      "color": "@textLight",
+      "outlineColor": "@ink"
+    },
+    "rewardLine": {
+      "type": "draw.text",
+      "text": "@i18n.reward",
+      "x": 36,
+      "y": 42,
+      "font": "jp7",
+      "letterSpacing": 0,
+      "color": "@textSub",
+      "outlineColor": "@ink"
+    },
+    "nextCursor": {
+      "type": "draw.cursor",
+      "x": 127,
+      "y": 42,
+      "style": "arrow",
+      "ramp": "@frameGold",
+      "outlineColor": "@ink",
+      "bob": 1.5
+    },
+    "composed": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "window" },
+        { "in": "nameplate" },
+        { "in": "portraitBox" },
+        { "in": "speakerText" },
+        { "in": "bodyLine1" },
+        { "in": "bodyLine2" },
+        { "in": "rewardLine" },
+        { "in": "nextCursor" }
+      ]
+    },
+    "clean": {
+      "type": "pixel.cleanup",
+      "in": "composed",
+      "removeOrphans": true,
+      "cleanDoubles": false
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "clean",
+      "scale": 1
+    }
+  }
+}

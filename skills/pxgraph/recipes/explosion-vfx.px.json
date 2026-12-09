@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "description": "32x32 6フレーム RPG 爆発・ヒットスパーク VFX（vfx.particles puff 爆炎＋煙 + streak 火花 + draw.arc 衝撃波 + pixel.glow + 4 バリアント + GIF）",
+  "canvas": {
+    "size": [32, 32],
+    "frames": 6,
+    "fps": 12,
+    "loop": false,
+    "tile": false,
+    "anchor": [16, 16]
+  },
+  "palette": {
+    "ink": "#1a1220",
+    "blast": "ramp($blastColor, 5)",
+    "smoke": "ramp(#5a5368, 4)"
+  },
+  "params": {
+    "blastColor": { "type": "color", "value": "#ff7020", "label": "爆炎の色" },
+    "seed": { "type": "int", "value": 9, "min": 1, "max": 999, "label": "爆発シード" }
+  },
+  "vars": {
+    "coreOuterR": { "keys": [[0, 6], [0.2, 8], [0.4, 6], [0.6, 3], [0.8, 1], [1, 1]] },
+    "coreInnerR": { "keys": [[0, 4], [0.2, 5], [0.4, 3], [0.6, 1], [0.8, 1], [1, 1]] },
+    "ringR": { "keys": [[0, 6], [0.2, 10], [0.4, 12], [0.6, 13], [1, 13]] },
+    "ringVis": "lt(t, 0.55)",
+    "coreVis": "lt(t, 0.55)",
+    "glowInt": { "keys": [[0, 1.0], [0.2, 0.95], [0.4, 0.72], [0.6, 0.42], [0.8, 0.22], [1, 0.12]] }
+  },
+  "variants": {
+    "fireball": { "blastColor": "#ff7020" },
+    "plasma": { "blastColor": "#35dcff" },
+    "poison": { "blastColor": "#6be032" },
+    "void": { "blastColor": "#d44cff" }
+  },
+  "nodes": {
+    "smokePuffs": {
+      "type": "vfx.particles",
+      "preset": "burst",
+      "origin": [16, 16],
+      "spread": [10, 10],
+      "count": 8,
+      "size": 4,
+      "shape": "puff",
+      "gravity": -2,
+      "loop": "false",
+      "ramp": "@smoke",
+      "outlineColor": "@ink",
+      "seed": "$seed"
+    },
+    "firePuffs": {
+      "type": "vfx.particles",
+      "preset": "burst",
+      "origin": [16, 16],
+      "spread": [8, 8],
+      "count": 7,
+      "size": 4,
+      "shape": "puff",
+      "loop": "false",
+      "ramp": "@blast",
+      "seed": 23
+    },
+    "coreOuter": {
+      "type": "draw.ellipse",
+      "x": "round(16 - $coreOuterR)",
+      "y": "round(16 - $coreOuterR)",
+      "w": "max(2, round($coreOuterR * 2))",
+      "h": "max(2, round($coreOuterR * 2))",
+      "color": "@blast[2]",
+      "profile": "dome",
+      "height": 235
+    },
+    "coreInner": {
+      "type": "draw.ellipse",
+      "x": "round(16 - $coreInnerR)",
+      "y": "round(16 - $coreInnerR)",
+      "w": "max(2, round($coreInnerR * 2))",
+      "h": "max(2, round($coreInnerR * 2))",
+      "color": "@blast[4]",
+      "profile": "dome",
+      "height": 250
+    },
+    "shockRing": {
+      "type": "draw.arc",
+      "cx": 16,
+      "cy": 16,
+      "rx": "$ringR",
+      "ry": "$ringR",
+      "startAngle": 0,
+      "endAngle": 360,
+      "thickness": 1.6,
+      "color": "@blast[3]",
+      "height": 210
+    },
+    "sparks": {
+      "type": "vfx.particles",
+      "preset": "burst",
+      "origin": [16, 16],
+      "spread": [11, 11],
+      "count": 8,
+      "size": 2,
+      "shape": "streak",
+      "loop": "false",
+      "ramp": "@blast",
+      "seed": 41
+    },
+    "combined": {
+      "type": "composite.layers",
+      "layers": [
+        "smokePuffs",
+        "firePuffs",
+        { "in": "shockRing", "visible": "$ringVis" },
+        { "in": "coreOuter", "visible": "$coreVis" },
+        { "in": "coreInner", "visible": "$coreVis" },
+        "sparks"
+      ]
+    },
+    "glowing": {
+      "type": "pixel.glow",
+      "in": "combined",
+      "mask": "firePuffs",
+      "ramp": "@blast",
+      "radius": 2,
+      "intensity": "$glowInt",
+      "mode": "dither",
+      "ditherMatrix": "bayer4",
+      "innerBoost": 0,
+      "surfaceTint": 0.35,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "glowing",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned"
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

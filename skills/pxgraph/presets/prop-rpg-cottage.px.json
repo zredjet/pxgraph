@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "description": "48x48 RPG 瓦屋根の宿屋コテージ（draw.roof 寄棟瓦屋根 + 石壁・木組み + 光る窓の pixel.glow + 煙突の揺らぎ煙 + HD-2D Normal/Emissive/Specular 3チャンネル出力）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 4,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [24, 44]
+  },
+  "palette": {
+    "roof": "ramp($roofColor, 4)",
+    "plaster": "ramp($wallColor, 4)",
+    "timber": "ramp($timberColor, 4)",
+    "warm": "ramp($lampColor, 4)"
+  },
+  "params": {
+    "roofColor": { "type": "color", "value": "#b8444a", "label": "瓦屋根の色" },
+    "wallColor": { "type": "color", "value": "#d8ccb2", "label": "漆喰壁の色" },
+    "timberColor": { "type": "color", "value": "#7a5036", "label": "柱・梁の色" },
+    "lampColor": { "type": "color", "value": "#ffbe48", "label": "窓明かりの色" }
+  },
+  "variants": {
+    "tavern": { "roofColor": "#b8444a", "wallColor": "#d8ccb2", "timberColor": "#7a5036", "lampColor": "#ffbe48" },
+    "mage": { "roofColor": "#3e58a8", "wallColor": "#c8d0e0", "timberColor": "#4c4666", "lampColor": "#68e8f8" },
+    "forest": { "roofColor": "#4c8a48", "wallColor": "#d6c8a8", "timberColor": "#6e4e34", "lampColor": "#ffd066" }
+  },
+  "nodes": {
+    "chimney": {
+      "type": "draw.rect",
+      "x": 32,
+      "y": 7,
+      "w": 6,
+      "h": 10,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 180
+    },
+    "smoke": {
+      "type": "vfx.particles",
+      "preset": "rise",
+      "origin": [35, 7],
+      "spread": [2, 2],
+      "count": 3,
+      "size": 2,
+      "shape": "puff",
+      "ramp": "@stone",
+      "loop": "true",
+      "seed": 4
+    },
+    "wallBase": {
+      "type": "draw.rect",
+      "x": 8,
+      "y": 23,
+      "w": 32,
+      "h": 19,
+      "ramp": "@plaster",
+      "profile": "bevel",
+      "bevelPx": 2,
+      "height": 165
+    },
+    "foundation": {
+      "type": "draw.rect",
+      "x": 7,
+      "y": 38,
+      "w": 34,
+      "h": 5,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 182
+    },
+    "timberFrame": {
+      "type": "draw.grid",
+      "x": 8,
+      "y": 24,
+      "rows": [
+        "tttttttttttttttttttttttttttttttt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt",
+        "tt............tt..............tt"
+      ],
+      "legend": { "t": "@timber" },
+      "height": 195
+    },
+    "doorAndWindows": {
+      "type": "draw.grid",
+      "x": 11,
+      "y": 27,
+      "rows": [
+        ".tttt.......ttttt...ttttt..",
+        "tddddt.....tggkggt.tggkggt.",
+        "tddddt.....tggkggt.tggkggt.",
+        "tddddt.....tkkkkkt.tkkkkkt.",
+        "tddddt.....tggkggt.tggkggt.",
+        "tddgdt.....tggkggt.tggkggt.",
+        "tddddt......ttttt...ttttt..",
+        "tddddt.....................",
+        "tddddt.....................",
+        "tddddt.....................",
+        "tddddt....................."
+      ],
+      "legend": {
+        "t": "@timber[1]",
+        "d": "@timber[0]",
+        "k": "@ink",
+        "g": "@warm[2]"
+      },
+      "height": 205
+    },
+    "windowMask": {
+      "type": "draw.grid",
+      "x": 11,
+      "y": 27,
+      "rows": [
+        "...........................",
+        "............gg.gg...gg.gg..",
+        "............gg.gg...gg.gg..",
+        "...........................",
+        "............gg.gg...gg.gg..",
+        "............gg.gg...gg.gg.."
+      ],
+      "legend": { "g": "@warm[3]" }
+    },
+    "roof": {
+      "type": "draw.roof",
+      "x": 4,
+      "y": 10,
+      "w": 40,
+      "h": 16,
+      "style": "tile",
+      "shape": "hip",
+      "ramp": "@roof",
+      "trimRamp": "@timber",
+      "rowH": 3,
+      "ridgeHeight": 2,
+      "seed": 5
+    },
+    "houseRaw": {
+      "type": "composite.layers",
+      "layers": ["smoke", "chimney", "wallBase", "foundation", "timberFrame", "doorAndWindows", "roof"]
+    },
+    "houseShaded": {
+      "type": "pixel.shade",
+      "in": "houseRaw",
+      "ambient": 0.54,
+      "strength": 1.12,
+      "ao": 0.48
+    },
+    "houseLined": {
+      "type": "pixel.outline",
+      "in": "houseShaded",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "houseGlow": {
+      "type": "pixel.glow",
+      "in": "houseLined",
+      "mask": "windowMask",
+      "ramp": "@warm",
+      "radius": 3,
+      "intensity": "0.68 + sin(t * TAU) * 0.12",
+      "mode": "dither",
+      "innerBoost": 0,
+      "surfaceTint": 0.32,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "houseGlow",
+      "mode": "ground",
+      "groundY": 44
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "shadowed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "normalStrength": 2.2,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

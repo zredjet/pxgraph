@@ -1,0 +1,83 @@
+{
+  "frames": {
+    "ui-panel_00": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 48,
+        "h": 32
+      },
+      "duration": 125
+    }
+  },
+  "meta": {
+    "app": "pxgraph",
+    "version": "1.0",
+    "image": "ui-panel.sheet.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 48,
+      "h": 32
+    },
+    "scale": "1",
+    "frameTags": [
+      {
+        "name": "ui-panel",
+        "from": 0,
+        "to": 0,
+        "direction": "forward",
+        "repeat": "1"
+      }
+    ],
+    "slices": [
+      {
+        "name": "ui-panel",
+        "color": "#5fcde4ff",
+        "keys": [
+          {
+            "frame": 0,
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "w": 48,
+              "h": 32
+            },
+            "pivot": {
+              "x": 24,
+              "y": 31
+            },
+            "center": {
+              "x": 6,
+              "y": 6,
+              "w": 36,
+              "h": 20
+            }
+          }
+        ]
+      }
+    ],
+    "pxgraph": {
+      "source": "assets/src/ui-panel.px.json",
+      "normalImage": "ui-panel.normal.png",
+      "fps": 8,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        24,
+        31
+      ]
+    }
+  }
+}

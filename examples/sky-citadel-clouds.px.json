@@ -1,0 +1,348 @@
+{
+  "version": 1,
+  "description": "96x64 6F 天空城と積乱雲（Phase 20: bridgeRamp 統一色相ブリッジパレット + draw.cloud ボリューメトリック積乱雲/層雲ループ + vfx.weather petals 花びら舞い散り + pixel.grade OKLCH ムードグレーディング 3 バリアント）",
+  "canvas": {
+    "size": [96, 64],
+    "frames": 6,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [48, 56]
+  },
+  "params": {
+    "shadowAnchor": { "type": "color", "value": "#24224e", "label": "共通影アンカー色" },
+    "lightAnchor": { "type": "color", "value": "#fff4cc", "label": "共通光源アンカー色" },
+    "skyColor": { "type": "color", "value": "#5498d8", "label": "天空メイン色" },
+    "stoneColor": { "type": "color", "value": "#c8ccd6", "label": "白亜城壁色" },
+    "roofColor": { "type": "color", "value": "#3c68b8", "label": "尖塔屋根色" },
+    "leafColor": { "type": "color", "value": "#4ca058", "label": "空中庭園の緑色" },
+    "petalColor": { "type": "color", "value": "#f8a6c4", "label": "花びら色" },
+    "gradeShadow": { "type": "color", "value": "#20224c", "label": "グレード暗部ティント" },
+    "gradeHighlight": { "type": "color", "value": "#fff0c4", "label": "グレード明部ティント" },
+    "gradeStrength": { "type": "number", "value": 0.16, "min": 0, "max": 1, "label": "ムードグレーディング強度" },
+    "gradeSat": { "type": "number", "value": 1.04, "min": 0.2, "max": 1.6, "label": "グレード彩度" },
+    "gradeContrast": { "type": "number", "value": 1.03, "min": 0.7, "max": 1.4, "label": "グレードコントラスト" }
+  },
+  "palette": {
+    "ink": "#1a1834",
+    "sky": "bridgeRamp($skyColor, 4, $shadowAnchor, $lightAnchor, 0.34, 0.88)",
+    "cloud": "bridgeRamp(#c6d6ec, 4, $shadowAnchor, $lightAnchor, 0.42, 0.96)",
+    "stone": "bridgeRamp($stoneColor, 4, $shadowAnchor, $lightAnchor, 0.30, 0.92)",
+    "roof": "bridgeRamp($roofColor, 4, $shadowAnchor, $lightAnchor, 0.26, 0.86)",
+    "leaf": "bridgeRamp($leafColor, 4, $shadowAnchor, $lightAnchor, 0.24, 0.84)",
+    "petal": "bridgeRamp($petalColor, 3, $shadowAnchor, $lightAnchor, 0.46, 0.95)",
+    "beacon": "#fff6b0"
+  },
+  "variants": {
+    "goldenHour": {
+      "skyColor": "#d67a58",
+      "gradeShadow": "#3a1e44",
+      "gradeHighlight": "#ffd478",
+      "gradeStrength": 0.62,
+      "gradeSat": 1.14,
+      "gradeContrast": 1.08
+    },
+    "moonlight": {
+      "skyColor": "#283e74",
+      "gradeShadow": "#101638",
+      "gradeHighlight": "#b6dcff",
+      "gradeStrength": 0.68,
+      "gradeSat": 0.78,
+      "gradeContrast": 1.12
+    },
+    "dreamy": {
+      "skyColor": "#7c88d8",
+      "gradeShadow": "#442c64",
+      "gradeHighlight": "#ffd8ea",
+      "gradeStrength": 0.56,
+      "gradeSat": 0.92,
+      "gradeContrast": 0.94
+    }
+  },
+  "nodes": {
+    "skyBg": {
+      "type": "draw.gradient",
+      "mode": "linear",
+      "from": [48, 0],
+      "to": [48, 63],
+      "ramp": "@sky",
+      "dither": "bayer4"
+    },
+    "farStratus": {
+      "type": "draw.cloud",
+      "in": "skyBg",
+      "style": "stratus",
+      "cx": 26,
+      "cy": 16,
+      "width": 56,
+      "height": 12,
+      "puffs": 7,
+      "flatBottom": 0.85,
+      "dither": "blueNoise",
+      "scroll": 1,
+      "ramp": "@cloud",
+      "seed": 11
+    },
+    "bigCumulus": {
+      "type": "draw.cloud",
+      "in": "farStratus",
+      "style": "cumulus",
+      "cx": 72,
+      "cy": 38,
+      "width": 60,
+      "height": 34,
+      "puffs": 10,
+      "flatBottom": 0.82,
+      "dither": "blueNoise",
+      "scroll": 0,
+      "ramp": "@cloud",
+      "seed": 4
+    },
+    "leftCumulus": {
+      "type": "draw.cloud",
+      "in": "bigCumulus",
+      "style": "cumulus",
+      "cx": 16,
+      "cy": 46,
+      "width": 44,
+      "height": 24,
+      "puffs": 8,
+      "flatBottom": 0.84,
+      "dither": "blueNoise",
+      "scroll": 0,
+      "ramp": "@cloud",
+      "seed": 9
+    },
+    "islandRock": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "polygon", "points": [[24, 38], [64, 38], [58, 49], [46, 58], [38, 52], [30, 48]] },
+        { "kind": "circle", "op": "smoothUnion", "smoothK": 2.5, "pos": [44, 44], "r": 9 },
+        { "kind": "circle", "op": "smoothUnion", "smoothK": 2.0, "pos": [34, 41], "r": 6 },
+        { "kind": "circle", "op": "smoothUnion", "smoothK": 2.0, "pos": [55, 42], "r": 6 }
+      ],
+      "noiseAmp": 0.7,
+      "noiseFreq": 0.25,
+      "seed": 5,
+      "ramp": "@stone",
+      "profile": "dome",
+      "bevelPx": 5,
+      "writeNormal": true
+    },
+    "islandMeadow": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [44, 36], "size": [40, 7], "r2": 3 },
+        { "kind": "circle", "op": "smoothUnion", "smoothK": 2.0, "pos": [29, 34], "r": 5.5 },
+        { "kind": "circle", "op": "smoothUnion", "smoothK": 2.0, "pos": [59, 35], "r": 5.0 }
+      ],
+      "ramp": "@leaf",
+      "profile": "dome",
+      "bevelPx": 3,
+      "writeNormal": true
+    },
+    "castleWall": {
+      "type": "draw.rect",
+      "x": 33,
+      "y": 23,
+      "w": 22,
+      "h": 13,
+      "ramp": "@stone",
+      "profile": "cylinderV",
+      "height": 180
+    },
+    "centerTower": {
+      "type": "draw.rect",
+      "x": 40,
+      "y": 14,
+      "w": 8,
+      "h": 21,
+      "ramp": "@stone",
+      "profile": "cylinderV",
+      "height": 215
+    },
+    "leftTower": {
+      "type": "draw.rect",
+      "x": 30,
+      "y": 19,
+      "w": 6,
+      "h": 16,
+      "ramp": "@stone",
+      "profile": "cylinderV",
+      "height": 195
+    },
+    "rightTower": {
+      "type": "draw.rect",
+      "x": 52,
+      "y": 20,
+      "w": 6,
+      "h": 15,
+      "ramp": "@stone",
+      "profile": "cylinderV",
+      "height": 195
+    },
+    "mainSpire": {
+      "type": "draw.polygon",
+      "points": [[38, 15], [44, 5], [50, 15]],
+      "ramp": "@roof",
+      "profile": "ridge",
+      "height": 235
+    },
+    "leftSpire": {
+      "type": "draw.polygon",
+      "points": [[29, 20], [33, 12], [37, 20]],
+      "ramp": "@roof",
+      "profile": "ridge",
+      "height": 215
+    },
+    "rightSpire": {
+      "type": "draw.polygon",
+      "points": [[51, 21], [55, 13], [59, 21]],
+      "ramp": "@roof",
+      "profile": "ridge",
+      "height": 215
+    },
+    "beaconDot": {
+      "type": "draw.rect",
+      "x": 43,
+      "y": 17,
+      "w": 2,
+      "h": 3,
+      "color": "@beacon"
+    },
+    "citadelMerged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "islandRock", "offset": [0, 0] },
+        { "in": "islandMeadow", "offset": [0, 0] },
+        { "in": "castleWall", "offset": [0, 0] },
+        { "in": "leftTower", "offset": [0, 0] },
+        { "in": "rightTower", "offset": [0, 0] },
+        { "in": "centerTower", "offset": [0, 0] },
+        { "in": "leftSpire", "offset": [0, 0] },
+        { "in": "rightSpire", "offset": [0, 0] },
+        { "in": "mainSpire", "offset": [0, 0] },
+        { "in": "beaconDot", "offset": [0, 0] }
+      ]
+    },
+    "citadelShaded": {
+      "type": "pixel.shade",
+      "in": "citadelMerged",
+      "light": [-0.6, -0.82],
+      "materials": {
+        "@stone": "matte",
+        "@roof": "metal",
+        "@leaf": "matte"
+      },
+      "dither": "blueNoise",
+      "ao": 0.45
+    },
+    "citadelCreased": {
+      "type": "pixel.crease",
+      "in": "citadelShaded",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "citadelLined": {
+      "type": "pixel.outline",
+      "in": "citadelCreased",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "citadelFloating": {
+      "type": "xform.transform",
+      "in": "citadelLined",
+      "offset": [0, "round(sin(t * TAU) * 1.4)"]
+    },
+    "sceneComposed": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "leftCumulus", "offset": [0, 0] },
+        { "in": "citadelFloating", "offset": [0, 0] }
+      ]
+    },
+    "fgCloud": {
+      "type": "draw.cloud",
+      "in": "sceneComposed",
+      "style": "stratus",
+      "cx": 48,
+      "cy": 56,
+      "width": 52,
+      "height": 11,
+      "puffs": 6,
+      "flatBottom": 0.9,
+      "dither": "blueNoise",
+      "scroll": 1,
+      "ramp": "@cloud",
+      "seed": 21
+    },
+    "withPetals": {
+      "type": "vfx.weather",
+      "in": "fgCloud",
+      "mode": "petals",
+      "count": 10,
+      "wind": 1.0,
+      "speed": 1.0,
+      "ramp": "@petal",
+      "seed": 7
+    },
+    "graded": {
+      "type": "pixel.grade",
+      "in": "withPetals",
+      "preset": "custom",
+      "shadowTint": "$gradeShadow",
+      "highlightTint": "$gradeHighlight",
+      "tintStrength": 0.52,
+      "saturation": "$gradeSat",
+      "contrast": "$gradeContrast",
+      "strength": "$gradeStrength",
+      "snapPalette": "none",
+      "preserveEmissive": true
+    },
+    "cardMask": {
+      "type": "draw.rect",
+      "x": 4,
+      "y": 4,
+      "w": 88,
+      "h": 56,
+      "radius": 10,
+      "color": "@ink"
+    },
+    "framedCard": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "graded", "offset": [0, 0] },
+        { "in": "cardMask", "mode": "mask", "offset": [0, 0] }
+      ]
+    },
+    "cardOutlined": {
+      "type": "pixel.outline",
+      "in": "framedCard",
+      "mode": "solid",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink"
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cardOutlined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 3
+    }
+  }
+}

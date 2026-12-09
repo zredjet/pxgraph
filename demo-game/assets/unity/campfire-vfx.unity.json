@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "campfire-vfx",
+  "source": "assets/v2/campfire-vfx.px.json",
+  "image": "campfire-vfx.sheet.png",
+  "guid": "3109bd9c4741875db0bbbbbe797ef629",
+  "pixelsPerUnit": 16,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    192,
+    32
+  ],
+  "frameSize": [
+    32,
+    32
+  ],
+  "pivot": [
+    0.5,
+    0.1875
+  ],
+  "fps": 10,
+  "loop": true,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_NormalMap",
+      "file": "campfire-vfx.normal.png",
+      "guid": "04723a47aec9a0bf0653891fd8e8b3df"
+    },
+    {
+      "name": "_EmissionMap",
+      "file": "campfire-vfx.emissive.png",
+      "guid": "be1cdcee2b6969e295a546f78a13e894"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "campfire-vfx_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1875
+      }
+    },
+    {
+      "name": "campfire-vfx_01",
+      "rect": {
+        "x": 32,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1875
+      }
+    },
+    {
+      "name": "campfire-vfx_02",
+      "rect": {
+        "x": 64,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1875
+      }
+    },
+    {
+      "name": "campfire-vfx_03",
+      "rect": {
+        "x": 96,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1875
+      }
+    },
+    {
+      "name": "campfire-vfx_04",
+      "rect": {
+        "x": 128,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1875
+      }
+    },
+    {
+      "name": "campfire-vfx_05",
+      "rect": {
+        "x": 160,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1875
+      }
+    }
+  ]
+}

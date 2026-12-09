@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "description": "64x64 8F 古代アルカナ召喚魔方陣＆極太魔導ビーム（Phase 24: vfx.rune 2.5D接地回転魔方陣 + vfx.beam 二重螺旋アルカナ光線＆発射元フレア＆着弾バースト + pixel.bloom 発光ハロー + pixel.rimlight 逆光反射）",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 8,
+    "fps": 10,
+    "loop": true,
+    "tile": false,
+    "anchor": [24, 54]
+  },
+  "params": {
+    "magicColor": { "type": "color", "value": "#3cc8ff", "label": "魔力・ビーム色" },
+    "stoneColor": { "type": "color", "value": "#586482", "label": "古代石柱色" },
+    "goldColor": { "type": "color", "value": "#e2b24a", "label": "真鍮装飾色" }
+  },
+  "palette": {
+    "shadowAnchor": "#14142c",
+    "lightAnchor": "#f4fbff",
+    "ink": "#121024",
+    "stone": "bridgeRamp($stoneColor, 4, @shadowAnchor, @lightAnchor, 0.20, 0.78)",
+    "gold": "bridgeRamp($goldColor, 3, @shadowAnchor, @lightAnchor, 0.34, 0.94)",
+    "magic": "oklchRamp($magicColor, 4, -18, 12, 0.36, 0.98)"
+  },
+  "vars": {
+    "hover": "round(sin(t * TAU) * 0.45)"
+  },
+  "variants": {
+    "solar": {
+      "magicColor": "#ffaa38",
+      "stoneColor": "#6e6258",
+      "goldColor": "#f4d468"
+    },
+    "void": {
+      "magicColor": "#c44eff",
+      "stoneColor": "#4c4666",
+      "goldColor": "#b8c6e0"
+    }
+  },
+  "nodes": {
+    "runePad": {
+      "type": "draw.ellipse",
+      "x": 6,
+      "y": 41,
+      "w": 41,
+      "h": 18,
+      "color": "@shadowAnchor",
+      "height": 20
+    },
+    "groundRune": {
+      "type": "vfx.rune",
+      "style": "arcane",
+      "cx": 26,
+      "cy": 50,
+      "radius": 20,
+      "points": 6,
+      "spin": 1,
+      "innerSpin": -1,
+      "squashY": 0.42,
+      "pulse": 0.16,
+      "ramp": "@magic",
+      "emissive": 195,
+      "seed": 3
+    },
+    "pedestalBase": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [18, 49], "size": [14, 6], "r2": 1.6 },
+        { "kind": "roundedBox", "op": "union", "pos": [18, 44], "size": [10, 6], "r2": 1.4 },
+        { "kind": "polygon", "op": "smoothUnion", "smoothK": 1.0, "points": [[13, 42], [23, 42], [21, 31], [15, 31]] }
+      ],
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 2.5,
+      "height": 180,
+      "writeNormal": true
+    },
+    "pylonClaws": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "capsule", "pos": [13, 35], "to": [10, "24 + $hover"], "r": 2.0, "r2": 1.2 },
+        { "kind": "capsule", "op": "union", "pos": [23, 35], "to": [25, "25 + $hover"], "r": 2.0, "r2": 1.2 },
+        { "kind": "roundedBox", "op": "union", "pos": [18, 36], "size": [11, 3], "r2": 1.0 }
+      ],
+      "ramp": "@gold",
+      "profile": "dome",
+      "bevelPx": 2,
+      "height": 215,
+      "writeNormal": true
+    },
+    "crystalCore": {
+      "type": "draw.sdf",
+      "shapes": [
+        {
+          "kind": "polygon",
+          "points": [
+            [18, "15 + $hover"],
+            [23, "23 + $hover"],
+            [18, "31 + $hover"],
+            [13, "23 + $hover"]
+          ]
+        }
+      ],
+      "ramp": "@magic",
+      "profile": "ridge",
+      "bevelPx": 3,
+      "height": 240,
+      "writeNormal": true
+    },
+    "pylonMerged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "pedestalBase" },
+        { "in": "pylonClaws" },
+        { "in": "crystalCore" }
+      ]
+    },
+    "pylonShaded": {
+      "type": "pixel.shade",
+      "in": "pylonMerged",
+      "light": [0.7, -0.55],
+      "ao": 0.42,
+      "dither": "blueNoise",
+      "materials": {
+        "@stone": "matte",
+        "@gold": "metal",
+        "@magic": "gem"
+      },
+      "bounceDir": [0.85, 0.35],
+      "bounceColor": "@magic[1]",
+      "bounceStrength": 0.32,
+      "snapLightsToPalette": true
+    },
+    "pylonCreased": {
+      "type": "pixel.crease",
+      "in": "pylonShaded",
+      "mode": "selective",
+      "shadowSideOnly": true,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "pylonOut": {
+      "type": "pixel.outline",
+      "in": "pylonCreased",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "pylonRim": {
+      "type": "pixel.rimlight",
+      "in": "pylonOut",
+      "light": [0.92, -0.32],
+      "color": "@magic[2]",
+      "strength": 0.85,
+      "rimWidth": 1,
+      "spread": 0.42,
+      "skipOutline": true,
+      "softenOutline": true,
+      "emissive": 140,
+      "snapToPalette": true
+    },
+    "crystalOrb": {
+      "type": "draw.ellipse",
+      "x": 16,
+      "y": "20 + $hover",
+      "w": 5,
+      "h": 6,
+      "color": "@magic[3]"
+    },
+    "crystalGlow": {
+      "type": "pixel.glow",
+      "in": "crystalOrb",
+      "color": "@magic[1]",
+      "radius": 2
+    },
+    "muzzleHalo": {
+      "type": "vfx.rune",
+      "style": "celestial",
+      "cx": 24,
+      "cy": "22 + $hover",
+      "radius": 9,
+      "points": 4,
+      "spin": 0,
+      "innerSpin": 1,
+      "squashY": 0.88,
+      "pulse": 0.15,
+      "ramp": "@magic",
+      "emissive": 225,
+      "seed": 11
+    },
+    "energyBeam": {
+      "type": "vfx.beam",
+      "style": "arcane",
+      "from": [24, "22 + $hover"],
+      "to": [53, 17],
+      "width": 10,
+      "coreRatio": 0.46,
+      "waveAmp": 1.2,
+      "speed": 1,
+      "flareRadius": 6,
+      "impactRadius": 7,
+      "dither": "none",
+      "ramp": "@magic",
+      "emissive": 255,
+      "seed": 5
+    },
+    "composed": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "runePad" },
+        { "in": "groundRune" },
+        { "in": "pylonRim" },
+        { "in": "crystalGlow" },
+        { "in": "muzzleHalo" },
+        { "in": "energyBeam" }
+      ]
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "composed",
+      "source": "emissive",
+      "radius": 2,
+      "intensity": 0.58,
+      "starLength": 0,
+      "tint": "@magic[2]",
+      "insideOnly": false,
+      "dither": "none",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleanedDoubles": {
+      "type": "pixel.cleanup",
+      "in": "bloomed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cleanedDoubles",
+      "removeOrphans": true,
+      "cleanDoubles": false
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

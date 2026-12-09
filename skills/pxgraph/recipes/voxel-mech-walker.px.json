@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "description": "48x48 8F 360度ターンテーブル二足歩行メカ（Phase 19: draw.voxel v2 3DローカルUV模様 panel/rivets/stripes/vent + 3Dレイキャスト自己影 castShadows + 3D接合部AO + 実3D法線マップ HD-2D 3ch）",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 8,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [24, 42]
+  },
+  "params": {
+    "armorColor": { "type": "color", "value": "#628c68", "label": "装甲メイン色" },
+    "frameColor": { "type": "color", "value": "#586274", "label": "関節フレーム色" },
+    "accentColor": { "type": "color", "value": "#e2a438", "label": "警戒ストライプ色" },
+    "visorColor": { "type": "color", "value": "#4ef0ff", "label": "センサー発光色" }
+  },
+  "palette": {
+    "armor": "oklchRamp($armorColor, 4, -18, 16, 0.24, 0.88)",
+    "frame": "oklchRamp($frameColor, 4, -16, 12, 0.20, 0.78)",
+    "accent": "oklchRamp($accentColor, 4, -20, 14, 0.30, 0.94)",
+    "visor": "oklchRamp($visorColor, 3, -18, 14, 0.50, 0.98)",
+    "ink": "#141422"
+  },
+  "variants": {
+    "desert": {
+      "armorColor": "#c49c64",
+      "frameColor": "#585258",
+      "accentColor": "#d85634",
+      "visorColor": "#ffe054"
+    },
+    "arctic": {
+      "armorColor": "#b4cadc",
+      "frameColor": "#465c78",
+      "accentColor": "#e8643c",
+      "visorColor": "#52f4d0"
+    }
+  },
+  "nodes": {
+    "mech": {
+      "type": "draw.voxel",
+      "center": [24, 24],
+      "yaw": "t * 360 + 28",
+      "pitch": 22,
+      "scale": 1.25,
+      "light": [-0.72, -0.82],
+      "ambient": 0.32,
+      "bevel": 0.22,
+      "castShadows": true,
+      "shadowStrength": 0.32,
+      "ao": 0.56,
+      "aoRadius": 2.2,
+      "dither": "blueNoise",
+      "voxels": [
+        { "kind": "box", "pos": [-5.2, -11.5, 0.5], "size": [5.2, 2.6, 8.2], "ramp": "@frame", "pattern": "panel", "specular": 90 },
+        { "kind": "box", "pos": [5.2, -11.5, 0.5], "size": [5.2, 2.6, 8.2], "ramp": "@frame", "pattern": "panel", "specular": 90 },
+        { "kind": "box", "pos": [-5.2, -7.2, -0.5], "size": [4.0, 6.4, 4.4], "ramp": "@armor", "pattern": "rivets", "specular": 140 },
+        { "kind": "box", "pos": [5.2, -7.2, -0.5], "size": [4.0, 6.4, 4.4], "ramp": "@armor", "pattern": "rivets", "specular": 140 },
+        { "kind": "cylinder", "pos": [-5.2, -3.2, 0], "size": [3.6, 3.6, 3.6], "rot": [0, 0, 90], "ramp": "@frame", "specular": 120 },
+        { "kind": "cylinder", "pos": [5.2, -3.2, 0], "size": [3.6, 3.6, 3.6], "rot": [0, 0, 90], "ramp": "@frame", "specular": 120 },
+        { "kind": "box", "pos": [0, -2.5, 0], "size": [9.6, 3.8, 7.6], "ramp": "@frame", "pattern": "panel", "specular": 110 },
+        { "kind": "box", "pos": [0, 4.0, 0], "size": [12.4, 10.2, 10.2], "ramp": "@armor", "pattern": "panel", "specular": 175 },
+        { "kind": "box", "pos": [0, 4.6, 4.6], "size": [7.2, 3.4, 3.2], "subtract": true },
+        { "kind": "box", "pos": [0, 4.6, 3.6], "size": [6.4, 2.6, 1.8], "ramp": "@visor", "emissive": 235, "specular": 230 },
+        { "kind": "box", "pos": [0, 4.2, -6.2], "size": [8.4, 7.4, 3.4], "ramp": "@frame", "pattern": "vent", "specular": 115 },
+        { "kind": "box", "pos": [-8.8, 5.2, 0], "size": [5.2, 6.4, 6.8], "ramp": "@accent", "pattern": "stripes", "specular": 160 },
+        { "kind": "box", "pos": [8.8, 5.2, 0], "size": [5.2, 6.4, 6.8], "ramp": "@armor", "pattern": "rivets", "specular": 170 },
+        { "kind": "box", "pos": [-9.2, 0.2, 1.2], "size": [4.2, 4.8, 7.2], "ramp": "@frame", "pattern": "vent", "specular": 135 },
+        { "kind": "cylinder", "pos": [-9.2, 0.2, 7.2], "size": [2.4, 6.2, 2.4], "rot": [90, 0, 0], "ramp": "@frame", "specular": 200 },
+        { "kind": "box", "pos": [9.4, 0.0, 1.0], "size": [3.6, 7.6, 6.6], "ramp": "@armor", "pattern": "panel", "specular": 175 },
+        { "kind": "box", "pos": [0, 10.4, -0.8], "size": [6.4, 3.4, 5.8], "ramp": "@accent", "pattern": "rivets", "specular": 150 },
+        { "kind": "cylinder", "pos": [3.4, 12.6, -2.2], "size": [1.4, 4.2, 1.4], "ramp": "@frame", "specular": 180 }
+      ]
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "mech",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "lined",
+      "mode": "ground",
+      "color": "@ink",
+      "dither": false,
+      "groundY": 42,
+      "widthScale": 0.62,
+      "heightPx": 3
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shadowed",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "shadowed",
+      "scale": 4
+    }
+  }
+}

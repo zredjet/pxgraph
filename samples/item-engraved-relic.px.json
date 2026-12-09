@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "description": "48x48 彫金ゴシック聖遺物メダリオン（Phase 18: crosshatch版画背景 + blueNoise石額縁 + pixel.crease 1px内部彫金線 + pixel.aa slope & silhouette緩斜面AA）",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 1,
+    "fps": 1,
+    "loop": false,
+    "tile": false,
+    "anchor": [24, 44]
+  },
+  "params": {
+    "bronzeColor": { "type": "color", "value": "#b48a54", "label": "古銅額縁色" },
+    "goldColor": { "type": "color", "value": "#ebb848", "label": "聖金レリーフ色" },
+    "velvetColor": { "type": "color", "value": "#4a3264", "label": "奥面版画色" },
+    "gemColor": { "type": "color", "value": "#44b4f8", "label": "中央宝玉色" }
+  },
+  "palette": {
+    "bronze": "oklchRamp($bronzeColor, 4, -20, 14, 0.28, 0.90)",
+    "gold": "oklchRamp($goldColor, 4, -20, 14, 0.34, 0.96)",
+    "velvet": "oklchRamp($velvetColor, 4, -22, 14, 0.22, 0.72)",
+    "gem": "oklchRamp($gemColor, 4, -20, 18, 0.30, 0.96)",
+    "ink": "#14101e",
+    "spark": "#fff9e8"
+  },
+  "variants": {
+    "woodcut": {
+      "bronzeColor": "#988e7c",
+      "goldColor": "#dcd2ba",
+      "velvetColor": "#54504a",
+      "gemColor": "#e8e2d0"
+    },
+    "crimson": {
+      "bronzeColor": "#6e687c",
+      "goldColor": "#e6b44c",
+      "velvetColor": "#7c1e34",
+      "gemColor": "#ff4c68"
+    }
+  },
+  "nodes": {
+    "outerShield": {
+      "type": "draw.ellipse",
+      "x": 4,
+      "y": 4,
+      "w": 40,
+      "h": 40,
+      "ramp": "@bronze",
+      "profile": "bevel",
+      "bevelPx": 5,
+      "height": 210
+    },
+    "innerWell": {
+      "type": "draw.ellipse",
+      "x": 9,
+      "y": 9,
+      "w": 30,
+      "h": 30,
+      "ramp": "@velvet",
+      "profile": "dome",
+      "height": 152
+    },
+    "innerRing": {
+      "type": "draw.ellipse",
+      "x": 9,
+      "y": 9,
+      "w": 30,
+      "h": 30,
+      "hollow": true,
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 228
+    },
+    "sunRayN": {
+      "type": "draw.polygon",
+      "points": [[24, 9], [27, 17], [21, 17]],
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 224
+    },
+    "sunRayS": {
+      "type": "draw.polygon",
+      "points": [[24, 39], [27, 31], [21, 31]],
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 224
+    },
+    "sunRayW": {
+      "type": "draw.polygon",
+      "points": [[9, 24], [17, 21], [17, 27]],
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 224
+    },
+    "sunRayE": {
+      "type": "draw.polygon",
+      "points": [[39, 24], [31, 21], [31, 27]],
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 224
+    },
+    "diagRayNW": {
+      "type": "draw.line",
+      "from": [14, 14],
+      "to": [21, 21],
+      "width": 3,
+      "widthEnd": 1,
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 218
+    },
+    "diagRayNE": {
+      "type": "draw.line",
+      "from": [34, 14],
+      "to": [27, 21],
+      "width": 3,
+      "widthEnd": 1,
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 218
+    },
+    "diagRaySW": {
+      "type": "draw.line",
+      "from": [14, 34],
+      "to": [21, 27],
+      "width": 3,
+      "widthEnd": 1,
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 218
+    },
+    "diagRaySE": {
+      "type": "draw.line",
+      "from": [34, 34],
+      "to": [27, 27],
+      "width": 3,
+      "widthEnd": 1,
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 218
+    },
+    "centerBoss": {
+      "type": "draw.ellipse",
+      "x": 16,
+      "y": 16,
+      "w": 16,
+      "h": 16,
+      "ramp": "@gold",
+      "profile": "dome",
+      "height": 236
+    },
+    "centerGem": {
+      "type": "draw.polygon",
+      "points": [
+        [24, 17],
+        [30, 24],
+        [24, 31],
+        [18, 24]
+      ],
+      "ramp": "@gem",
+      "profile": "dome",
+      "height": 248
+    },
+    "gemSpark": {
+      "type": "draw.grid",
+      "x": 22,
+      "y": 20,
+      "rows": [
+        "ss.",
+        "s.."
+      ],
+      "legend": {
+        "s": "@spark"
+      },
+      "height": 255
+    },
+    "topCrown": {
+      "type": "draw.polygon",
+      "points": [[21, 2], [27, 2], [28, 7], [20, 7]],
+      "ramp": "@gold",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 234
+    },
+    "assembled": {
+      "type": "composite.layers",
+      "layers": [
+        "outerShield",
+        "innerWell",
+        "diagRayNW",
+        "diagRayNE",
+        "diagRaySW",
+        "diagRaySE",
+        "sunRayN",
+        "sunRayS",
+        "sunRayW",
+        "sunRayE",
+        "innerRing",
+        "centerBoss",
+        "centerGem",
+        "gemSpark",
+        "topCrown"
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "assembled",
+      "light": [-1.25, -1],
+      "ambient": 0.56,
+      "strength": 1.05,
+      "material": "matte",
+      "materials": {
+        "@bronze": "metal",
+        "@gold": "chrome",
+        "@velvet": "velvet",
+        "@gem": "gem"
+      },
+      "ao": 0.42,
+      "aoRadius": 2,
+      "rimStrength": 0.38,
+      "rimLight": [1, 1],
+      "dither": "blueNoise",
+      "ditherSpread": 0.38,
+      "castShadow": true
+    },
+    "engravedWell": {
+      "type": "pixel.dither",
+      "in": "shaded",
+      "mode": "crosshatch",
+      "maskRamp": "@velvet",
+      "strength": 0.92
+    },
+    "creased": {
+      "type": "pixel.crease",
+      "in": "engravedWell",
+      "mode": "selective",
+      "color": "@ink",
+      "light": [-1, -1],
+      "layerSeam": true,
+      "heightThreshold": 48,
+      "snapToPalette": true,
+      "cleanDoubles": true
+    },
+    "antialiased": {
+      "type": "pixel.aa",
+      "in": "creased",
+      "mode": "all",
+      "strength": 0.5,
+      "threshold": 36,
+      "maxSpan": 6,
+      "bgColor": "@ink",
+      "cleanJaggies": true,
+      "snapToPalette": true
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "antialiased",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "lined",
+      "normal": true,
+      "specular": true
+    }
+  }
+}

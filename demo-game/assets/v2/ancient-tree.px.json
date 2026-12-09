@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "description": "48x48 RPG 森の大樹プロップ（draw.tree + draw.metaball 根元岩 + Pixel AO・リムライト・蛍火ドット発光 + 4 季節バリアント + 法線マップ）",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 1,
+    "fps": 8,
+    "loop": false,
+    "tile": false,
+    "anchor": [24, 42]
+  },
+  "palette": {
+    "ink": "#161424",
+    "bark": "ramp($barkColor, 4, 14, -12, 0.20, 0.68)",
+    "leaf": "ramp($leafColor, 5, 22, -18, 0.16, 0.68)",
+    "rock": "ramp(#6b748a, 4, 14, -12, 0.24, 0.74)",
+    "firefly": "ramp($accentColor, 3, 18, -10, 0.55, 0.96)"
+  },
+  "params": {
+    "barkColor": { "type": "color", "value": "#7a4e32", "label": "樹皮の色" },
+    "leafColor": { "type": "color", "value": "#489942", "label": "葉の色" },
+    "accentColor": { "type": "color", "value": "#ffe66b", "label": "木の実・蛍火の色" },
+    "seed": { "type": "int", "value": 12, "min": 1, "max": 999, "label": "樹形シード" }
+  },
+  "variants": {
+    "summer": { "barkColor": "#7a4e32", "leafColor": "#489942", "accentColor": "#ffe66b" },
+    "autumn": { "barkColor": "#633c2b", "leafColor": "#d96b27", "accentColor": "#ffd166" },
+    "sakura": { "barkColor": "#594148", "leafColor": "#f29cb8", "accentColor": "#fff2f6" },
+    "mystic": { "barkColor": "#443a5e", "leafColor": "#3e9ca8", "accentColor": "#73eff7" }
+  },
+  "nodes": {
+    "tree": {
+      "type": "draw.tree",
+      "cx": 24,
+      "baseY": 41,
+      "trunkW": 7,
+      "trunkH": 16,
+      "rootFlare": 0.72,
+      "canopyW": 34,
+      "canopyH": 25,
+      "clusters": 9,
+      "leafDetail": 0.42,
+      "trunkRamp": "@bark",
+      "leafRamp": "@leaf",
+      "seed": "$seed"
+    },
+    "rootRocks": {
+      "type": "draw.metaball",
+      "points": [
+        [15, 41],
+        [18, 42],
+        [33, 41]
+      ],
+      "radius": 2.4,
+      "threshold": 1.0,
+      "ramp": "@rock",
+      "profile": "dome",
+      "height": 150
+    },
+    "lanternDots": {
+      "type": "draw.grid",
+      "x": 14,
+      "y": 14,
+      "rows": [
+        "....g...........",
+        "................",
+        "..............gg",
+        "................",
+        "................",
+        "..........g.....",
+        "................",
+        ".g.............."
+      ],
+      "legend": { "g": "@firefly[2]" },
+      "height": 245
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": ["tree", "rootRocks"]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-1, -1],
+      "material": "cloth",
+      "ambient": 0.52,
+      "strength": 0.96,
+      "ao": 0.58,
+      "aoRadius": 2,
+      "rimStrength": 0.22,
+      "rimLight": [1, 1],
+      "rimSilhouetteOnly": true,
+      "dither": "bayer2",
+      "ditherSpread": 0.24
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "outlined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "cleaned",
+      "mode": "ground",
+      "offset": [0, 1]
+    },
+    "withFireflies": {
+      "type": "composite.layers",
+      "layers": ["shadowed", "lanternDots"]
+    },
+    "glowing": {
+      "type": "pixel.glow",
+      "in": "withFireflies",
+      "mask": "lanternDots",
+      "ramp": "@firefly",
+      "radius": 2,
+      "intensity": 0.9,
+      "mode": "dither",
+      "ditherMatrix": "bayer2",
+      "innerBoost": 0.35,
+      "surfaceTint": 0.42,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "glowing",
+      "normal": true,
+      "normalStrength": 2.3
+    }
+  }
+}

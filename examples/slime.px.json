@@ -1,0 +1,286 @@
+{
+  "version": 1,
+  "description": "24x24、6フレーム・ループの跳ねるスライム RPG モンスタースプライト",
+  "canvas": {
+    "size": [24, 24],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [12, 21]
+  },
+  "params": {
+    "bodyColor": {
+      "type": "color",
+      "value": "#42c962",
+      "label": "スライムの体色"
+    },
+    "cheekColor": {
+      "type": "color",
+      "value": "#ff789e",
+      "label": "ほっぺの色"
+    },
+    "jumpHeight": {
+      "type": "int",
+      "value": 7,
+      "min": 3,
+      "max": 8,
+      "label": "ジャンプの高さ(px)"
+    },
+    "squash": {
+      "type": "int",
+      "value": 2,
+      "min": 0,
+      "max": 3,
+      "label": "潰れ・伸びの強さ(px)"
+    }
+  },
+  "palette": {
+    "ink": "darken(hue($bodyColor, -42), 0.82)",
+    "slime": "ramp($bodyColor, 5)",
+    "cheek": "$cheekColor",
+    "mouth": "darken(hue(saturate($cheekColor, 1.6), -12), 0.3)",
+    "shine": "#ffffff",
+    "shadow": "alpha(#080614, 0.5)"
+  },
+  "nodes": {
+    "shadowTop": {
+      "type": "draw.rect",
+      "comment": "空中時の滑らかな楕円影・上段",
+      "x": "12 - round((6 * max(0,1-abs(frame-2)) + 4 * max(0,1-abs(frame-3)) + 8 * max(0,1-abs(frame-4))) / 2)",
+      "y": 20,
+      "w": "6 * max(0,1-abs(frame-2)) + 4 * max(0,1-abs(frame-3)) + 8 * max(0,1-abs(frame-4))",
+      "h": 1,
+      "color": "@shadow"
+    },
+    "shadowMid": {
+      "type": "draw.rect",
+      "comment": "接地影・中段（本体底面幅とジャンプ高度に連動）",
+      "x": "12 - round((8 + round(($squash / 2) * (4 * max(0,1-abs(frame-1)) - 2 * max(0,1-abs(frame-3)) + 2 * max(0,1-abs(frame-4)) + 6 * max(0,1-abs(frame-5))))) / 2)",
+      "y": 21,
+      "w": "8 + round(($squash / 2) * (4 * max(0,1-abs(frame-1)) - 2 * max(0,1-abs(frame-3)) + 2 * max(0,1-abs(frame-4)) + 6 * max(0,1-abs(frame-5))))",
+      "h": 1,
+      "color": "@shadow"
+    },
+    "shadowBot": {
+      "type": "draw.rect",
+      "comment": "接地影・下段（接地時は底面より1px内側に収め二重角を防止、空中時は楕円下端）",
+      "x": "12 - round((8 + round(($squash / 2) * (4 * max(0,1-abs(frame-1)) - 2 * max(0,1-abs(frame-2)) - 4 * max(0,1-abs(frame-3)) + 6 * max(0,1-abs(frame-5))))) / 2)",
+      "y": 22,
+      "w": "8 + round(($squash / 2) * (4 * max(0,1-abs(frame-1)) - 2 * max(0,1-abs(frame-2)) - 4 * max(0,1-abs(frame-3)) + 6 * max(0,1-abs(frame-5))))",
+      "h": 1,
+      "color": "@shadow"
+    },
+    "shadow": {
+      "type": "composite.layers",
+      "layers": ["shadowTop", "shadowMid", "shadowBot"]
+    },
+    "bodyRaw": {
+      "type": "draw.polygon",
+      "comment": "ぷるぷるしたしずく型スライム本体（x=12.0対称・体積保存6コマ）",
+      "points": [
+        [
+          "12 - (1 + round(($squash / 2) * (max(0,1-abs(frame-1)) + 2 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - (11 + round(($squash / 2) * (-2 * max(0,1-abs(frame-1)) + 2 * max(0,1-abs(frame-2)) + 2 * max(0,1-abs(frame-4)) - 3 * max(0,1-abs(frame-5))))) + 1"
+        ],
+        [
+          "12 + (1 + round(($squash / 2) * (max(0,1-abs(frame-1)) + 2 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - (11 + round(($squash / 2) * (-2 * max(0,1-abs(frame-1)) + 2 * max(0,1-abs(frame-2)) + 2 * max(0,1-abs(frame-4)) - 3 * max(0,1-abs(frame-5))))) + 1"
+        ],
+        [
+          "12 + (3 + round(($squash / 2) * (2 * max(0,1-abs(frame-1)) + 3 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - (11 + round(($squash / 2) * (-2 * max(0,1-abs(frame-1)) + 2 * max(0,1-abs(frame-2)) + 2 * max(0,1-abs(frame-4)) - 3 * max(0,1-abs(frame-5))))) + 2 + max(0,1-abs(frame-4))"
+        ],
+        [
+          "12 + (5 + round(($squash / 2) * (2 * max(0,1-abs(frame-1)) + 3 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - (11 + round(($squash / 2) * (-2 * max(0,1-abs(frame-1)) + 2 * max(0,1-abs(frame-2)) + 2 * max(0,1-abs(frame-4)) - 3 * max(0,1-abs(frame-5))))) + 4 + max(0,1-abs(frame-4))"
+        ],
+        [
+          "12 + (7 + round(($squash / 2) * (max(0,1-abs(frame-1)) - 2 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-3)) - max(0,1-abs(frame-4)) + 2 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - 4 + max(0,1-abs(frame-1)) - max(0,1-abs(frame-2)) + 2 * max(0,1-abs(frame-5))"
+        ],
+        [
+          "12 + (7 + round(($squash / 2) * (max(0,1-abs(frame-1)) - 3 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-3)) - max(0,1-abs(frame-4)) + 2 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - 2 + max(0,1-abs(frame-1)) + max(0,1-abs(frame-5))"
+        ],
+        [
+          "12 + (5 + round(($squash / 2) * (max(0,1-abs(frame-1)) - 3 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-3)) - max(0,1-abs(frame-4)) + 2 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4))))"
+        ],
+        [
+          "12 - (5 + round(($squash / 2) * (max(0,1-abs(frame-1)) - 3 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-3)) - max(0,1-abs(frame-4)) + 2 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4))))"
+        ],
+        [
+          "12 - (7 + round(($squash / 2) * (max(0,1-abs(frame-1)) - 3 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-3)) - max(0,1-abs(frame-4)) + 2 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - 2 + max(0,1-abs(frame-1)) + max(0,1-abs(frame-5))"
+        ],
+        [
+          "12 - (7 + round(($squash / 2) * (max(0,1-abs(frame-1)) - 2 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-3)) - max(0,1-abs(frame-4)) + 2 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - 4 + max(0,1-abs(frame-1)) - max(0,1-abs(frame-2)) + 2 * max(0,1-abs(frame-5))"
+        ],
+        [
+          "12 - (5 + round(($squash / 2) * (2 * max(0,1-abs(frame-1)) + 3 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - (11 + round(($squash / 2) * (-2 * max(0,1-abs(frame-1)) + 2 * max(0,1-abs(frame-2)) + 2 * max(0,1-abs(frame-4)) - 3 * max(0,1-abs(frame-5))))) + 4 + max(0,1-abs(frame-4))"
+        ],
+        [
+          "12 - (3 + round(($squash / 2) * (2 * max(0,1-abs(frame-1)) + 3 * max(0,1-abs(frame-5)))))",
+          "20 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - (11 + round(($squash / 2) * (-2 * max(0,1-abs(frame-1)) + 2 * max(0,1-abs(frame-2)) + 2 * max(0,1-abs(frame-4)) - 3 * max(0,1-abs(frame-5))))) + 2 + max(0,1-abs(frame-4))"
+        ]
+      ],
+      "ramp": "@slime",
+      "profile": "dome",
+      "height": 200
+    },
+    "body": {
+      "type": "xform.mirror",
+      "comment": "完全な左右対称を保証してから統一光源シェーディングへ渡す",
+      "in": "bodyRaw",
+      "axis": "x",
+      "source": "leftTop"
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "body",
+      "light": [-1, -1],
+      "ambient": 0.52,
+      "strength": 1.15,
+      "dither": "none",
+      "castShadow": false
+    },
+    "bellyGlow": {
+      "type": "draw.rect",
+      "comment": "ゼリー特有の控えめな底面透過バウンス光（@slime[1]で自然に馴染ませる）",
+      "x": "11 - max(0,1-abs(frame-5))",
+      "y": "19 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - max(0,1-abs(frame-2))",
+      "w": "4 + max(0,1-abs(frame-1)) - max(0,1-abs(frame-2)) + 2 * max(0,1-abs(frame-5))",
+      "h": 1,
+      "color": "@slime[1]"
+    },
+    "shineMain": {
+      "type": "draw.grid",
+      "comment": "左上の弧状艶ハイライト（輪郭から1px内側に収める）",
+      "x": "9 - 2 * max(0,1-abs(frame-1)) - 2 * max(0,1-abs(frame-5))",
+      "y": "12 + 2 * max(0,1-abs(frame-1)) - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - 2 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-4)) + 3 * max(0,1-abs(frame-5))",
+      "rows": [
+        ".ww",
+        "w.."
+      ],
+      "legend": {
+        "w": "@shine"
+      }
+    },
+    "leftEye": {
+      "type": "draw.rect",
+      "comment": "左目（潰れ・伸びで高さと間隔が変化）",
+      "x": "8 + max(0,1-abs(frame-2)) + max(0,1-abs(frame-4)) - max(0,1-abs(frame-5))",
+      "y": "15 + max(0,1-abs(frame-1)) - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - 2 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-4)) + 2 * max(0,1-abs(frame-5))",
+      "w": 2,
+      "h": "3 - max(0,1-abs(frame-1)) - 2 * max(0,1-abs(frame-5))",
+      "color": "@ink"
+    },
+    "rightEye": {
+      "type": "draw.rect",
+      "comment": "右目（左目と左右対称）",
+      "x": "14 - max(0,1-abs(frame-2)) - max(0,1-abs(frame-4)) + max(0,1-abs(frame-5))",
+      "y": "15 + max(0,1-abs(frame-1)) - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - 2 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-4)) + 2 * max(0,1-abs(frame-5))",
+      "w": 2,
+      "h": "3 - max(0,1-abs(frame-1)) - 2 * max(0,1-abs(frame-5))",
+      "color": "@ink"
+    },
+    "leftGlint": {
+      "type": "draw.rect",
+      "comment": "左目の白ハイライト（着地潰れ時は非表示）",
+      "x": "8 + max(0,1-abs(frame-2)) + max(0,1-abs(frame-4)) - max(0,1-abs(frame-5))",
+      "y": "15 + max(0,1-abs(frame-1)) - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - 2 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-4)) + 2 * max(0,1-abs(frame-5))",
+      "w": 1,
+      "h": "1 - max(0,1-abs(frame-5))",
+      "color": "@shine"
+    },
+    "rightGlint": {
+      "type": "draw.rect",
+      "comment": "右目の白ハイライト",
+      "x": "14 - max(0,1-abs(frame-2)) - max(0,1-abs(frame-4)) + max(0,1-abs(frame-5))",
+      "y": "15 + max(0,1-abs(frame-1)) - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - 2 * max(0,1-abs(frame-2)) - max(0,1-abs(frame-4)) + 2 * max(0,1-abs(frame-5))",
+      "w": 1,
+      "h": "1 - max(0,1-abs(frame-5))",
+      "color": "@shine"
+    },
+    "leftCheek": {
+      "type": "draw.rect",
+      "comment": "左ほっぺ",
+      "x": "6 + 2 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 2 * max(0,1-abs(frame-4)) - max(0,1-abs(frame-5))",
+      "y": "17 + max(0,1-abs(frame-1)) - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - max(0,1-abs(frame-2)) - max(0,1-abs(frame-4)) + max(0,1-abs(frame-5))",
+      "w": "2 - max(0,1-abs(frame-2)) - max(0,1-abs(frame-3)) - max(0,1-abs(frame-4))",
+      "h": 1,
+      "color": "@cheek"
+    },
+    "rightCheek": {
+      "type": "draw.rect",
+      "comment": "右ほっぺ",
+      "x": "16 - max(0,1-abs(frame-2)) - max(0,1-abs(frame-4)) + max(0,1-abs(frame-5))",
+      "y": "17 + max(0,1-abs(frame-1)) - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - max(0,1-abs(frame-2)) - max(0,1-abs(frame-4)) + max(0,1-abs(frame-5))",
+      "w": "2 - max(0,1-abs(frame-2)) - max(0,1-abs(frame-3)) - max(0,1-abs(frame-4))",
+      "h": 1,
+      "color": "@cheek"
+    },
+    "mouthSmile": {
+      "type": "draw.rect",
+      "comment": "通常・潰れ・落下時の小さな口",
+      "x": 11,
+      "y": "17 + max(0,1-abs(frame-1)) - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) + max(0,1-abs(frame-5))",
+      "w": 2,
+      "h": "1 - max(0,1-abs(frame-2)) - max(0,1-abs(frame-3))",
+      "color": "@slime[0]"
+    },
+    "mouthOpen": {
+      "type": "draw.rect",
+      "comment": "ジャンプ上昇・頂点時の楽しげな笑顔の口（目の1px下）",
+      "x": 11,
+      "y": "18 - round($jumpHeight * (0.57 * max(0,1-abs(frame-2)) + max(0,1-abs(frame-3)) + 0.43 * max(0,1-abs(frame-4)))) - 2 * max(0,1-abs(frame-2))",
+      "w": 2,
+      "h": "max(0,1-abs(frame-2)) + max(0,1-abs(frame-3))",
+      "color": "@mouth"
+    },
+    "bodyWithFace": {
+      "type": "composite.layers",
+      "layers": [
+        "shaded",
+        "bellyGlow",
+        "shineMain",
+        "leftEye",
+        "rightEye",
+        "leftGlint",
+        "rightGlint",
+        "leftCheek",
+        "rightCheek",
+        "mouthSmile",
+        "mouthOpen"
+      ]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "bodyWithFace",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "light": [-1, -1],
+      "cleanDoubles": true
+    },
+    "final": {
+      "type": "composite.layers",
+      "layers": [
+        "shadow",
+        "outlined"
+      ]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "final",
+      "columns": 0,
+      "paddingPx": 0,
+      "scale": 1
+    }
+  }
+}

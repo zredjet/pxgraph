@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "description": "16x16 4フレーム・ループのゆらめく水面シームレスタイル",
+  "canvas": {
+    "size": [16, 16],
+    "frames": 4,
+    "fps": 6,
+    "loop": true,
+    "tile": true
+  },
+  "params": {
+    "waterColor": { "type": "color", "value": "#2e84cf", "label": "水面の基本色" },
+    "seed": { "type": "int", "value": 11, "min": 1, "max": 999, "label": "ゆらぎシード" }
+  },
+  "palette": {
+    "waterBody": "ramp($waterColor, 3, 12, -4, 0.33, 0.51)",
+    "ripple": "mix(lighten(hue($waterColor, -12), 0.20), #ffffff, 0.08)",
+    "crest": "mix(lighten(hue($waterColor, -15), 0.28), #ffffff, 0.26)",
+    "sparkle": "mix(lighten(hue($waterColor, -18), 0.36), #ffffff, 0.50)"
+  },
+  "vars": {
+    "swayA": "round(sin(t * TAU))",
+    "swayB": "round(cos(t * TAU))",
+    "swayNegA": "0 - $swayA"
+  },
+  "nodes": {
+    "waterBase": {
+      "type": "draw.rect",
+      "x": 0,
+      "y": 0,
+      "w": 16,
+      "h": 16,
+      "ramp": "@waterBody",
+      "tone": 0.58,
+      "profile": "flat",
+      "height": 118
+    },
+    "swellStamp": {
+      "type": "draw.ellipse",
+      "x": 0,
+      "y": 0,
+      "w": 14,
+      "h": 5,
+      "ramp": "@waterBody",
+      "profile": "dome",
+      "height": 176,
+      "wrap": true
+    },
+    "swellsTiled": {
+      "type": "xform.tile",
+      "in": "swellStamp",
+      "stepX": 16,
+      "stepY": 8,
+      "staggerX": 6,
+      "offset": ["$swayA", 2]
+    },
+    "swellStampSub": {
+      "type": "draw.ellipse",
+      "x": 7,
+      "y": 0,
+      "w": 13,
+      "h": 5,
+      "ramp": "@waterBody",
+      "profile": "dome",
+      "height": 170,
+      "wrap": true
+    },
+    "swellsSubTiled": {
+      "type": "xform.tile",
+      "in": "swellStampSub",
+      "stepX": 16,
+      "stepY": 8,
+      "staggerX": 10,
+      "offset": ["$swayNegA", 6]
+    },
+    "bumpNoise": {
+      "type": "pattern.noise",
+      "mode": "value",
+      "scale": 4,
+      "contrast": 0.85,
+      "heightMin": 100,
+      "heightMax": 158,
+      "offset": ["$swayA", "$swayB"],
+      "tile": true,
+      "seed": "$seed"
+    },
+    "heightMerged": {
+      "type": "composite.layers",
+      "layers": [
+        "waterBase",
+        { "in": "swellsTiled", "mode": "maxHeight" },
+        { "in": "swellsSubTiled", "mode": "maxHeight" },
+        { "in": "bumpNoise", "mode": "heightAdd" }
+      ]
+    },
+    "shadedWater": {
+      "type": "pixel.shade",
+      "in": "heightMerged",
+      "light": [0, -1],
+      "ambient": 0.62,
+      "strength": 1.0,
+      "castShadow": false,
+      "wrap": "auto"
+    },
+    "ripplesGroupA": {
+      "type": "draw.grid",
+      "x": "$swayA",
+      "y": 0,
+      "rows": [
+        "................",
+        "..llll..........",
+        "............ll..",
+        "................",
+        "................",
+        "................",
+        "................",
+        "ll............ll",
+        "......lll.......",
+        "................",
+        "................",
+        "................",
+        "................",
+        ".......llll.....",
+        "l..............l",
+        "................"
+      ],
+      "legend": { "l": "@ripple" },
+      "wrap": true
+    },
+    "ripplesGroupB": {
+      "type": "draw.grid",
+      "x": "$swayNegA",
+      "y": 0,
+      "rows": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "........llll....",
+        ".ll.............",
+        "................",
+        "................",
+        "................",
+        "................",
+        "...........lll..",
+        ".llll...........",
+        "................",
+        "................",
+        "................",
+        "................"
+      ],
+      "legend": { "l": "@ripple" },
+      "wrap": true
+    },
+    "withRipples": {
+      "type": "composite.layers",
+      "layers": [
+        "shadedWater",
+        "ripplesGroupA",
+        "ripplesGroupB"
+      ]
+    },
+    "glints": {
+      "type": "pixel.patch",
+      "in": "withRipples",
+      "wrap": true,
+      "perFrame": {
+        "0": [
+          [3, 1, "@sparkle"],
+          [4, 1, "@crest"],
+          [9, 4, "@crest"],
+          [7, 8, "@crest"],
+          [8, 13, "@crest"],
+          [9, 13, "@sparkle"]
+        ],
+        "1": [
+          [4, 1, "@crest"],
+          [5, 1, "@sparkle"],
+          [8, 4, "@sparkle"],
+          [9, 4, "@crest"],
+          [0, 7, "@crest"],
+          [8, 8, "@crest"]
+        ],
+        "2": [
+          [9, 4, "@crest"],
+          [10, 4, "@sparkle"],
+          [15, 7, "@sparkle"],
+          [0, 7, "@crest"],
+          [2, 11, "@crest"],
+          [8, 13, "@crest"]
+        ],
+        "3": [
+          [2, 1, "@crest"],
+          [14, 7, "@crest"],
+          [15, 7, "@sparkle"],
+          [3, 11, "@crest"],
+          [7, 13, "@sparkle"],
+          [8, 13, "@crest"]
+        ]
+      }
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "glints"
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "glints",
+      "scale": 4,
+      "loop": true
+    }
+  }
+}

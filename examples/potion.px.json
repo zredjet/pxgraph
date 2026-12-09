@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "description": "16x16 の回復ポーション瓶アイコン（draw.ellipse / xform.transform の見本）",
+  "canvas": { "size": [16, 16], "frames": 1, "fps": 8, "loop": false, "tile": false },
+  "palette": {
+    "ink": "#181425",
+    "liquid": "ramp($potionColor, 4)",
+    "glass": ["#4f688a", "#7f9ec2", "#c0d9f0"],
+    "cork": ["#5c3726", "#9c6340", "#d49c6a"]
+  },
+  "params": {
+    "potionColor": { "type": "color", "value": "#e43b44", "label": "薬液の色" }
+  },
+  "nodes": {
+    "flask": { "type": "draw.ellipse", "x": 3, "y": 6, "w": 10, "h": 8, "ramp": "@liquid", "profile": "dome", "height": 200 },
+    "neckRaw": { "type": "draw.rect", "x": 6, "y": 4, "w": 4, "h": 3, "ramp": "@glass", "profile": "cylinderV", "height": 180 },
+    "rim": { "type": "draw.rect", "x": 5, "y": 4, "w": 6, "h": 1, "ramp": "@glass", "profile": "flat", "height": 210 },
+    "corkRaw": { "type": "draw.rect", "x": 6, "y": 3, "w": 4, "h": 2, "ramp": "@cork", "profile": "cylinderV", "height": 190 },
+    "cork": { "type": "xform.transform", "in": "corkRaw", "offset": [0, -1] },
+    "merged": { "type": "composite.layers", "layers": ["neckRaw", "cork", "flask", "rim"] },
+    "shaded": { "type": "pixel.shade", "in": "merged", "light": [-1, -1], "ambient": 0.54 },
+    "lined": { "type": "pixel.outline", "in": "shaded", "mode": "selective", "connectivity": 4, "color": "@ink" },
+    "shine": { "type": "pixel.patch", "in": "lined", "pixels": [[5, 8, "#ffffff"], [5, 9, "@glass[2]"], [6, 7, "@glass[2]"]] },
+    "out": { "type": "output.sheet", "in": "shine" }
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "description": "64x64 8F アーケード 2D 級 4 段階ピクセル爆発コレオグラフィ（Phase 28: vfx.explosion 白閃光→立体入道炎球＆火花→影面黒煙膨張→三日月崩壊＆残燼 + xform.displace 衝撃波レンズ屈折 + pixel.chromatic 起爆インパクト色収差 + pixel.bloom）",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 8,
+    "fps": 10,
+    "loop": false,
+    "tile": false,
+    "anchor": [32, 54]
+  },
+  "params": {
+    "fireColor": { "type": "color", "value": "#ff8826", "label": "爆発炎球の主色" },
+    "smokeColor": { "type": "color", "value": "#685872", "label": "爆煙クラウドの色" }
+  },
+  "palette": {
+    "shadowAnchor": "#181026",
+    "lightAnchor": "#fffbe4",
+    "ink": "#140c20",
+    "fire": "oklchRamp($fireColor, 4, -28, 22, 0.34, 0.99)",
+    "smoke": "bridgeRamp($smokeColor, 4, @shadowAnchor, @lightAnchor, 0.16, 0.72)"
+  },
+  "variants": {
+    "plasma": {
+      "fireColor": "#48d8ff",
+      "smokeColor": "#4c4684"
+    },
+    "holy": {
+      "fireColor": "#ffd858",
+      "smokeColor": "#8c829e"
+    }
+  },
+  "nodes": {
+    "blast": {
+      "type": "vfx.explosion",
+      "style": "fireball",
+      "cx": 32,
+      "cy": 31,
+      "radius": 19,
+      "progress": "0.14 + t * 0.72",
+      "fireRamp": "@fire",
+      "smokeRamp": "@smoke",
+      "sparks": 8,
+      "shockRing": true,
+      "dither": "bayer4",
+      "emissive": 248,
+      "writeNormal": true,
+      "seed": 5
+    },
+    "shockLens": {
+      "type": "xform.displace",
+      "in": "blast",
+      "mode": "shockwave",
+      "cx": 32,
+      "cy": 31,
+      "strength": "2.2 * (1 - t * 0.7)",
+      "radius": 23,
+      "ringWidth": 6,
+      "progress": "0.2 + t * 0.72",
+      "speed": 1,
+      "preserveAlpha": true
+    },
+    "impactChroma": {
+      "type": "pixel.chromatic",
+      "in": "shockLens",
+      "mode": "radial",
+      "amount": "max(0, (1 - t * 1.8) * 1.6)",
+      "strength": 0.72,
+      "preserveAlpha": true,
+      "snapToPalette": true,
+      "dither": "none",
+      "emissive": 0,
+      "seed": 3
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "impactChroma",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "outlined",
+      "source": "emissive",
+      "radius": 2,
+      "intensity": "0.68 * (1 - t * 0.55)",
+      "starLength": 0,
+      "tint": "@fire[2]",
+      "insideOnly": true,
+      "dither": "none",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleanedDoubles": {
+      "type": "pixel.cleanup",
+      "in": "bloomed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cleanedDoubles",
+      "removeOrphans": true,
+      "cleanDoubles": false
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

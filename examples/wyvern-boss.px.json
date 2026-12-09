@@ -1,0 +1,404 @@
+{
+  "version": 1,
+  "description": "64x48 RPG ボス・ワイバーン竜（draw.path 翼・角・尻尾 + draw.metaball 体幹 + pattern.weave 鱗 + draw.gradient 翼膜 + Pixel AO・リムライト + pixel.glow 瞳と口元の炎核 + 4F 呼吸羽ばたき + 4 バリアント + 法線マップ）",
+  "canvas": {
+    "size": [64, 48],
+    "frames": 4,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [30, 42]
+  },
+  "palette": {
+    "ink": "#151020",
+    "scale": "ramp($scaleColor, 5, 18, -16, 0.20, 0.84)",
+    "belly": "ramp($bellyColor, 4, 16, -14, 0.30, 0.88)",
+    "wing": "ramp($wingColor, 4, 18, -14, 0.26, 0.82)",
+    "horn": "ramp(#d9cca8, 3, 12, -12, 0.34, 0.92)",
+    "fire": "ramp($fireColor, 4, 24, -14, 0.38, 0.98)",
+    "rim": "#9ec5ff"
+  },
+  "params": {
+    "scaleColor": { "type": "color", "value": "#b83542", "label": "鱗の色" },
+    "bellyColor": { "type": "color", "value": "#e8be74", "label": "腹甲の色" },
+    "wingColor": { "type": "color", "value": "#d96432", "label": "翼膜の色" },
+    "fireColor": { "type": "color", "value": "#ffae34", "label": "瞳・炎の発光色" }
+  },
+  "vars": {
+    "flap": "round(sin(t * TAU) * 2)",
+    "flapBack": "round(sin((t - 0.12) * TAU) * 2)",
+    "bob": "round(sin(t * TAU) * 1)",
+    "ember": "0.84 + 0.3 * sin(t * TAU)"
+  },
+  "variants": {
+    "crimson": { "scaleColor": "#b83542", "bellyColor": "#e8be74", "wingColor": "#d96432", "fireColor": "#ffae34" },
+    "emerald": { "scaleColor": "#2f8f54", "bellyColor": "#c9df8a", "wingColor": "#45b572", "fireColor": "#73eff7" },
+    "frost": { "scaleColor": "#3e6ca8", "bellyColor": "#cde6f5", "wingColor": "#6eb8e8", "fireColor": "#a8f7ff" },
+    "shadow": { "scaleColor": "#49376b", "bellyColor": "#9d8ab8", "wingColor": "#82387d", "fireColor": "#ff4d94" }
+  },
+  "nodes": {
+    "backWingMembrane": {
+      "type": "draw.path",
+      "points": [
+        [33, "20 + $bob"],
+        [43, "6 - $flapBack"],
+        [54, "7 - $flapBack"],
+        [50, "17 - $flapBack"],
+        [43, "21 + $bob"],
+        [36, "23 + $bob"]
+      ],
+      "closed": true,
+      "tension": 0.35,
+      "ramp": "@wing",
+      "profile": "flat",
+      "height": 108
+    },
+    "tail": {
+      "type": "draw.path",
+      "points": [
+        [39, "31 + $bob"],
+        [48, "36 + $bob"],
+        [56, "31 - $bob"],
+        [58, "24 - $flap"]
+      ],
+      "closed": false,
+      "tension": 0.55,
+      "width": 6,
+      "widthMid": 4,
+      "widthEnd": 1.5,
+      "ramp": "@scale",
+      "profile": "dome",
+      "height": 165
+    },
+    "tailSpade": {
+      "type": "draw.polygon",
+      "points": [
+        [58, "21 - $flap"],
+        [61, "25 - $flap"],
+        [57, "27 - $flap"],
+        [55, "24 - $flap"]
+      ],
+      "ramp": "@horn",
+      "profile": "ridge",
+      "height": 175
+    },
+    "bodyCore": {
+      "type": "draw.metaball",
+      "points": [
+        [38, "31 + $bob"],
+        [34, "28 + $bob"],
+        [29, "25 + $bob"],
+        [25, "21 + $bob"],
+        [22, "17 + $bob"]
+      ],
+      "radius": 7.0,
+      "radiusEnd": 4.2,
+      "threshold": 1.02,
+      "ramp": "@scale",
+      "profile": "dome",
+      "height": 212
+    },
+    "scaleBump": {
+      "type": "pattern.weave",
+      "style": "scales",
+      "scale": 5,
+      "depth": 0.30,
+      "color": "#808080"
+    },
+    "bodyScaled": {
+      "type": "composite.layers",
+      "layers": [
+        "bodyCore",
+        { "in": "scaleBump", "mode": "heightAdd" }
+      ]
+    },
+    "belly": {
+      "type": "draw.path",
+      "points": [
+        [21, "19 + $bob"],
+        [23, "26 + $bob"],
+        [29, "32 + $bob"],
+        [34, "33 + $bob"],
+        [30, "26 + $bob"],
+        [25, "20 + $bob"]
+      ],
+      "closed": true,
+      "tension": 0.45,
+      "ramp": "@belly",
+      "profile": "cylinderV",
+      "height": 218
+    },
+    "hindLeg": {
+      "type": "draw.path",
+      "points": [
+        [35, "32 + $bob"],
+        [38, "36 + $bob"],
+        [36, 41],
+        [31, 41]
+      ],
+      "closed": false,
+      "tension": 0.4,
+      "width": 6,
+      "widthMid": 4,
+      "widthEnd": 3,
+      "ramp": "@scale",
+      "profile": "dome",
+      "height": 205
+    },
+    "foreLeg": {
+      "type": "draw.path",
+      "points": [
+        [26, "29 + $bob"],
+        [24, "35 + $bob"],
+        [21, 40],
+        [17, 40]
+      ],
+      "closed": false,
+      "tension": 0.4,
+      "width": 5,
+      "widthMid": 3.5,
+      "widthEnd": 2.5,
+      "ramp": "@scale",
+      "profile": "dome",
+      "height": 222
+    },
+    "claws": {
+      "type": "draw.grid",
+      "x": 15,
+      "y": 40,
+      "rows": [
+        "h.h...........h.h",
+        "hh............hh."
+      ],
+      "legend": { "h": "@horn[2]" },
+      "height": 225
+    },
+    "wingGrad": {
+      "type": "draw.gradient",
+      "mode": "linear",
+      "from": [34, 25],
+      "to": [55, 8],
+      "ramp": "@wing",
+      "dither": "bayer4",
+      "ditherSpread": 0.55,
+      "height": 182
+    },
+    "frontWingShape": {
+      "type": "draw.path",
+      "points": [
+        [32, "23 + $bob"],
+        [40, "10 - $flap"],
+        [57, "11 - $flap"],
+        [52, "21 - $flap"],
+        [44, "26 + $bob"],
+        [36, "28 + $bob"]
+      ],
+      "closed": true,
+      "tension": 0.35,
+      "ramp": "@wing",
+      "profile": "dome",
+      "height": 185
+    },
+    "frontWingGrad": {
+      "type": "composite.layers",
+      "layers": [
+        "wingGrad",
+        { "in": "frontWingShape", "mode": "mask" }
+      ]
+    },
+    "wingArm": {
+      "type": "draw.path",
+      "points": [
+        [31, "23 + $bob"],
+        [40, "10 - $flap"],
+        [57, "11 - $flap"]
+      ],
+      "closed": false,
+      "tension": 0.35,
+      "width": 3.5,
+      "widthMid": 3,
+      "widthEnd": 1.5,
+      "ramp": "@scale",
+      "profile": "ridge",
+      "height": 236
+    },
+    "wingRib1": {
+      "type": "draw.line",
+      "from": [40, "11 - $flap"],
+      "to": [51, "21 - $flap"],
+      "width": 1,
+      "ramp": "@scale",
+      "height": 224
+    },
+    "wingRib2": {
+      "type": "draw.line",
+      "from": [40, "11 - $flap"],
+      "to": [44, "26 + $bob"],
+      "width": 1,
+      "ramp": "@scale",
+      "height": 224
+    },
+    "head": {
+      "type": "draw.path",
+      "points": [
+        [7, "17 + $bob"],
+        [13, "12 + $bob"],
+        [22, "11 + $bob"],
+        [24, "17 + $bob"],
+        [17, "20 + $bob"],
+        [9, "19 + $bob"]
+      ],
+      "closed": true,
+      "tension": 0.35,
+      "ramp": "@scale",
+      "profile": "dome",
+      "height": 238
+    },
+    "hornTop": {
+      "type": "draw.path",
+      "points": [
+        [20, "12 + $bob"],
+        [26, "7 + $bob"],
+        [32, "5 + $bob"]
+      ],
+      "closed": false,
+      "tension": 0.5,
+      "width": 3,
+      "widthEnd": 1,
+      "ramp": "@horn",
+      "profile": "ridge",
+      "height": 244
+    },
+    "hornBack": {
+      "type": "draw.path",
+      "points": [
+        [16, "11 + $bob"],
+        [20, "6 + $bob"],
+        [25, "4 + $bob"]
+      ],
+      "closed": false,
+      "tension": 0.5,
+      "width": 2.5,
+      "widthEnd": 1,
+      "ramp": "@horn",
+      "profile": "ridge",
+      "height": 232
+    },
+    "faceDetail": {
+      "type": "draw.grid",
+      "x": 8,
+      "y": "14 + $bob",
+      "rows": [
+        ".....kkk..",
+        ".....kff..",
+        ".k....kk..",
+        "kkkkkkkk..",
+        ".h..h....."
+      ],
+      "legend": {
+        "k": "@ink",
+        "f": "@fire[3]",
+        "h": "@horn[2]"
+      },
+      "height": 248
+    },
+    "glowFeatures": {
+      "type": "draw.grid",
+      "x": 8,
+      "y": "15 + $bob",
+      "rows": [
+        "......ff..",
+        "..........",
+        "ff........"
+      ],
+      "legend": { "f": "@fire[3]" },
+      "height": 250
+    },
+    "dragonBody": {
+      "type": "composite.layers",
+      "layers": [
+        "backWingMembrane",
+        "tail",
+        "tailSpade",
+        "hindLeg",
+        "bodyScaled",
+        "belly",
+        "foreLeg",
+        "frontWingGrad",
+        "wingRib1",
+        "wingRib2",
+        "wingArm",
+        "hornBack",
+        "head",
+        "hornTop",
+        "claws"
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "dragonBody",
+      "light": [-1, -1],
+      "material": "matte",
+      "ambient": 0.52,
+      "strength": 1.18,
+      "specular": 0.14,
+      "specularPower": 10,
+      "ao": 0.52,
+      "aoRadius": 2,
+      "rimStrength": 0.42,
+      "rimLight": [1, 1],
+      "rimColor": "@rim",
+      "rimSnapToPalette": true,
+      "rimSilhouetteOnly": true
+    },
+    "withFace": {
+      "type": "composite.layers",
+      "layers": ["shaded", "faceDetail"]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "withFace",
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "outlined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "cleaned",
+      "mode": "ground",
+      "offset": [0, 1]
+    },
+    "glowing": {
+      "type": "pixel.glow",
+      "in": "shadowed",
+      "mask": "glowFeatures",
+      "ramp": "@fire",
+      "radius": 2,
+      "intensity": "$ember",
+      "mode": "dither",
+      "ditherMatrix": "bayer2",
+      "innerBoost": 0.45,
+      "surfaceTint": 0.3,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "glowing",
+      "normal": true,
+      "normalStrength": 2.4
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "glowing",
+      "scale": 3
+    }
+  }
+}

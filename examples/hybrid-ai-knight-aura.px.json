@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "description": "64x64 6F Nano Banana 3 × pxgraph ハイブリッド聖騎士（image.load v2 自動グリッドスナップ＋pixel.autoNormal HD-2D 法線＆自発光＋vfx.aura＋vfx.trail 2.5D 前後ラップ＋pixel.rimlight＋pixel.bloom）",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [32, 54]
+  },
+  "params": {
+    "auraColor": { "type": "color", "value": "#ffae34", "label": "オーラ主色" },
+    "rimColor": { "type": "color", "value": "#fee761", "label": "リムライト色" },
+    "trailColor": { "type": "color", "value": "#2ce8f5", "label": "周回軌跡色" }
+  },
+  "palette": {
+    "auraRamp": "oklchRamp($auraColor, 4, -22, 14, 0.34, 0.96)",
+    "trailRamp": "oklchRamp($trailColor, 4, -18, 12, 0.32, 0.96)",
+    "rimCol": "$rimColor"
+  },
+  "vars": {
+    "bob": "round(sin(t * TAU) * 1)"
+  },
+  "variants": {
+    "frost": {
+      "auraColor": "#2ce8f5",
+      "rimColor": "#c0cbdc",
+      "trailColor": "#feae34"
+    },
+    "crimson": {
+      "auraColor": "#e43b44",
+      "rimColor": "#feae34",
+      "trailColor": "#ff77a8"
+    }
+  },
+  "nodes": {
+    "aiSnapped": {
+      "type": "image.load",
+      "file": "assets/ai-paladin-raw.png",
+      "pixelize": true,
+      "targetSize": [40, 40],
+      "sampleMode": "edgeAware",
+      "removeBg": "auto",
+      "paletteLock": "endesga32",
+      "cleanOrphans": true,
+      "center": true,
+      "offset": [0, "$bob"]
+    },
+    "aiHd2d": {
+      "type": "pixel.autoNormal",
+      "in": "aiSnapped",
+      "mode": "hybrid",
+      "depth": 1.8,
+      "bevelRadius": 6.5,
+      "lumaWeight": 0.42,
+      "smooth": 1,
+      "autoEmissive": true,
+      "emissiveLuma": 0.8,
+      "emissiveSat": 0.25,
+      "emissiveStrength": 0.85,
+      "autoSpecular": true,
+      "specularStrength": 0.65
+    },
+    "trailBack": {
+      "type": "vfx.trail",
+      "style": "ribbonArc",
+      "zHalf": "back",
+      "cx": 32,
+      "cy": "34 + $bob",
+      "radius": 22,
+      "squashY": 0.42,
+      "angle": -14,
+      "width": 2,
+      "tailLength": 0.55,
+      "ramp": "@trailRamp",
+      "headGlow": true,
+      "dither": "none",
+      "emissive": 0.85
+    },
+    "withAura": {
+      "type": "vfx.aura",
+      "in": "aiHd2d",
+      "style": "kiFlame",
+      "thickness": 4,
+      "ramp": "@auraRamp",
+      "orbitOrbs": 0,
+      "frontOverlay": 0.22,
+      "dither": "none",
+      "emissive": 0.9
+    },
+    "trailFront": {
+      "type": "vfx.trail",
+      "style": "ribbonArc",
+      "zHalf": "front",
+      "cx": 32,
+      "cy": "34 + $bob",
+      "radius": 22,
+      "squashY": 0.42,
+      "angle": -14,
+      "width": 2,
+      "tailLength": 0.55,
+      "ramp": "@trailRamp",
+      "headGlow": true,
+      "dither": "none",
+      "emissive": 0.92
+    },
+    "layered": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "trailBack", "mode": "normal" },
+        { "in": "withAura", "mode": "normal" },
+        { "in": "trailFront", "mode": "normal" }
+      ]
+    },
+    "rimmed": {
+      "type": "pixel.rimlight",
+      "in": "layered",
+      "light": [-1, -1],
+      "color": "@rimCol",
+      "rimWidth": 1,
+      "strength": 0.55,
+      "skipOutline": true,
+      "snapToPalette": true
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "rimmed",
+      "source": "emissive",
+      "radius": 1,
+      "intensity": 0.4,
+      "starLength": 3,
+      "dither": "none",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "bloomed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "cleaned",
+      "mode": "ground",
+      "color": "#181425",
+      "dither": false,
+      "groundY": 55,
+      "offset": [0, 2]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shadowed",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "shadowed",
+      "scale": 4
+    }
+  }
+}

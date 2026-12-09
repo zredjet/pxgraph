@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "description": "64x64 6F 薔薇窓のゴシック大聖堂サンクタム（Phase 23: draw.arch 尖頭アーチ＋自発光ステンドグラスバラ窓＋フルーテッド石柱＋錬鉄柵 + draw.vine 絡まる蔦 + composite.layers v2 screen 差し込み光 + pixel.bloom バラ窓光芒 + pixel.rimlight）",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 6,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [32, 60]
+  },
+  "params": {
+    "stoneColor": { "type": "color", "value": "#888ea4", "label": "聖堂石材の色" },
+    "ironColor": { "type": "color", "value": "#4a546e", "label": "錬鉄柵の色" },
+    "glassA": { "type": "color", "value": "#3c98ff", "label": "ステンドグラス主色" },
+    "glassB": { "type": "color", "value": "#e84a82", "label": "ステンドグラス副色" },
+    "glassC": { "type": "color", "value": "#ffd858", "label": "バラ窓中心の黄金色" },
+    "leafColor": { "type": "color", "value": "#468e52", "label": "絡まる蔦の緑色" }
+  },
+  "palette": {
+    "shadowAnchor": "#141226",
+    "lightAnchor": "#fff4d6",
+    "ink": "#120f22",
+    "stone": "bridgeRamp($stoneColor, 4, @shadowAnchor, @lightAnchor, 0.24, 0.84)",
+    "iron": "bridgeRamp($ironColor, 3, @shadowAnchor, @lightAnchor, 0.16, 0.62)",
+    "leaf": "bridgeRamp($leafColor, 3, @shadowAnchor, @lightAnchor, 0.22, 0.76)",
+    "stem": "bridgeRamp(#4e5c3c, 2, @shadowAnchor, @lightAnchor, 0.20, 0.48)",
+    "gA": "$glassA",
+    "gB": "$glassB",
+    "gC": "$glassC",
+    "rimCol": "#96dcff"
+  },
+  "variants": {
+    "amethyst": {
+      "stoneColor": "#7e7898",
+      "glassA": "#9854ff",
+      "glassB": "#48e2ff",
+      "glassC": "#ffe87c"
+    },
+    "crimson": {
+      "stoneColor": "#7c6c78",
+      "glassA": "#e8344e",
+      "glassB": "#ff9238",
+      "glassC": "#fff098"
+    }
+  },
+  "nodes": {
+    "outerArch": {
+      "type": "draw.arch",
+      "style": "gothicArch",
+      "x": 6,
+      "y": 4,
+      "w": 52,
+      "h": 56,
+      "archThickness": 6,
+      "spokes": 8,
+      "pointedness": 0.56,
+      "fillInterior": true,
+      "ramp": "@stone",
+      "backColor": "@shadowAnchor",
+      "preShade": true,
+      "writeNormal": true,
+      "seed": 3
+    },
+    "roseWin": {
+      "type": "draw.arch",
+      "style": "roseWindow",
+      "x": 17,
+      "y": 17,
+      "w": 30,
+      "h": 30,
+      "archThickness": 4,
+      "spokes": 8,
+      "fillInterior": true,
+      "ramp": "@stone",
+      "glassColorA": "@gA",
+      "glassColorB": "@gB",
+      "glassColorC": "@gC",
+      "glassEmissive": 220,
+      "preShade": true,
+      "writeNormal": true,
+      "seed": 5
+    },
+    "pillarL": {
+      "type": "draw.arch",
+      "style": "pillar",
+      "x": 7,
+      "y": 28,
+      "w": 11,
+      "h": 32,
+      "archThickness": 4,
+      "spokes": 6,
+      "ramp": "@stone",
+      "preShade": true,
+      "writeNormal": true,
+      "seed": 7
+    },
+    "pillarR": {
+      "type": "draw.arch",
+      "style": "pillar",
+      "x": 46,
+      "y": 28,
+      "w": 11,
+      "h": 32,
+      "archThickness": 4,
+      "spokes": 6,
+      "ramp": "@stone",
+      "preShade": true,
+      "writeNormal": true,
+      "seed": 9
+    },
+    "ironFence": {
+      "type": "draw.arch",
+      "style": "fence",
+      "x": 17,
+      "y": 47,
+      "w": 30,
+      "h": 13,
+      "archThickness": 2,
+      "spokes": 6,
+      "ramp": "@iron",
+      "preShade": true,
+      "writeNormal": true,
+      "seed": 11
+    },
+    "archMerged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "outerArch", "offset": [0, 0] },
+        { "in": "roseWin", "offset": [0, 0] },
+        { "in": "pillarL", "offset": [0, 0] },
+        { "in": "pillarR", "offset": [0, 0] },
+        { "in": "ironFence", "offset": [0, 0] }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "archMerged",
+      "light": [-0.65, -0.76],
+      "materials": {
+        "@stone": "matte",
+        "@iron": "metal"
+      },
+      "dither": "blueNoise",
+      "ao": 0.44,
+      "pointLight": [32, 30],
+      "pointZ": 10,
+      "pointRadius": 24,
+      "pointColor": "$glassC",
+      "pointStrength": "0.42 + 0.16 * sin(t * TAU)",
+      "snapLightsToPalette": true
+    },
+    "weathered": {
+      "type": "pixel.weather",
+      "in": "shaded",
+      "mode": "cracks",
+      "maskRamp": "@stone",
+      "amount": 0.28,
+      "seed": 6
+    },
+    "climbVine": {
+      "type": "draw.vine",
+      "mode": "climbing",
+      "from": [10, 58],
+      "to": [18, 16],
+      "sag": 5,
+      "strands": 1,
+      "thickness": 1,
+      "leafDensity": 0.68,
+      "leafSize": 2,
+      "sway": 0.9,
+      "stemRamp": "@stem",
+      "leafRamp": "@leaf",
+      "seed": 8
+    },
+    "sunShaft": {
+      "type": "draw.polygon",
+      "points": [[24, 18], [40, 18], [52, 58], [32, 58]],
+      "color": "@gC"
+    },
+    "withVineAndShaft": {
+      "type": "composite.layers",
+      "snapToPalette": true,
+      "layers": [
+        { "in": "weathered", "offset": [0, 0] },
+        { "in": "climbVine", "offset": [0, 0] },
+        { "in": "sunShaft", "mode": "screen", "opacity": "0.18 + 0.08 * sin(t * TAU)", "dither": "blueNoise", "snapToPalette": true }
+      ]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "withVineAndShaft",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "outlined",
+      "source": "emissive",
+      "radius": 4,
+      "intensity": "0.62 + 0.22 * sin(t * TAU)",
+      "starLength": "round(4 + 2 * sin(t * TAU))",
+      "starAngle": 0,
+      "tint": "@gC",
+      "insideOnly": true,
+      "dither": "blueNoise",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "rimmed": {
+      "type": "pixel.rimlight",
+      "in": "bloomed",
+      "light": [-0.82, -0.58],
+      "color": "@rimCol",
+      "strength": 0.72,
+      "rimWidth": 1,
+      "spread": 0.44,
+      "skipOutline": true,
+      "softenOutline": true,
+      "emissive": 0,
+      "snapToPalette": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "rimmed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

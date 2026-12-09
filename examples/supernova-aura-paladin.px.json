@@ -1,0 +1,273 @@
+{
+  "version": 1,
+  "description": "64x64 8F スーパーノヴァ聖炎オーラ聖騎士（Phase 28: vfx.aura 黄金聖炎オーラ＋前後Z分離周回オーブ + vfx.trail ribbonArc 2.5D前後ラップ聖光リボン + draw.wing 輝く光翼 + draw.drape 聖マント + pixel.shade v2 + pixel.bloom + pixel.rimlight）",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 8,
+    "fps": 10,
+    "loop": true,
+    "tile": false,
+    "anchor": [32, 58]
+  },
+  "params": {
+    "armorColor": { "type": "color", "value": "#b4c4de", "label": "聖騎士鎧の白銀色" },
+    "capeColor": { "type": "color", "value": "#3454a4", "label": "聖マントの蒼色" },
+    "auraColor": { "type": "color", "value": "#ffc440", "label": "聖炎オーラ・光リボンの主色" },
+    "wingColor": { "type": "color", "value": "#fff2b8", "label": "聖光翼の色" }
+  },
+  "palette": {
+    "shadowAnchor": "#14122c",
+    "lightAnchor": "#fffdf0",
+    "ink": "#120e24",
+    "armor": "bridgeRamp($armorColor, 4, @shadowAnchor, @lightAnchor, 0.24, 0.94)",
+    "cape": "bridgeRamp($capeColor, 4, @shadowAnchor, @lightAnchor, 0.20, 0.78)",
+    "aura": "oklchRamp($auraColor, 4, -22, 16, 0.42, 0.99)",
+    "wing": "bridgeRamp($wingColor, 3, @shadowAnchor, @lightAnchor, 0.50, 0.99)"
+  },
+  "variants": {
+    "azure": {
+      "armorColor": "#9eb8dc",
+      "capeColor": "#283668",
+      "auraColor": "#40dcff",
+      "wingColor": "#c2f6ff"
+    },
+    "eclipse": {
+      "armorColor": "#585676",
+      "capeColor": "#6e1c48",
+      "auraColor": "#d648ff",
+      "wingColor": "#f4b8ff"
+    }
+  },
+  "nodes": {
+    "lightWings": {
+      "type": "draw.wing",
+      "style": "feathered",
+      "pair": true,
+      "cx": 32,
+      "cy": 28,
+      "span": 20,
+      "wingHeight": 15,
+      "flapAmp": 2.5,
+      "flapCycles": 1,
+      "ramp": "@wing",
+      "emissive": 170,
+      "height": 176,
+      "writeNormal": true,
+      "seed": 3
+    },
+    "paladinCape": {
+      "type": "draw.drape",
+      "style": "cape",
+      "pins": [[26, 26], [38, 26]],
+      "length": 22,
+      "folds": 4,
+      "flare": 1.4,
+      "wind": "1.6 + 1.0 * sin(t * TAU)",
+      "ramp": "@cape",
+      "height": 186,
+      "writeNormal": true,
+      "seed": 5
+    },
+    "paladinBody": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "circle", "pos": [32, 19], "r": 5.2 },
+        { "kind": "polygon", "op": "union", "points": [[32, 11], [35, 16], [29, 16]] },
+        { "kind": "roundedBox", "op": "union", "pos": [32, 31], "size": [12, 14], "r2": 2.2 },
+        { "kind": "circle", "op": "union", "pos": [24, 27], "r": 3.8 },
+        { "kind": "circle", "op": "union", "pos": [40, 27], "r": 3.8 },
+        { "kind": "roundedBox", "op": "union", "pos": [28, 44], "size": [4.6, 11], "r2": 1.2 },
+        { "kind": "roundedBox", "op": "union", "pos": [36, 44], "size": [4.6, 11], "r2": 1.2 },
+        { "kind": "capsule", "op": "union", "pos": [42, 31], "to": [49, 17], "r": 1.4, "r2": 0.9 }
+      ],
+      "ramp": "@armor",
+      "profile": "dome",
+      "bevelPx": 3,
+      "height": 220,
+      "writeNormal": true
+    },
+    "crestGold": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "polygon", "points": [[32, 26], [35, 30], [32, 34], [29, 30]] },
+        { "kind": "roundedBox", "op": "union", "pos": [43, 29], "size": [6, 2], "r2": 0.5 }
+      ],
+      "ramp": "@aura",
+      "profile": "ridge",
+      "height": 236,
+      "writeNormal": true
+    },
+    "heroMerged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "lightWings" },
+        { "in": "paladinCape" },
+        { "in": "paladinBody" },
+        { "in": "crestGold" }
+      ]
+    },
+    "heroShaded": {
+      "type": "pixel.shade",
+      "in": "heroMerged",
+      "light": [-0.55, -0.75],
+      "ao": 0.36,
+      "dither": "none",
+      "materials": {
+        "@armor": "chrome",
+        "@cape": "velvet",
+        "@aura": "metal",
+        "@wing": "cloth"
+      },
+      "bounceDir": [0, 0.85],
+      "bounceColor": "@aura[1]",
+      "bounceStrength": 0.32,
+      "snapLightsToPalette": true
+    },
+    "heroCreased": {
+      "type": "pixel.crease",
+      "in": "heroShaded",
+      "mode": "selective",
+      "shadowSideOnly": true,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "visorEyes": {
+      "type": "draw.eye",
+      "style": "glowing",
+      "emotion": "angry",
+      "pair": true,
+      "x": 32,
+      "y": 19,
+      "spacing": 4,
+      "eyeW": 3,
+      "eyeH": 2,
+      "irisRamp": "@aura",
+      "highlightColor": "@aura[3]",
+      "emissive": 245
+    },
+    "heroWithEyes": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "heroCreased" },
+        { "in": "visorEyes" }
+      ]
+    },
+    "heroOutlined": {
+      "type": "pixel.outline",
+      "in": "heroWithEyes",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "heroRimmed": {
+      "type": "pixel.rimlight",
+      "in": "heroOutlined",
+      "light": [0.75, -0.66],
+      "color": "@aura[2]",
+      "strength": 0.82,
+      "rimWidth": 1,
+      "spread": 0.46,
+      "skipOutline": true,
+      "softenOutline": true,
+      "emissive": 135,
+      "snapToPalette": true
+    },
+    "trailBack": {
+      "type": "vfx.trail",
+      "style": "ribbonArc",
+      "zHalf": "back",
+      "cx": 32,
+      "cy": 34,
+      "radius": 24,
+      "squashY": 0.42,
+      "angle": -18,
+      "width": 3.8,
+      "tailLength": 0.72,
+      "loop": true,
+      "ramp": "@aura",
+      "headGlow": true,
+      "dither": "none",
+      "emissive": 235,
+      "seed": 7
+    },
+    "auraWrap": {
+      "type": "vfx.aura",
+      "in": "heroRimmed",
+      "style": "kiFlame",
+      "ramp": "@aura",
+      "thickness": 4,
+      "intensity": 0.78,
+      "speed": 1,
+      "orbitOrbs": 2,
+      "frontOverlay": 0.22,
+      "dither": "none",
+      "emissive": 230,
+      "seed": 5
+    },
+    "trailFront": {
+      "type": "vfx.trail",
+      "style": "ribbonArc",
+      "zHalf": "front",
+      "cx": 32,
+      "cy": 34,
+      "radius": 24,
+      "squashY": 0.42,
+      "angle": -18,
+      "width": 3.8,
+      "tailLength": 0.72,
+      "loop": true,
+      "ramp": "@aura",
+      "headGlow": true,
+      "dither": "none",
+      "emissive": 245,
+      "seed": 7
+    },
+    "assembled": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "trailBack" },
+        { "in": "auraWrap" },
+        { "in": "trailFront" }
+      ]
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "assembled",
+      "source": "emissive",
+      "radius": 2,
+      "intensity": "0.52 + 0.14 * sin(t * TAU)",
+      "starLength": 0,
+      "tint": "@aura[2]",
+      "insideOnly": true,
+      "dither": "none",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleanedDoubles": {
+      "type": "pixel.cleanup",
+      "in": "bloomed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cleanedDoubles",
+      "removeOrphans": true,
+      "cleanDoubles": false
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

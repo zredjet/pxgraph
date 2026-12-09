@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "ui-panel",
+  "source": "assets/src/ui-panel.px.json",
+  "image": "ui-panel.sheet.png",
+  "guid": "3f1bf53b872ebcca4c1c14200e67096b",
+  "pixelsPerUnit": 32,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    48,
+    32
+  ],
+  "frameSize": [
+    48,
+    32
+  ],
+  "pivot": [
+    0.5,
+    0.0313
+  ],
+  "fps": 8,
+  "loop": false,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_NormalMap",
+      "file": "ui-panel.normal.png",
+      "guid": "9dc5d4c626ebd2d038496c8be7874041"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "ui-panel_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0313
+      }
+    }
+  ],
+  "nineSlice": {
+    "slice": 6,
+    "borderPx": 3,
+    "width": 48,
+    "height": 32
+  }
+}

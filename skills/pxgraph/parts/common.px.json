@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "description": "pxgraph 共通部品ライブラリ（pxgraph part list / import で取り込んで使う）",
+  "canvas": { "size": [16, 16], "frames": 1, "fps": 8, "loop": false, "tile": false },
+  "palette": {
+    "ink": "#181425",
+    "base": "ramp(#5fcde4, 4)"
+  },
+  "parts": {
+    "blingSparkle": {
+      "label": "キラキラ星",
+      "comment": "十字に明滅する 3×3 ドット絵の輝きパーツ",
+      "inputs": ["base"],
+      "params": {
+        "x": { "type": "int", "value": 3, "min": 0, "max": 64, "label": "X 座標" },
+        "y": { "type": "int", "value": 3, "min": 0, "max": 64, "label": "Y 座標" },
+        "color": { "type": "color", "value": "#ffffff", "label": "輝き色" }
+      },
+      "nodes": {
+        "star": {
+          "type": "draw.grid",
+          "x": "$x",
+          "y": "$y",
+          "rows": [
+            ".s.",
+            "sWs",
+            ".s."
+          ],
+          "legend": { "W": "$color", "s": "darken($color, 0.25)" },
+          "height": 240
+        },
+        "merged": {
+          "type": "composite.layers",
+          "layers": ["base", "star"]
+        }
+      },
+      "out": "merged"
+    },
+    "outlineClean": {
+      "label": "セルアウト＋仕上げ",
+      "comment": "pixel.shade → pixel.outline(selective) → pixel.cleanup の定番仕上げパイプライン",
+      "inputs": ["in"],
+      "params": {
+        "ink": { "type": "color", "value": "#181425", "label": "輪郭色" },
+        "ambient": { "type": "number", "value": 0.56, "min": 0.2, "max": 0.9, "label": "環境光" }
+      },
+      "nodes": {
+        "shaded": { "type": "pixel.shade", "in": "in", "light": [-1, -1], "ambient": "$ambient" },
+        "lined": { "type": "pixel.outline", "in": "shaded", "mode": "selective", "connectivity": 4, "color": "$ink" },
+        "cleaned": { "type": "pixel.cleanup", "in": "lined", "removeOrphans": true, "deJaggy": false }
+      },
+      "out": "cleaned"
+    },
+    "groundShadow": {
+      "label": "接地影つき",
+      "comment": "キャラ足元へ自然な半透明の接地楕円影を付ける",
+      "inputs": ["in"],
+      "params": {
+        "offsetY": { "type": "int", "value": 1, "min": -2, "max": 4, "label": "Y ずれ" }
+      },
+      "nodes": {
+        "shadowed": { "type": "pixel.dropShadow", "in": "in", "mode": "ground", "offset": [0, "$offsetY"] }
+      },
+      "out": "shadowed"
+    },
+    "pixelEyes": {
+      "label": "ドット両目",
+      "comment": "白目と黒目の 2×2 キャラクター両目パーツ",
+      "inputs": ["base"],
+      "params": {
+        "x": { "type": "int", "value": 5, "min": 0, "max": 64, "label": "X 座標" },
+        "y": { "type": "int", "value": 7, "min": 0, "max": 64, "label": "Y 座標" },
+        "pupil": { "type": "color", "value": "#181425", "label": "瞳の色" }
+      },
+      "nodes": {
+        "eyes": {
+          "type": "draw.grid",
+          "x": "$x",
+          "y": "$y",
+          "rows": [
+            "wp..wp",
+            "pp..pp"
+          ],
+          "legend": { "w": "#ffffff", "p": "$pupil" },
+          "height": 230
+        },
+        "merged": {
+          "type": "composite.layers",
+          "layers": ["base", "eyes"]
+        }
+      },
+      "out": "merged"
+    }
+  },
+  "nodes": {
+    "sample": { "type": "draw.ellipse", "x": 3, "y": 3, "w": 10, "h": 10, "ramp": "@base", "profile": "dome" },
+    "eyed": { "type": "part.pixelEyes", "base": "sample", "x": 5, "y": 6 },
+    "finished": { "type": "part.outlineClean", "in": "eyed" },
+    "bling": { "type": "part.blingSparkle", "base": "finished", "x": 2, "y": 2 },
+    "shadowed": { "type": "part.groundShadow", "in": "bling" },
+    "out": { "type": "output.sheet", "in": "shadowed" }
+  }
+}

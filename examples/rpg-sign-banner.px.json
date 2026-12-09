@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "description": "64x32 RPG クエスト看板＆波打ちピクセル文字（pxgraph.style.json 共有スタイル + draw.nineSlice + draw.text 5x7/3x5 + pixel.look 時代別ルック + 4F ループ + GIF）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [64, 32],
+    "frames": 4,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [32, 30]
+  },
+  "palette": {
+    "plaque": "ramp($woodColor, 4)",
+    "trim": "ramp($goldColor, 4)"
+  },
+  "params": {
+    "woodColor": { "type": "color", "value": "#7d4f34", "label": "看板木の色" },
+    "goldColor": { "type": "color", "value": "#f2be42", "label": "文字・金枠の色" }
+  },
+  "variants": {
+    "oak": { "woodColor": "#7d4f34", "goldColor": "#f2be42" },
+    "royal": { "woodColor": "#334d94", "goldColor": "#ffe666" },
+    "crimson": { "woodColor": "#8c2c3f", "goldColor": "#ffd175" },
+    "jade": { "woodColor": "#2d6e55", "goldColor": "#e6f299" }
+  },
+  "nodes": {
+    "board": {
+      "type": "draw.nineSlice",
+      "x": 2,
+      "y": 3,
+      "w": 60,
+      "h": 26,
+      "slice": 5,
+      "borderPx": 3,
+      "cornerStyle": "ornate",
+      "bevelStyle": "raised",
+      "fillRamp": "@plaque",
+      "frameRamp": "@trim",
+      "outlineColor": "@ink",
+      "rivetColor": "@glow[3]"
+    },
+    "boardShaded": {
+      "type": "pixel.shade",
+      "in": "board",
+      "material": "matte",
+      "ambient": 0.56,
+      "strength": 1.05,
+      "ao": 0.35
+    },
+    "titleText": {
+      "type": "draw.text",
+      "text": "QUEST!",
+      "x": 32,
+      "y": 8,
+      "font": "5x7",
+      "scale": 1,
+      "align": "center",
+      "letterSpacing": 1,
+      "ramp": "@trim",
+      "outlineColor": "@ink",
+      "shadowColor": "@plaque[0]",
+      "shadowOffset": [1, 1],
+      "waveAmp": 1,
+      "waveFreq": 0.8
+    },
+    "subText": {
+      "type": "draw.text",
+      "text": "LV.99 +500G",
+      "x": 32,
+      "y": 19,
+      "font": "3x5",
+      "scale": 1,
+      "align": "center",
+      "letterSpacing": 1,
+      "color": "@glow[3]",
+      "outlineColor": "@ink"
+    },
+    "combined": {
+      "type": "composite.layers",
+      "layers": ["boardShaded", "titleText", "subText"]
+    },
+    "styledLook": {
+      "type": "pixel.look",
+      "in": "combined",
+      "preset": "snes",
+      "dither": 0.15
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "styledLook",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned"
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 3
+    }
+  }
+}

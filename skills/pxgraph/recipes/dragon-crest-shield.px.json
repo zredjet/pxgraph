@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "description": "48x48 6F 竜紋の彫刻盾（Phase 19: draw.sdf 2D滑らか融合＆彫り込み減算＋厳密解析法線 × xform.deform 2.5Dターン遠近回転＋法線追従 × pixel.shade v2 chrome/velvet/gem × pixel.crease 1px彫金線）",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 6,
+    "fps": 7,
+    "loop": true,
+    "tile": false,
+    "anchor": [24, 44]
+  },
+  "params": {
+    "steelColor": { "type": "color", "value": "#96aec8", "label": "外枠鋼色" },
+    "fieldColor": { "type": "color", "value": "#2e4688", "label": "盾面ビロード色" },
+    "goldColor": { "type": "color", "value": "#e8b648", "label": "竜紋金レリーフ色" },
+    "gemColor": { "type": "color", "value": "#f04468", "label": "中央宝玉色" }
+  },
+  "palette": {
+    "steel": "oklchRamp($steelColor, 4, -18, 16, 0.24, 0.94)",
+    "field": "oklchRamp($fieldColor, 4, -22, 14, 0.20, 0.78)",
+    "gold": "oklchRamp($goldColor, 4, -20, 14, 0.30, 0.95)",
+    "gem": "oklchRamp($gemColor, 4, -20, 18, 0.30, 0.96)",
+    "ink": "#141022",
+    "spark": "#fff8ec"
+  },
+  "vars": {
+    "turn": "sin(t * TAU) * 32",
+    "floatY": "round(cos(t * TAU) * 1)"
+  },
+  "variants": {
+    "emerald": {
+      "steelColor": "#a8c2d6",
+      "fieldColor": "#246c52",
+      "goldColor": "#e8c45c",
+      "gemColor": "#48f0a4"
+    },
+    "obsidian": {
+      "steelColor": "#625c7a",
+      "fieldColor": "#7c1e36",
+      "goldColor": "#f0a43c",
+      "gemColor": "#ff6a2c"
+    }
+  },
+  "nodes": {
+    "shieldRim": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [24, 19], "size": [30, 24], "r2": 5 },
+        { "kind": "polygon", "op": "smoothUnion", "smoothK": 4.0, "points": [[10, 22], [38, 22], [34, 34], [24, 42], [14, 34]] },
+        { "kind": "circle", "op": "smoothSubtract", "smoothK": 1.6, "pos": [14, 6], "r": 3.5 },
+        { "kind": "circle", "op": "smoothSubtract", "smoothK": 1.6, "pos": [34, 6], "r": 3.5 }
+      ],
+      "ramp": "@steel",
+      "profile": "bevel",
+      "bevelPx": 5,
+      "height": 212,
+      "writeNormal": true
+    },
+    "shieldField": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [24, 20], "size": [22, 18], "r2": 3.5 },
+        { "kind": "polygon", "op": "smoothUnion", "smoothK": 3.2, "points": [[14, 22], [34, 22], [31, 31], [24, 37], [17, 31]] }
+      ],
+      "ramp": "@field",
+      "profile": "dome",
+      "bevelPx": 8,
+      "height": 182,
+      "writeNormal": true
+    },
+    "dragonCrest": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "star", "pos": [24, 22], "r": 9.5, "r2": 4.2, "spikes": 6 },
+        { "kind": "crescent", "op": "smoothUnion", "smoothK": 2.0, "pos": [24, 15], "r": 6.5, "r2": 5.5, "cutOffset": [0, -3.5] },
+        { "kind": "capsule", "op": "smoothUnion", "smoothK": 1.6, "pos": [24, 25], "to": [24, 34], "r": 2.4, "r2": 1.2 }
+      ],
+      "ramp": "@gold",
+      "profile": "dome",
+      "bevelPx": 4,
+      "height": 236,
+      "writeNormal": true
+    },
+    "centerGem": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "polygon", "points": [[24, 17], [28.5, 22], [24, 27.5], [19.5, 22]] }
+      ],
+      "ramp": "@gem",
+      "profile": "dome",
+      "bevelPx": 4.5,
+      "height": 250,
+      "writeNormal": true
+    },
+    "gemSpark": {
+      "type": "draw.grid",
+      "x": 22,
+      "y": 19,
+      "rows": [
+        "ss.",
+        "s.."
+      ],
+      "legend": {
+        "s": "@spark"
+      },
+      "height": 255
+    },
+    "assembled": {
+      "type": "composite.layers",
+      "layers": [
+        "shieldRim",
+        "shieldField",
+        "dragonCrest",
+        "centerGem",
+        "gemSpark"
+      ]
+    },
+    "turned": {
+      "type": "xform.deform",
+      "in": "assembled",
+      "mode": "perspective",
+      "turnY": "$turn",
+      "perspDepth": 0.24,
+      "pivot": [24, 24]
+    },
+    "floating": {
+      "type": "xform.transform",
+      "in": "turned",
+      "offset": [0, "$floatY"]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "floating",
+      "light": [-1.2, -1],
+      "ambient": 0.52,
+      "strength": 1.08,
+      "material": "matte",
+      "materials": {
+        "@steel": "chrome",
+        "@field": "velvet",
+        "@gold": "metal",
+        "@gem": "gem"
+      },
+      "ao": 0.44,
+      "aoRadius": 2,
+      "rimStrength": 0.36,
+      "rimLight": [1, 1],
+      "dither": "blueNoise",
+      "ditherSpread": 0.26,
+      "castShadow": true
+    },
+    "creased": {
+      "type": "pixel.crease",
+      "in": "shaded",
+      "mode": "selective",
+      "color": "@ink",
+      "light": [-1, -1],
+      "layerSeam": true,
+      "heightThreshold": 48,
+      "snapToPalette": true,
+      "cleanDoubles": true
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "creased",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "lined",
+      "mode": "ground",
+      "color": "@ink",
+      "dither": false,
+      "groundY": 44,
+      "widthScale": 0.56,
+      "heightPx": 3
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shadowed",
+      "normal": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "shadowed",
+      "scale": 4
+    }
+  }
+}

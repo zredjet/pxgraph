@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "engine": "RPG Maker MZ / MV",
+  "kind": "character",
+  "folder": "img/characters/",
+  "file": "$knight.png",
+  "singleCharacterPrefix": true,
+  "grid": [
+    3,
+    4
+  ],
+  "sheetSize": [
+    72,
+    96
+  ],
+  "cellSize": [
+    24,
+    24
+  ],
+  "walkPattern": [
+    0,
+    1,
+    2,
+    1
+  ],
+  "rows": [
+    {
+      "row": 0,
+      "direction": "down",
+      "frames": [
+        5,
+        4,
+        8
+      ],
+      "flipX": false
+    },
+    {
+      "row": 1,
+      "direction": "left",
+      "frames": [
+        11,
+        10,
+        14
+      ],
+      "flipX": true
+    },
+    {
+      "row": 2,
+      "direction": "right",
+      "frames": [
+        11,
+        10,
+        14
+      ],
+      "flipX": false
+    },
+    {
+      "row": 3,
+      "direction": "up",
+      "frames": [
+        17,
+        16,
+        20
+      ],
+      "flipX": false
+    }
+  ],
+  "note": "ファイル先頭の '$' により RPG ツクール MZ/MV が 3x4 単体歩行キャラクターシートとして自動認識します。"
+}

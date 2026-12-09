@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "parallax-horizon",
+  "source": "assets/v2/parallax-horizon.px.json",
+  "image": "parallax-horizon.sheet.png",
+  "guid": "f4f6506cb7b2d1092f5242a193d77c60",
+  "pixelsPerUnit": 32,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    384,
+    48
+  ],
+  "frameSize": [
+    96,
+    48
+  ],
+  "pivot": [
+    0.5,
+    0.0208
+  ],
+  "fps": 6,
+  "loop": true,
+  "tile": true,
+  "secondaryTextures": [],
+  "sprites": [
+    {
+      "name": "parallax-horizon_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 96,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0208
+      }
+    },
+    {
+      "name": "parallax-horizon_01",
+      "rect": {
+        "x": 96,
+        "y": 0,
+        "width": 96,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0208
+      }
+    },
+    {
+      "name": "parallax-horizon_02",
+      "rect": {
+        "x": 192,
+        "y": 0,
+        "width": 96,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0208
+      }
+    },
+    {
+      "name": "parallax-horizon_03",
+      "rect": {
+        "x": 288,
+        "y": 0,
+        "width": 96,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0208
+      }
+    }
+  ]
+}

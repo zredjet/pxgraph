@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "description": "48x48 雷鳴の古代オベリスク（vfx.lightning 分岐稲妻・vfx.smoke セル調嵐雲・vfx.godray 斜め秩序ディザ光条・pixel.castShadow 斜光投影影＋自己影・OKLCH 電撃ランプ・HD-2D 3チャンネル）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [22, 41]
+  },
+  "palette": {
+    "obelisk": "oklchRamp($stoneColor, 4)",
+    "electric": "oklchRamp($boltColor, 4)",
+    "storm": "oklchRamp(#566480, 4)",
+    "ray": ["#78b8e8", "#bce8ff", "#fffbe0"]
+  },
+  "params": {
+    "stoneColor": { "type": "color", "value": "#68738c", "label": "石碑の色" },
+    "boltColor": { "type": "color", "value": "#58d8ff", "label": "雷撃の色（OKLCH）" }
+  },
+  "vars": {
+    "floatY": "round(sin(t * TAU) * 1.4)"
+  },
+  "variants": {
+    "thunder": { "boltColor": "#58d8ff" },
+    "solar": { "boltColor": "#ffbe3b" },
+    "void": { "boltColor": "#c864ff" }
+  },
+  "nodes": {
+    "godray": {
+      "type": "vfx.godray",
+      "origin": [10, 2],
+      "angle": 66,
+      "width": 12,
+      "spread": 0.24,
+      "length": 40,
+      "rays": 3,
+      "density": 0.56,
+      "dither": "bayer2",
+      "ramp": "@ray",
+      "seed": 5
+    },
+    "plinth": {
+      "type": "draw.rect",
+      "x": 12,
+      "y": 36,
+      "w": 20,
+      "h": 6,
+      "radius": 1,
+      "ramp": "@obelisk",
+      "profile": "bevel",
+      "height": 175
+    },
+    "pillar": {
+      "type": "draw.polygon",
+      "points": [[16, 36], [18, 16], [22, 12], [26, 16], [28, 36]],
+      "ramp": "@obelisk",
+      "profile": "ridge",
+      "height": 220
+    },
+    "runes": {
+      "type": "draw.grid",
+      "x": 20,
+      "y": 20,
+      "rows": [
+        ".cc.",
+        "c..c",
+        ".cc.",
+        "..c.",
+        ".cc.",
+        "c..c",
+        ".cc.",
+        "..c."
+      ],
+      "legend": { "c": "@electric[3]" },
+      "height": 235
+    },
+    "capstone": {
+      "type": "draw.crystal",
+      "cx": 22,
+      "baseY": "13 + $floatY",
+      "count": 1,
+      "height": 9,
+      "width": 6,
+      "spread": 0,
+      "ramp": "@electric",
+      "glowCore": 0.85,
+      "seed": 3
+    },
+    "structureRaw": {
+      "type": "composite.layers",
+      "layers": ["plinth", "pillar", "runes"]
+    },
+    "structureShaded": {
+      "type": "pixel.shade",
+      "in": "structureRaw",
+      "material": "matte",
+      "light": [-1, -0.7],
+      "ambient": 0.52,
+      "ao": 0.44
+    },
+    "structureClustered": {
+      "type": "pixel.clusterShade",
+      "in": "structureShaded",
+      "minCluster": 3,
+      "antiBanding": true
+    },
+    "structureLined": {
+      "type": "pixel.outline",
+      "in": "structureClustered",
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "withCastShadow": {
+      "type": "pixel.castShadow",
+      "in": "structureLined",
+      "mode": "both",
+      "light": [-1, -0.65],
+      "elevation": 1.15,
+      "squashY": 0.36,
+      "groundY": 41,
+      "color": "#08061480"
+    },
+    "clouds": {
+      "type": "vfx.smoke",
+      "origin": [22, 38],
+      "rise": 10,
+      "driftX": 3,
+      "spread": 7,
+      "puffs": 6,
+      "minRadius": 2.0,
+      "maxRadius": 4.2,
+      "style": "billow",
+      "loop": true,
+      "ramp": "@storm",
+      "outlineColor": "@ink",
+      "seed": 19
+    },
+    "bolt": {
+      "type": "vfx.lightning",
+      "from": [22, "10 + $floatY"],
+      "to": [28, 36],
+      "jitter": 4.5,
+      "subdivisions": 3,
+      "branches": 2,
+      "thickness": 1,
+      "flickerStep": 1,
+      "ramp": "@electric",
+      "seed": 11
+    },
+    "scene": {
+      "type": "composite.layers",
+      "layers": ["godray", "withCastShadow", "clouds", "capstone", "bolt"]
+    },
+    "glowed": {
+      "type": "pixel.glow",
+      "in": "scene",
+      "mask": "runes",
+      "ramp": "@electric",
+      "radius": 2,
+      "intensity": 0.62,
+      "mode": "dither",
+      "innerBoost": 0,
+      "surfaceTint": 0.25,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "glowed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "normalStrength": 2.2,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

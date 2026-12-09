@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "fx-explosion",
+  "source": "assets/v2/fx-explosion.px.json",
+  "image": "fx-explosion.sheet.png",
+  "guid": "5db542b07d9416c9a40b62b2a7db9f61",
+  "pixelsPerUnit": 16,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    256,
+    32
+  ],
+  "frameSize": [
+    32,
+    32
+  ],
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "fps": 12,
+  "loop": false,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_EmissionMap",
+      "file": "fx-explosion.emissive.png",
+      "guid": "4da8bc22d1a0739119245ed490259610"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "fx-explosion_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-explosion_01",
+      "rect": {
+        "x": 32,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-explosion_02",
+      "rect": {
+        "x": 64,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-explosion_03",
+      "rect": {
+        "x": 96,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-explosion_04",
+      "rect": {
+        "x": 128,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-explosion_05",
+      "rect": {
+        "x": 160,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-explosion_06",
+      "rect": {
+        "x": 192,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "fx-explosion_07",
+      "rect": {
+        "x": 224,
+        "y": 0,
+        "width": 32,
+        "height": 32
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  ]
+}

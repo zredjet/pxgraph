@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "description": "64x64 6F 幻想森の発光キノコ聖域（Phase 27: draw.flora 発光キノコ群生＆揺れるシダ＆野花 + draw.rock 苔むす角張り巨石 + draw.sky 深い星夜森背景 + vfx.weather ホタル + pixel.bloom + pixel.rimlight）",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 6,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [32, 60]
+  },
+  "params": {
+    "shadowAnchor": { "type": "color", "value": "#0e1226", "label": "共通影アンカー色" },
+    "lightAnchor": { "type": "color", "value": "#e8fcff", "label": "共通光源アンカー色" },
+    "glowColor": { "type": "color", "value": "#38dcff", "label": "発光キノコ傘の主色" },
+    "mossColor": { "type": "color", "value": "#42965a", "label": "苔・シダの緑色" },
+    "rockColor": { "type": "color", "value": "#58627c", "label": "巨石の岩色" },
+    "blossomColor": { "type": "color", "value": "#f268a4", "label": "野花の色" }
+  },
+  "palette": {
+    "ink": "#0c0e1e",
+    "nightSky": "oklchRamp(#1c345a, 3, -12, 10, 0.14, 0.38)",
+    "rock": "bridgeRamp($rockColor, 4, $shadowAnchor, $lightAnchor, 0.22, 0.78)",
+    "moss": "bridgeRamp($mossColor, 4, $shadowAnchor, $lightAnchor, 0.24, 0.84)",
+    "stem": "bridgeRamp(#b8c4da, 3, $shadowAnchor, $lightAnchor, 0.36, 0.90)",
+    "glow": "oklchRamp($glowColor, 4, -18, 12, 0.42, 0.98)",
+    "blossom": "oklchRamp($blossomColor, 3, -14, 12, 0.48, 0.94)"
+  },
+  "variants": {
+    "amber": {
+      "glowColor": "#ffbe44",
+      "mossColor": "#489a56",
+      "rockColor": "#6e6258",
+      "blossomColor": "#ff6a64"
+    },
+    "amethyst": {
+      "glowColor": "#d268ff",
+      "mossColor": "#367c72",
+      "rockColor": "#4e4c72",
+      "blossomColor": "#54e6ff"
+    }
+  },
+  "nodes": {
+    "forestSky": {
+      "type": "draw.sky",
+      "style": "starryNight",
+      "skyRamp": "@nightSky",
+      "accentRamp": "@nightSky",
+      "celestial": false,
+      "stars": 0.32,
+      "twinkle": false,
+      "dither": "none",
+      "tile": true,
+      "emissive": 70,
+      "seed": 4
+    },
+    "backFerns": {
+      "type": "draw.flora",
+      "style": "fern",
+      "x": 4,
+      "y": 14,
+      "w": 56,
+      "h": 34,
+      "ramp": "@moss",
+      "accentRamp": "@moss",
+      "count": 5,
+      "density": 0.8,
+      "swayAmp": 0.55,
+      "swayCycles": 1,
+      "emissive": 0,
+      "height": 175,
+      "writeNormal": true,
+      "seed": 3
+    },
+    "mossBoulder": {
+      "type": "draw.rock",
+      "style": "boulder",
+      "x": 6,
+      "y": 33,
+      "w": 52,
+      "h": 25,
+      "ramp": "@rock",
+      "capRamp": "@moss",
+      "capThickness": 5,
+      "strata": 0.52,
+      "cracks": 0.36,
+      "height": 195,
+      "writeNormal": true,
+      "seed": 7
+    },
+    "glowMushrooms": {
+      "type": "draw.flora",
+      "style": "mushrooms",
+      "x": 7,
+      "y": 9,
+      "w": 50,
+      "h": 38,
+      "ramp": "@stem",
+      "accentRamp": "@glow",
+      "spotColor": "@glow[3]",
+      "count": 4,
+      "density": 0.86,
+      "swayAmp": 0,
+      "swayCycles": 1,
+      "emissive": 235,
+      "height": 220,
+      "writeNormal": true,
+      "seed": 5
+    },
+    "meadowFlowers": {
+      "type": "draw.flora",
+      "style": "flowers",
+      "x": 11,
+      "y": 36,
+      "w": 42,
+      "h": 18,
+      "ramp": "@moss",
+      "accentRamp": "@blossom",
+      "spotColor": "@glow[3]",
+      "count": 4,
+      "density": 0.82,
+      "swayAmp": 0,
+      "swayCycles": 1,
+      "emissive": 145,
+      "height": 235,
+      "writeNormal": true,
+      "seed": 9
+    },
+    "sanctuaryMerged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "backFerns" },
+        { "in": "mossBoulder" },
+        { "in": "glowMushrooms" },
+        { "in": "meadowFlowers" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "sanctuaryMerged",
+      "light": [-0.55, -0.74],
+      "ao": 0.42,
+      "dither": "none",
+      "bounceDir": [0, -0.75],
+      "bounceColor": "@glow[1]",
+      "bounceStrength": 0.34,
+      "snapLightsToPalette": true
+    },
+    "creased": {
+      "type": "pixel.crease",
+      "in": "shaded",
+      "mode": "selective",
+      "shadowSideOnly": true,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "creased",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "rimmed": {
+      "type": "pixel.rimlight",
+      "in": "outlined",
+      "light": [0.45, -0.88],
+      "color": "@glow[2]",
+      "strength": 0.78,
+      "rimWidth": 1,
+      "spread": 0.46,
+      "skipOutline": true,
+      "softenOutline": true,
+      "emissive": 115,
+      "snapToPalette": true
+    },
+    "onSky": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "forestSky" },
+        { "in": "rimmed" }
+      ]
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "onSky",
+      "source": "emissive",
+      "radius": 2,
+      "intensity": "0.58 + 0.14 * sin(t * TAU)",
+      "starLength": 0,
+      "tint": "@glow[2]",
+      "insideOnly": true,
+      "dither": "none",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "fireflies": {
+      "type": "vfx.weather",
+      "in": "bloomed",
+      "mode": "fireflies",
+      "count": 6,
+      "wind": 0.2,
+      "speed": 1,
+      "ramp": "@glow",
+      "emissive": 245,
+      "seed": 11
+    },
+    "cardMask": {
+      "type": "draw.rect",
+      "x": 4,
+      "y": 4,
+      "w": 56,
+      "h": 56,
+      "radius": 10,
+      "color": "@ink"
+    },
+    "framedCard": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "fireflies" },
+        { "in": "cardMask", "mode": "mask" }
+      ]
+    },
+    "cardOutlined": {
+      "type": "pixel.outline",
+      "in": "framedCard",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "cleanedDoubles": {
+      "type": "pixel.cleanup",
+      "in": "cardOutlined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cleanedDoubles",
+      "removeOrphans": true,
+      "cleanDoubles": false
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

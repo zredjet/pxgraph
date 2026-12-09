@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "description": "48x48 2:1 アイソメトリック監視塔ジオラマ（pattern.isoTile 芝生スラブ + draw.isoBox 積み上げ城塔＋銃眼＋光る窓 + pixel.glow + 4 勢力バリアント + 2D 法線マップ）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 1,
+    "fps": 8,
+    "loop": false,
+    "tile": false,
+    "anchor": [24, 42]
+  },
+  "palette": {
+    "ground": "ramp($groundColor, 4)",
+    "earth": "ramp($earthColor, 4)",
+    "tower": "ramp($towerColor, 4)",
+    "banner": "ramp($roofColor, 4)"
+  },
+  "params": {
+    "groundColor": { "type": "color", "value": "#52a84b", "label": "芝生の色" },
+    "earthColor": { "type": "color", "value": "#7a533c", "label": "土側面の色" },
+    "towerColor": { "type": "color", "value": "#8894ad", "label": "石塔の色" },
+    "roofColor": { "type": "color", "value": "#c9384a", "label": "屋根・旗の色" }
+  },
+  "variants": {
+    "royal": { "groundColor": "#52a84b", "earthColor": "#7a533c", "towerColor": "#8894ad", "roofColor": "#c9384a" },
+    "desert": { "groundColor": "#d9b066", "earthColor": "#9c6d42", "towerColor": "#d9c29c", "roofColor": "#2c73b8" },
+    "frost": { "groundColor": "#a8d8f0", "earthColor": "#5c6f8c", "towerColor": "#9eb2cc", "roofColor": "#3d57b8" },
+    "darklord": { "groundColor": "#48425e", "earthColor": "#2d2538", "towerColor": "#5c5770", "roofColor": "#9b28a8" }
+  },
+  "nodes": {
+    "islandBase": {
+      "type": "pattern.isoTile",
+      "mode": "single",
+      "tileW": 40,
+      "thickness": 6,
+      "style": "grass",
+      "ramp": "@ground",
+      "sideRamp": "@earth",
+      "roughness": 0.45,
+      "offset": [0, 8],
+      "seed": 3
+    },
+    "towerLower": {
+      "type": "draw.isoBox",
+      "cx": 24,
+      "topY": 16,
+      "sizeX": 5,
+      "sizeY": 5,
+      "heightZ": 13,
+      "topLip": 1,
+      "topRamp": "@tower",
+      "leftRamp": "@tower",
+      "rightRamp": "@tower",
+      "innerEdge": true,
+      "roughness": 0.35,
+      "seed": 11
+    },
+    "towerCrown": {
+      "type": "draw.isoBox",
+      "cx": 24,
+      "topY": 10,
+      "sizeX": 6,
+      "sizeY": 6,
+      "heightZ": 5,
+      "topLip": 0,
+      "topRamp": "@tower",
+      "leftRamp": "@tower",
+      "rightRamp": "@tower",
+      "innerEdge": true,
+      "roughness": 0.25,
+      "seed": 19
+    },
+    "roofPeak": {
+      "type": "draw.isoBox",
+      "cx": 24,
+      "topY": 5,
+      "sizeX": 4,
+      "sizeY": 4,
+      "heightZ": 5,
+      "topLip": 1,
+      "topRamp": "@banner",
+      "leftRamp": "@banner",
+      "rightRamp": "@banner",
+      "innerEdge": true,
+      "roughness": 0.2,
+      "seed": 23
+    },
+    "flagPole": {
+      "type": "draw.line",
+      "from": [24, 2],
+      "to": [24, 6],
+      "width": 1,
+      "color": "@gold[2]",
+      "height": 250
+    },
+    "flagCloth": {
+      "type": "draw.grid",
+      "x": 25,
+      "y": 2,
+      "rows": [
+        "rrr",
+        "rr."
+      ],
+      "legend": { "r": "@banner[2]" },
+      "height": 248
+    },
+    "doorAndWindows": {
+      "type": "draw.grid",
+      "x": 16,
+      "y": 21,
+      "rows": [
+        "...........kk...",
+        "...........gg...",
+        "...........gg...",
+        "................",
+        "..kk............",
+        ".kwwk......kk...",
+        ".kwwk......gg...",
+        ".kwwk......kk...",
+        ".kwwk...........",
+        "................"
+      ],
+      "legend": {
+        "k": "@ink",
+        "g": "@glow[2]",
+        "w": "@wood[1]"
+      },
+      "height": 200
+    },
+    "winMask": {
+      "type": "draw.grid",
+      "x": 16,
+      "y": 21,
+      "rows": [
+        "................",
+        "...........gg...",
+        "...........gg...",
+        "................",
+        "................",
+        "................",
+        "...........gg..."
+      ],
+      "legend": { "g": "@glow[3]" }
+    },
+    "assembled": {
+      "type": "composite.layers",
+      "layers": ["islandBase", "towerLower", "towerCrown", "roofPeak", "flagPole", "flagCloth", "doorAndWindows"]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "assembled",
+      "ambient": 0.52,
+      "strength": 1.12,
+      "ao": 0.48,
+      "aoRadius": 2,
+      "rimStrength": 0.32,
+      "rimLight": [1, 1]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "shaded"
+    },
+    "glowing": {
+      "type": "pixel.glow",
+      "in": "outlined",
+      "mask": "winMask",
+      "ramp": "@glow",
+      "radius": 2,
+      "intensity": 0.72,
+      "mode": "dither",
+      "innerBoost": 0,
+      "surfaceTint": 0.35,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "glowing",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "normalStrength": 2.2
+    }
+  }
+}

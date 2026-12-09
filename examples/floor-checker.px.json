@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "description": "16x16 シームレス市松石床タイル（pattern.checker・xform.tile・pixel.dither の見本）",
+  "canvas": { "size": [16, 16], "frames": 1, "fps": 8, "loop": false, "tile": true },
+  "palette": {
+    "lightTile": ["#5d647a", "#858da6", "#b3bcd6"],
+    "darkTile": ["#353a4d", "#4f5670", "#727b99"],
+    "ditherRamp": ["#353a4d", "#4f5670", "#727b99", "#858da6", "#b3bcd6"]
+  },
+  "nodes": {
+    "checker": {
+      "type": "pattern.checker",
+      "mode": "checker",
+      "cellW": 8,
+      "cellH": 8,
+      "rampA": "@lightTile",
+      "rampB": "@darkTile",
+      "bevel": true,
+      "offset": [2, 2]
+    },
+    "groutStamp": { "type": "draw.rect", "x": 0, "y": 0, "w": 8, "h": 1, "color": "#2a2e40" },
+    "groutRows": { "type": "xform.tile", "in": "groutStamp", "stepX": 8, "stepY": 8, "offset": [2, 6] },
+    "shaded": { "type": "pixel.shade", "in": "checker", "light": [-1, -1], "ambient": 0.55 },
+    "dithered": { "type": "pixel.dither", "in": "shaded", "mode": "bayer2", "ramp": "@ditherRamp", "strength": 0.45 },
+    "merged": { "type": "composite.layers", "layers": ["dithered", "groutRows"] },
+    "out": { "type": "output.sheet", "in": "merged" }
+  }
+}

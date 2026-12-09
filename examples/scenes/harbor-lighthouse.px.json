@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "description": "40x72 6F 嵐の港湾灯台（Scene v3 シーン用ヘルパーアセット: 石造テーパー塔体 + ゴシック灯室ガラス + 回転する黄金灯火ビーコン）",
+  "canvas": {
+    "size": [40, 72],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [20, 70]
+  },
+  "palette": {
+    "shadowAnchor": "#14162b",
+    "lightAnchor": "#f4f2e8",
+    "ink": "#121022",
+    "stone": "bridgeRamp(#6c768e, 4, @shadowAnchor, @lightAnchor, 0.22, 0.84)",
+    "stripe": "bridgeRamp(#983242, 3, @shadowAnchor, @lightAnchor, 0.24, 0.76)",
+    "roof": "bridgeRamp(#2e4664, 3, @shadowAnchor, @lightAnchor, 0.22, 0.78)",
+    "beacon": "oklchRamp(#ffd264, 4, -14, 10, 0.42, 0.99)"
+  },
+  "nodes": {
+    "towerBody": {
+      "type": "draw.polygon",
+      "points": [[14, 24], [26, 24], [30, 68], [10, 68]],
+      "ramp": "@stone",
+      "profile": "cylinderV",
+      "height": 180
+    },
+    "redBand1": {
+      "type": "draw.polygon",
+      "points": [[13, 35], [27, 35], [28, 43], [12, 43]],
+      "ramp": "@stripe",
+      "profile": "cylinderV",
+      "height": 184
+    },
+    "redBand2": {
+      "type": "draw.polygon",
+      "points": [[11, 52], [29, 52], [30, 60], [10, 60]],
+      "ramp": "@stripe",
+      "profile": "cylinderV",
+      "height": 184
+    },
+    "basePlinth": {
+      "type": "draw.rect",
+      "x": 8,
+      "y": 64,
+      "w": 24,
+      "h": 6,
+      "radius": 1,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 2,
+      "height": 195
+    },
+    "balcony": {
+      "type": "draw.rect",
+      "x": 11,
+      "y": 22,
+      "w": 18,
+      "h": 4,
+      "radius": 1,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 1.5,
+      "height": 215
+    },
+    "lanternRoom": {
+      "type": "draw.rect",
+      "x": 14,
+      "y": 13,
+      "w": 12,
+      "h": 9,
+      "color": "@beacon[2]",
+      "height": 230
+    },
+    "lanternGlow": {
+      "type": "pixel.glow",
+      "in": "lanternRoom",
+      "color": "@beacon[1]",
+      "radius": 2
+    },
+    "lanternBars": {
+      "type": "draw.grid",
+      "x": 14,
+      "y": 13,
+      "rows": [
+        "I...I..I...I",
+        "I...I..I...I",
+        "I...I..I...I",
+        "I...I..I...I",
+        "I...I..I...I",
+        "I...I..I...I",
+        "I...I..I...I",
+        "I...I..I...I",
+        "I...I..I...I"
+      ],
+      "legend": { "I": "@roof[0]" },
+      "height": 236
+    },
+    "roofDome": {
+      "type": "draw.polygon",
+      "points": [[20, 4], [27, 13], [13, 13]],
+      "ramp": "@roof",
+      "profile": "dome",
+      "height": 225
+    },
+    "spire": {
+      "type": "draw.line",
+      "from": [20, 1],
+      "to": [20, 5],
+      "width": 1,
+      "color": "@beacon[2]",
+      "height": 240
+    },
+    "door": {
+      "type": "draw.rect",
+      "x": 18,
+      "y": 60,
+      "w": 4,
+      "h": 7,
+      "radius": 1,
+      "color": "@ink",
+      "height": 200
+    },
+    "window1": {
+      "type": "draw.rect",
+      "x": 19,
+      "y": 29,
+      "w": 2,
+      "h": 4,
+      "color": "@beacon[2]",
+      "height": 205
+    },
+    "window2": {
+      "type": "draw.rect",
+      "x": 19,
+      "y": 46,
+      "w": 2,
+      "h": 4,
+      "color": "@beacon[2]",
+      "height": 205
+    },
+    "winGlow1": { "type": "pixel.glow", "in": "window1", "color": "@beacon[1]", "radius": 1 },
+    "winGlow2": { "type": "pixel.glow", "in": "window2", "color": "@beacon[1]", "radius": 1 },
+    "structure": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "towerBody" },
+        { "in": "redBand1" },
+        { "in": "redBand2" },
+        { "in": "basePlinth" },
+        { "in": "balcony" },
+        { "in": "roofDome" },
+        { "in": "spire" },
+        { "in": "door" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "structure",
+      "light": [-0.5, -0.6],
+      "ao": 0.45,
+      "dither": "blueNoise",
+      "materials": { "@stone": "matte", "@roof": "metal" },
+      "snapLightsToPalette": true
+    },
+    "withLights": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "shaded" },
+        { "in": "lanternGlow" },
+        { "in": "lanternBars" },
+        { "in": "winGlow1" },
+        { "in": "winGlow2" }
+      ]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "withLights",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "outlined",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    }
+  }
+}

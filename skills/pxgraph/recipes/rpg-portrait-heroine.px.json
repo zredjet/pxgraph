@@ -1,0 +1,349 @@
+{
+  "version": 1,
+  "description": "48x48 RPG 対話ポートレート（OKLCH 肌/髪/衣装ランプ・pixel.clusterShade クラスター塗り整理・瞬き＆口パク＆喜怒哀楽 5 クリップ・draw.iconFrame 金装飾額縁）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 6,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [24, 44]
+  },
+  "palette": {
+    "skin": "oklchRamp($skinColor, 4, -18, 10, 0.64, 0.95)",
+    "hair": "oklchRamp($hairColor, 4, -22, 12, 0.42, 0.94)",
+    "cloak": "oklchRamp($cloakColor, 4)",
+    "eye": "oklchRamp($eyeColor, 4)",
+    "blush": "#f09aa6",
+    "frame": "oklchRamp(#e6ad3a, 4)"
+  },
+  "params": {
+    "skinColor": { "type": "color", "value": "#f4c6a4", "label": "肌の色（OKLCH）" },
+    "hairColor": { "type": "color", "value": "#f0c24b", "label": "髪の色（OKLCH）" },
+    "cloakColor": { "type": "color", "value": "#3f62b5", "label": "衣装の色（OKLCH）" },
+    "eyeColor": { "type": "color", "value": "#3ca8e8", "label": "瞳の色（OKLCH）" },
+    "mood": { "type": "int", "value": 0, "min": 0, "max": 3, "label": "表情(0:通常 1:笑顔 2:怒り 3:会話)" }
+  },
+  "vars": {
+    "breathe": "round(sin(t * TAU) * 0.6)",
+    "blinkNow": "eq(frame, 4) * eq($mood, 0)",
+    "talkOpen": "eq($mood, 3) * (eq(frame, 1) + eq(frame, 3) + eq(frame, 5))"
+  },
+  "clips": {
+    "neutral": { "frames": 6, "fps": 6, "loop": true, "params": { "mood": 0 } },
+    "happy": { "frames": 4, "fps": 6, "loop": true, "params": { "mood": 1 } },
+    "angry": { "frames": 4, "fps": 6, "loop": true, "params": { "mood": 2 } },
+    "talk": { "frames": 6, "fps": 8, "loop": true, "params": { "mood": 3 } }
+  },
+  "variants": {
+    "valkyrie": { "hairColor": "#f0c24b", "cloakColor": "#3f62b5", "eyeColor": "#3ca8e8" },
+    "mage": { "hairColor": "#c9b8f0", "cloakColor": "#9e3554", "eyeColor": "#f068a8" },
+    "ranger": { "hairColor": "#c96238", "cloakColor": "#367d52", "eyeColor": "#72d864" }
+  },
+  "nodes": {
+    "bgGrad": {
+      "type": "draw.gradient",
+      "mode": "radial",
+      "from": [24, 22],
+      "to": [24, 46],
+      "ramp": ["#1a2240", "#27345e", "#364c82"],
+      "dither": "bayer4"
+    },
+    "hairBack": {
+      "type": "draw.ellipse",
+      "x": 11,
+      "y": "8 + $breathe",
+      "w": 26,
+      "h": 32,
+      "taperTop": 0.12,
+      "ramp": "@hair",
+      "profile": "dome",
+      "height": 150
+    },
+    "shoulders": {
+      "type": "draw.ellipse",
+      "x": 8,
+      "y": "33 + $breathe",
+      "w": 32,
+      "h": 16,
+      "taperTop": 0.3,
+      "ramp": "@cloak",
+      "profile": "dome",
+      "height": 185
+    },
+    "collarL": {
+      "type": "draw.polygon",
+      "points": [[16, "34 + $breathe"], [24, "40 + $breathe"], [18, "42 + $breathe"], [13, "36 + $breathe"]],
+      "ramp": "@frame",
+      "profile": "ridge",
+      "height": 205
+    },
+    "collarR": {
+      "type": "draw.polygon",
+      "points": [[32, "34 + $breathe"], [24, "40 + $breathe"], [30, "42 + $breathe"], [35, "36 + $breathe"]],
+      "ramp": "@frame",
+      "profile": "ridge",
+      "height": 205
+    },
+    "brooch": {
+      "type": "draw.ellipse",
+      "x": 22,
+      "y": "38 + $breathe",
+      "w": 5,
+      "h": 5,
+      "ramp": "@eye",
+      "profile": "dome",
+      "height": 235
+    },
+    "neck": {
+      "type": "draw.rect",
+      "x": 21,
+      "y": "30 + $breathe",
+      "w": 6,
+      "h": 8,
+      "ramp": "@skin",
+      "profile": "cylinderV",
+      "height": 175
+    },
+    "face": {
+      "type": "draw.ellipse",
+      "x": 15,
+      "y": "14 + $breathe",
+      "w": 18,
+      "h": 19,
+      "ramp": "@skin",
+      "profile": "dome",
+      "height": 215
+    },
+    "bangsMain": {
+      "type": "draw.path",
+      "points": [
+        [12, "24 + $breathe"],
+        [13, "13 + $breathe"],
+        [20, "8 + $breathe"],
+        [29, "8 + $breathe"],
+        [35, "13 + $breathe"],
+        [36, "24 + $breathe"],
+        [33, "21 + $breathe"],
+        [31, "16 + $breathe"],
+        [26, "18 + $breathe"],
+        [23, "15 + $breathe"],
+        [19, "19 + $breathe"],
+        [16, "16 + $breathe"]
+      ],
+      "closed": true,
+      "ramp": "@hair",
+      "profile": "dome",
+      "height": 230
+    },
+    "sideLockL": {
+      "type": "draw.ribbon",
+      "from": [14, "21 + $breathe"],
+      "to": [13, "36 + $breathe"],
+      "widthStart": 3.4,
+      "widthEnd": 1.6,
+      "waveAmp": 0.6,
+      "cycles": 1,
+      "sag": 0.4,
+      "style": "tail",
+      "ramp": "@hair",
+      "height": 222
+    },
+    "sideLockR": {
+      "type": "draw.ribbon",
+      "from": [34, "21 + $breathe"],
+      "to": [35, "36 + $breathe"],
+      "widthStart": 3.4,
+      "widthEnd": 1.6,
+      "waveAmp": 0.6,
+      "cycles": 1,
+      "sag": 0.4,
+      "style": "tail",
+      "ramp": "@hair",
+      "height": 222
+    },
+    "tiara": {
+      "type": "draw.grid",
+      "x": 19,
+      "y": "11 + $breathe",
+      "rows": [
+        "....g....",
+        "..ggcgg..",
+        "ggggggggg"
+      ],
+      "legend": { "g": "@frame[2]", "c": "@eye[3]" },
+      "height": 245
+    },
+    "eyesOpen": {
+      "type": "draw.grid",
+      "x": 18,
+      "y": "21 + $breathe",
+      "rows": [
+        "kkk....kkk",
+        "kewk..kewk",
+        ".bb....bb.",
+        ".cc....cc."
+      ],
+      "legend": {
+        "k": "@ink",
+        "w": "#ffffff",
+        "e": "@eye[3]",
+        "b": "@eye[1]",
+        "c": "@blush"
+      },
+      "height": 238
+    },
+    "eyesBlink": {
+      "type": "draw.grid",
+      "x": 18,
+      "y": "22 + $breathe",
+      "rows": [
+        "..........",
+        "kkk....kkk",
+        ".cc....cc."
+      ],
+      "legend": { "k": "@ink", "c": "@blush" },
+      "height": 238
+    },
+    "eyesHappy": {
+      "type": "draw.grid",
+      "x": 18,
+      "y": "21 + $breathe",
+      "rows": [
+        ".kk....kk.",
+        "k..k..k..k",
+        ".cc....cc."
+      ],
+      "legend": { "k": "@ink", "c": "@blush" },
+      "height": 238
+    },
+    "browsAngry": {
+      "type": "draw.grid",
+      "x": 18,
+      "y": "19 + $breathe",
+      "rows": [
+        "kk......kk",
+        "..kk..kk.."
+      ],
+      "legend": { "k": "@ink" },
+      "height": 242
+    },
+    "mouthCalm": {
+      "type": "draw.grid",
+      "x": 22,
+      "y": "28 + $breathe",
+      "rows": [
+        ".rr."
+      ],
+      "legend": { "r": "@blush" },
+      "height": 236
+    },
+    "mouthOpen": {
+      "type": "draw.grid",
+      "x": 22,
+      "y": "28 + $breathe",
+      "rows": [
+        ".kk.",
+        "krrk",
+        ".kk."
+      ],
+      "legend": { "k": "@ink", "r": "@blush" },
+      "height": 236
+    },
+    "mouthAngry": {
+      "type": "draw.grid",
+      "x": 22,
+      "y": "28 + $breathe",
+      "rows": [
+        ".kk.",
+        "k..k"
+      ],
+      "legend": { "k": "@ink" },
+      "height": 236
+    },
+    "portraitBase": {
+      "type": "composite.layers",
+      "layers": [
+        "hairBack",
+        "shoulders",
+        "neck",
+        "collarL",
+        "collarR",
+        "brooch",
+        "face",
+        "sideLockL",
+        "sideLockR",
+        "bangsMain",
+        "tiara",
+        { "in": "eyesOpen", "visible": "eq($blinkNow, 0) * neq($mood, 1)" },
+        { "in": "eyesBlink", "visible": "$blinkNow" },
+        { "in": "eyesHappy", "visible": "eq($mood, 1)" },
+        { "in": "browsAngry", "visible": "eq($mood, 2)" },
+        { "in": "mouthCalm", "visible": "eq($talkOpen, 0) * neq($mood, 2)" },
+        { "in": "mouthOpen", "visible": "$talkOpen" },
+        { "in": "mouthAngry", "visible": "eq($mood, 2)" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "portraitBase",
+      "material": "cloth",
+      "light": [-1, -1],
+      "ambient": 0.56,
+      "ao": 0.36,
+      "specular": 0.22
+    },
+    "clustered": {
+      "type": "pixel.clusterShade",
+      "in": "shaded",
+      "minCluster": 3,
+      "antiBanding": true,
+      "smoothJaggies": true,
+      "passes": 1
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "clustered",
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "withBg": {
+      "type": "composite.layers",
+      "layers": ["bgGrad", "lined"]
+    },
+    "framed": {
+      "type": "draw.iconFrame",
+      "in": "withBg",
+      "x": 1,
+      "y": 1,
+      "w": 46,
+      "h": 46,
+      "style": "ornate",
+      "frameRamp": "@frame",
+      "outlineColor": "@ink",
+      "selected": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "framed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "normalStrength": 1.8,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

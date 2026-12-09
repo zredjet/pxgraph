@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "description": "嵐の聖堂港湾（Phase 24 シネマティック 2D シーン Engine v3 320x192 6F: 回転灯台サーチライト指向性コーン＋聖堂バラ窓ボリューム光条＋内蔵シームレス豪雨＆水面自動リップル波紋＋パララックス深度別フォグ＋OKLCH ムードグレーディング＋四隅ビネット＋4時間帯＆パレットロック対応）",
+  "canvas": {
+    "size": [320, 192],
+    "frames": 6,
+    "fps": 8,
+    "loop": true
+  },
+  "tileSize": 16,
+  "background": "#0e152e",
+  "camera": {
+    "x": 0,
+    "y": 0
+  },
+  "parallax": {
+    "graph": "../parallax-horizon.px.json",
+    "variant": "twilight",
+    "y": 0,
+    "scrollSpeed": 1,
+    "repeatX": true
+  },
+  "tilesets": {
+    "water": {
+      "graph": "../verification/water-tile.px.json",
+      "mode": "single"
+    },
+    "harbor": {
+      "graph": "../cliff-island-autotile.px.json",
+      "mode": "autotile47",
+      "solid": true
+    }
+  },
+  "tilemaps": [
+    {
+      "name": "harbor_sea",
+      "offset": [0, 48],
+      "z": 0,
+      "legend": { "~": "water", ".": null },
+      "rows": [
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~"
+      ]
+    },
+    {
+      "name": "cathedral_jetty",
+      "offset": [0, 48],
+      "z": 1,
+      "legend": { "#": "harbor", ".": null },
+      "rows": [
+        "....................",
+        ".........#########..",
+        ".###...############.",
+        ".##################.",
+        ".##################.",
+        "....................",
+        "....................",
+        "....................",
+        "...................."
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "id": "storm_clouds",
+      "graph": "./sky-clouds-banner.px.json",
+      "x": 160,
+      "y": 24,
+      "anchor": "center",
+      "z": -4,
+      "ySort": false,
+      "castShadow": false
+    },
+    {
+      "id": "lighthouse",
+      "graph": "./harbor-lighthouse.px.json",
+      "x": 46,
+      "y": 114,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "lantern_jetty",
+      "graph": "../stained-relic-lantern.px.json",
+      "x": 96,
+      "y": 122,
+      "anchor": "bottom-center",
+      "castShadow": false
+    },
+    {
+      "id": "valkyrie_watch",
+      "graph": "../breathing-valkyrie-subpixel.px.json",
+      "x": 134,
+      "y": 123,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "cathedral_sanctum",
+      "graph": "../cathedral-rose-sanctum.px.json",
+      "x": 196,
+      "y": 112,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "cathedral_knight",
+      "graph": "../gothic-cathedral-knight.px.json",
+      "x": 246,
+      "y": 124,
+      "anchor": "bottom-center",
+      "flipX": true
+    },
+    {
+      "id": "lantern_plaza",
+      "graph": "../stained-relic-lantern.px.json",
+      "x": 274,
+      "y": 122,
+      "anchor": "bottom-center",
+      "castShadow": false
+    },
+    {
+      "id": "tree_east",
+      "graph": "../ancient-tree.px.json",
+      "x": 294,
+      "y": 114,
+      "anchor": "bottom-center",
+      "flipX": true
+    }
+  ],
+  "atmosphere": {
+    "fogColor": "#1b284a",
+    "fogAmount": 0.30,
+    "fogStartY": 38,
+    "fogEndY": 122,
+    "cloudShadow": 0.22,
+    "cloudScale": 48,
+    "cloudSpeedX": 1,
+    "cloudSpeedY": 0,
+    "parallaxFog": 0.56
+  },
+  "waterReflection": {
+    "y": 126,
+    "height": 66,
+    "squashY": 0.80,
+    "waveAmp": 1.8,
+    "wavelength": 8,
+    "cycles": 1,
+    "tint": "#102242",
+    "strength": 0.72,
+    "fade": 0.36,
+    "shimmer": 0.65
+  },
+  "weather": {
+    "mode": "rain",
+    "count": 72,
+    "wind": -0.65,
+    "speed": 1,
+    "opacity": 0.74,
+    "waterRipples": true,
+    "seed": 11
+  },
+  "grade": {
+    "preset": "moonlight",
+    "strength": 0.26,
+    "saturation": 1.06,
+    "contrast": 1.06
+  },
+  "vignette": {
+    "strength": 0.42,
+    "radius": 0.62,
+    "color": "#070a18"
+  },
+  "lighting": {
+    "enabled": true,
+    "preset": "midnight",
+    "bloom": 0.92,
+    "bloomRadius": 3,
+    "castShadows": true,
+    "shadowOpacity": 0.46,
+    "shadowLength": 0.80,
+    "shadowColor": "#0b1024",
+    "lights": [
+      {
+        "id": "lighthouse_searchlight",
+        "x": 46,
+        "y": 60,
+        "z": 24,
+        "radius": 215,
+        "color": "#ffe48c",
+        "intensity": 1.55,
+        "flicker": 0.05,
+        "angle": {
+          "keys": [
+            { "at": 0, "value": -4, "ease": "inOutQuad" },
+            { "at": 0.5, "value": 24, "ease": "inOutQuad" },
+            { "at": 1, "value": -4 }
+          ]
+        },
+        "cone": 24,
+        "softness": 0.36,
+        "volumetric": 0.94
+      },
+      {
+        "id": "lighthouse_beacon_core",
+        "x": 46,
+        "y": 60,
+        "z": 18,
+        "radius": 52,
+        "color": "#ffcf66",
+        "intensity": 1.08,
+        "flicker": 0.1
+      },
+      {
+        "id": "cathedral_rose_cone",
+        "x": 196,
+        "y": 76,
+        "z": 20,
+        "radius": 114,
+        "color": "#6cd8ff",
+        "intensity": 1.12,
+        "flicker": 0.08,
+        "angle": 84,
+        "cone": 42,
+        "softness": 0.44,
+        "volumetric": 0.62
+      },
+      {
+        "id": "jetty_lantern_light",
+        "x": 96,
+        "y": 106,
+        "z": 14,
+        "radius": 58,
+        "color": "#ff9e44",
+        "intensity": 1.12,
+        "flicker": 0.18
+      },
+      {
+        "id": "plaza_lantern_light",
+        "x": 274,
+        "y": 106,
+        "z": 14,
+        "radius": 58,
+        "color": "#ff9e44",
+        "intensity": 1.12,
+        "flicker": 0.18,
+        "phase": 0.48
+      }
+    ]
+  }
+}

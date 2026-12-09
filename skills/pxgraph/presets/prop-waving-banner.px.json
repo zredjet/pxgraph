@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "description": "32x32 風にはためく城の軍旗（xform.wave 縦波ループ + pattern.weave 布織り + xform.subpixel 紋章呼吸 + pixel.shade cloth 材質 + 4 バリアント + GIF + 法線マップ）",
+  "canvas": {
+    "size": [32, 32],
+    "frames": 6,
+    "fps": 10,
+    "loop": true,
+    "tile": false,
+    "anchor": [6, 29]
+  },
+  "palette": {
+    "ink": "#161424",
+    "cloth": "ramp($clothColor, 4)",
+    "gold": "ramp($trimColor, 4)",
+    "pole": "ramp(#8a6244, 4)"
+  },
+  "params": {
+    "clothColor": { "type": "color", "value": "#3358b8", "label": "旗布の色" },
+    "trimColor": { "type": "color", "value": "#f0bc42", "label": "金縁・紋章の色" },
+    "wind": { "type": "number", "value": 1.65, "min": 0.5, "max": 3.5, "label": "風の強さ" }
+  },
+  "vars": {
+    "subDy": "sin(t * TAU) * 0.45"
+  },
+  "variants": {
+    "royal": { "clothColor": "#3358b8", "trimColor": "#f0bc42" },
+    "crimson": { "clothColor": "#b83242", "trimColor": "#f2cf66" },
+    "forest": { "clothColor": "#2f8552", "trimColor": "#e8d58c" },
+    "shadow": { "clothColor": "#513573", "trimColor": "#c9d4e8" }
+  },
+  "nodes": {
+    "pole": {
+      "type": "draw.rect",
+      "x": 5,
+      "y": 4,
+      "w": 2,
+      "h": 25,
+      "ramp": "@pole",
+      "profile": "cylinderV",
+      "height": 200
+    },
+    "finial": {
+      "type": "draw.ellipse",
+      "x": 4,
+      "y": 2,
+      "w": 4,
+      "h": 4,
+      "ramp": "@gold",
+      "profile": "dome",
+      "height": 235
+    },
+    "flagBody": {
+      "type": "draw.polygon",
+      "points": [
+        [7, 6],
+        [27, 7],
+        [23, 12],
+        [27, 17],
+        [7, 18]
+      ],
+      "ramp": "@cloth",
+      "profile": "dome",
+      "height": 185
+    },
+    "linen": {
+      "type": "pattern.weave",
+      "style": "linen",
+      "scale": 4,
+      "depth": 0.32,
+      "color": "#808080"
+    },
+    "flagTextured": {
+      "type": "composite.layers",
+      "layers": [
+        "flagBody",
+        { "in": "linen", "mode": "heightAdd" }
+      ]
+    },
+    "trimTop": {
+      "type": "draw.line",
+      "from": [8, 7],
+      "to": [25, 8],
+      "width": 1,
+      "ramp": "@gold",
+      "height": 200
+    },
+    "trimBot": {
+      "type": "draw.line",
+      "from": [8, 17],
+      "to": [25, 16],
+      "width": 1,
+      "ramp": "@gold",
+      "height": 200
+    },
+    "crest": {
+      "type": "draw.grid",
+      "x": 12,
+      "y": 9,
+      "rows": [
+        "..g..",
+        ".ggg.",
+        "ggggg",
+        ".ggg.",
+        "..g.."
+      ],
+      "legend": { "g": "@gold" },
+      "profile": "dome",
+      "height": 215
+    },
+    "flagComposed": {
+      "type": "composite.layers",
+      "layers": ["flagTextured", "trimTop", "trimBot", "crest"]
+    },
+    "flagWave": {
+      "type": "xform.wave",
+      "in": "flagComposed",
+      "axis": "y",
+      "amplitude": "$wind",
+      "wavelength": 14,
+      "cycles": 1,
+      "anchor": "left",
+      "anchorPos": 7,
+      "falloff": 1.15
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": ["pole", "finial", "flagWave"]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-1, -1],
+      "material": "cloth",
+      "ambient": 0.54,
+      "strength": 1.12,
+      "ao": 0.42,
+      "aoRadius": 2,
+      "rimStrength": 0.30,
+      "rimLight": [1, 1]
+    },
+    "subpix": {
+      "type": "xform.subpixel",
+      "in": "shaded",
+      "dy": "$subDy",
+      "threshold": 0.25,
+      "shiftSteps": 1
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "subpix",
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "outlined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "cleaned",
+      "mode": "ground",
+      "offset": [0, 1]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shadowed",
+      "normal": true,
+      "normalStrength": 2.0
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "shadowed",
+      "scale": 4
+    }
+  }
+}

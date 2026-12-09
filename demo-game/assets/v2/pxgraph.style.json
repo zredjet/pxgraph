@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "name": "fantasy-16bit",
+  "palette": {
+    "ink": "#181425",
+    "sky": ["#1f2654", "#354a8a", "#5c7fc2", "#9ec4e8", "#f7e6c4"],
+    "mountain": ["#2a3154", "#44517a", "#6b7ea6", "#a8bad4"],
+    "forest": ["#193a32", "#265c42", "#3e8948", "#63c74d"],
+    "grass": "ramp(#4ca84c, 4)",
+    "cliff": "ramp(#7a5640, 4)",
+    "water": "ramp(#3478c8, 4)",
+    "stone": "ramp(#7a859e, 4)",
+    "roof": "ramp(#b83a4b, 4)",
+    "wood": "ramp(#8a5a3c, 4)",
+    "gold": "ramp(#f0b840, 4)",
+    "glow": ["#c95a1e", "#f79c34", "#ffe46b", "#fffbe0"]
+  },
+  "defaults": {
+    "shade": {
+      "light": [-1, -1],
+      "ambient": 0.54,
+      "ao": 0.35,
+      "aoRadius": 2
+    },
+    "outline": {
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink",
+      "snapToPalette": true
+    }
+  }
+}

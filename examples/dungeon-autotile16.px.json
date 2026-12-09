@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "description": "64x64 ダンジョン石床 16 枚オートタイルセット（4 方向ビットマスク + variants + 法線マップ）",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 1,
+    "fps": 8,
+    "loop": false,
+    "tile": false
+  },
+  "palette": {
+    "ink": "#141221",
+    "stone": "ramp($stoneColor, 4, 14, -10, 0.22, 0.78)",
+    "trim": "ramp($trimColor, 4, 14, -12, 0.26, 0.86)"
+  },
+  "params": {
+    "stoneColor": { "type": "color", "value": "#626b82", "label": "石床の色" },
+    "trimColor": { "type": "color", "value": "#8c99b5", "label": "縁石の色" },
+    "seed": { "type": "int", "value": 3, "min": 1, "max": 999, "label": "乱数シード" }
+  },
+  "variants": {
+    "stone": { "stoneColor": "#626b82", "trimColor": "#8c99b5" },
+    "moss": { "stoneColor": "#4e615c", "trimColor": "#599957" },
+    "obsidian": { "stoneColor": "#3c3552", "trimColor": "#c95040" }
+  },
+  "nodes": {
+    "tiles": {
+      "type": "pattern.autotile",
+      "layout": "bitmask16",
+      "tileSize": 16,
+      "borderPx": 2,
+      "topLipPx": 3,
+      "bevel": 2,
+      "roughness": 0.2,
+      "roundCorners": true,
+      "fillRamp": "@stone",
+      "edgeRamp": "@trim",
+      "outlineColor": "@ink",
+      "seed": "$seed"
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "tiles",
+      "light": [-1, -1],
+      "ambient": 0.56,
+      "strength": 1.2
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shaded",
+      "normal": true,
+      "normalStrength": 2.4
+    }
+  }
+}

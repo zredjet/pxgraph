@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "description": "32x32 シームレス自然石畳・洞窟岩壁タイル（pattern.stone ボロノイ岩塊 + Pixel AO 亀裂陰影 + 4 バリアント + 法線マップ）",
+  "canvas": {
+    "size": [32, 32],
+    "frames": 1,
+    "fps": 8,
+    "loop": false,
+    "tile": true
+  },
+  "palette": {
+    "mortar": "#181626",
+    "stone": "ramp($stoneColor, 5, 16, -14, 0.24, 0.84)",
+    "moss": "ramp($mossColor, 3, 14, -12, 0.28, 0.72)"
+  },
+  "params": {
+    "stoneColor": { "type": "color", "value": "#6c768e", "label": "岩の基本色" },
+    "mossColor": { "type": "color", "value": "#4a8a4c", "label": "苔・鉱脈の色" },
+    "seed": { "type": "int", "value": 11, "min": 1, "max": 999, "label": "岩配置シード" }
+  },
+  "variants": {
+    "cavern": { "stoneColor": "#6c768e", "mossColor": "#4a8a4c" },
+    "sandstone": { "stoneColor": "#b88a5c", "mossColor": "#7c8a44" },
+    "volcanic": { "stoneColor": "#4d4558", "mossColor": "#d95b38" },
+    "glacier": { "stoneColor": "#6892b8", "mossColor": "#a8e6ff" }
+  },
+  "nodes": {
+    "stones": {
+      "type": "pattern.stone",
+      "cellsX": 4,
+      "cellsY": 4,
+      "mortar": 0.48,
+      "bevel": 2.2,
+      "jitter": 0.34,
+      "irregularity": 0.68,
+      "roughness": 0.32,
+      "ramp": "@stone",
+      "mortarColor": "@mortar",
+      "seed": "$seed"
+    },
+    "grit": {
+      "type": "pattern.noise",
+      "scale": 1,
+      "density": 0.24,
+      "mode": "speckle",
+      "color": "#808080",
+      "heightMin": 116,
+      "heightMax": 144,
+      "seed": 41
+    },
+    "mossPatch": {
+      "type": "pattern.foliage",
+      "style": "tuft",
+      "clusters": 4,
+      "leafSize": 2,
+      "ramp": "@moss",
+      "seed": 19
+    },
+    "layered": {
+      "type": "composite.layers",
+      "layers": [
+        "stones",
+        { "in": "grit", "mode": "heightAdd" },
+        "mossPatch"
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "layered",
+      "light": [-1, -1],
+      "ambient": 0.56,
+      "strength": 1.22,
+      "ao": 0.52,
+      "aoRadius": 2,
+      "dither": "bayer2",
+      "ditherSpread": 0.24
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shaded",
+      "normal": true,
+      "normalStrength": 2.5
+    }
+  }
+}

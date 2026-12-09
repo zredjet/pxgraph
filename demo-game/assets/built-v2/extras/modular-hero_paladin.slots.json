@@ -1,0 +1,47 @@
+{
+  "name": "modular-hero_paladin",
+  "size": [
+    36,
+    36
+  ],
+  "frames": 6,
+  "fps": 8,
+  "anchor": [
+    18,
+    32
+  ],
+  "slots": [
+    {
+      "name": "cape",
+      "z": 0,
+      "sheet": "slots/modular-hero_paladin_cape.sheet.png",
+      "normal": "slots/modular-hero_paladin_cape.normal.png",
+      "emissive": "slots/modular-hero_paladin_cape.emissive.png",
+      "specular": "slots/modular-hero_paladin_cape.specular.png"
+    },
+    {
+      "name": "body",
+      "z": 1,
+      "sheet": "slots/modular-hero_paladin_body.sheet.png",
+      "normal": "slots/modular-hero_paladin_body.normal.png",
+      "emissive": "slots/modular-hero_paladin_body.emissive.png",
+      "specular": "slots/modular-hero_paladin_body.specular.png"
+    },
+    {
+      "name": "armor",
+      "z": 2,
+      "sheet": "slots/modular-hero_paladin_armor.sheet.png",
+      "normal": "slots/modular-hero_paladin_armor.normal.png",
+      "emissive": "slots/modular-hero_paladin_armor.emissive.png",
+      "specular": "slots/modular-hero_paladin_armor.specular.png"
+    },
+    {
+      "name": "weapon",
+      "z": 3,
+      "sheet": "slots/modular-hero_paladin_weapon.sheet.png",
+      "normal": "slots/modular-hero_paladin_weapon.normal.png",
+      "emissive": "slots/modular-hero_paladin_weapon.emissive.png",
+      "specular": "slots/modular-hero_paladin_weapon.specular.png"
+    }
+  ]
+}

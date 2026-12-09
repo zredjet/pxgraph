@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "description": "月明かりの湖畔聖域（Phase 20 シネマティック 2D シーン 320x192 6F: シーン水面自動反転映り込みプレーン + 太陽/月方向連動エンティティ投影影 + 大気遠近法フォグ + 雲影ゴボ + 発光ホタル + 4 時間帯＆パレットロック HD-2D 対応）",
+  "canvas": {
+    "size": [320, 192],
+    "frames": 6,
+    "fps": 8,
+    "loop": true
+  },
+  "tileSize": 16,
+  "background": "#121a38",
+  "camera": {
+    "x": 0,
+    "y": 0
+  },
+  "parallax": {
+    "graph": "../parallax-horizon.px.json",
+    "variant": "twilight",
+    "y": 0,
+    "scrollSpeed": 1,
+    "repeatX": true
+  },
+  "tilesets": {
+    "water": {
+      "graph": "../verification/water-tile.px.json",
+      "mode": "single"
+    },
+    "island": {
+      "graph": "../cliff-island-autotile.px.json",
+      "mode": "autotile47",
+      "solid": true
+    }
+  },
+  "tilemaps": [
+    {
+      "name": "moonlit_lake",
+      "offset": [0, 48],
+      "z": 0,
+      "legend": { "~": "water", ".": null },
+      "rows": [
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~"
+      ]
+    },
+    {
+      "name": "shrine_peninsula",
+      "offset": [0, 48],
+      "z": 1,
+      "legend": { "#": "island", ".": null },
+      "rows": [
+        "....................",
+        "...##############...",
+        "..################..",
+        "..################..",
+        "..################..",
+        "....................",
+        "....................",
+        "....................",
+        "...................."
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "id": "sky_clouds",
+      "graph": "./sky-clouds-banner.px.json",
+      "x": 160,
+      "y": 24,
+      "anchor": "center",
+      "z": -4,
+      "ySort": false,
+      "castShadow": false
+    },
+    {
+      "id": "tree_west",
+      "graph": "../ancient-tree.px.json",
+      "x": 54,
+      "y": 112,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "tree_east",
+      "graph": "../ancient-tree.px.json",
+      "x": 266,
+      "y": 114,
+      "anchor": "bottom-center",
+      "flipX": true
+    },
+    {
+      "id": "obelisk_west",
+      "graph": "../storm-obelisk.px.json",
+      "x": 106,
+      "y": 102,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "obelisk_east",
+      "graph": "../storm-obelisk.px.json",
+      "x": 214,
+      "y": 102,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "crystal_shrine",
+      "graph": "../crystal-shrine.px.json",
+      "x": 160,
+      "y": 100,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "golem_guardian",
+      "graph": "../ancient-golem.px.json",
+      "x": 82,
+      "y": 122,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "brazier_west",
+      "graph": "../campfire-vfx.px.json",
+      "x": 128,
+      "y": 120,
+      "anchor": "bottom-center",
+      "castShadow": false
+    },
+    {
+      "id": "brazier_east",
+      "graph": "../campfire-vfx.px.json",
+      "x": 192,
+      "y": 120,
+      "anchor": "bottom-center",
+      "castShadow": false
+    },
+    {
+      "id": "ember_paladin",
+      "graph": "../ember-paladin.px.json",
+      "x": 160,
+      "y": 124,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "cathedral_knight",
+      "graph": "../gothic-cathedral-knight.px.json",
+      "x": 236,
+      "y": 122,
+      "anchor": "bottom-center",
+      "flipX": true
+    },
+    {
+      "id": "lake_fireflies",
+      "graph": "./lake-fireflies.px.json",
+      "x": 160,
+      "y": 98,
+      "anchor": "center",
+      "z": 5,
+      "ySort": false,
+      "castShadow": false
+    }
+  ],
+  "atmosphere": {
+    "fogColor": "#283a6e",
+    "fogAmount": 0.28,
+    "fogStartY": 48,
+    "fogEndY": 124,
+    "cloudShadow": 0.24,
+    "cloudScale": 46,
+    "cloudSpeedX": 1,
+    "cloudSpeedY": 0
+  },
+  "waterReflection": {
+    "y": 128,
+    "height": 64,
+    "squashY": 0.82,
+    "waveAmp": 1.6,
+    "wavelength": 8,
+    "cycles": 1,
+    "tint": "#142a4e",
+    "strength": 0.72,
+    "fade": 0.34,
+    "shimmer": 0.62
+  },
+  "lighting": {
+    "enabled": true,
+    "preset": "midnight",
+    "bloom": 0.88,
+    "bloomRadius": 3,
+    "castShadows": true,
+    "shadowOpacity": 0.48,
+    "shadowLength": 0.84,
+    "shadowColor": "#0c1026",
+    "lights": [
+      {
+        "id": "shrine_core",
+        "x": 160,
+        "y": 86,
+        "z": 18,
+        "radius": 82,
+        "color": "#74eaff",
+        "intensity": 1.15,
+        "flicker": 0.12
+      },
+      {
+        "id": "brazier_w_light",
+        "x": 128,
+        "y": 110,
+        "z": 14,
+        "radius": 62,
+        "color": "#ff9e42",
+        "intensity": 1.12,
+        "flicker": 0.22
+      },
+      {
+        "id": "brazier_e_light",
+        "x": 192,
+        "y": 110,
+        "z": 14,
+        "radius": 62,
+        "color": "#ff9e42",
+        "intensity": 1.12,
+        "flicker": 0.22,
+        "phase": 0.45
+      },
+      {
+        "id": "obelisk_w_light",
+        "x": 106,
+        "y": 80,
+        "z": 18,
+        "radius": 58,
+        "color": "#8cb8ff",
+        "intensity": 0.86,
+        "flicker": 0.26
+      },
+      {
+        "id": "obelisk_e_light",
+        "x": 214,
+        "y": 80,
+        "z": 18,
+        "radius": 58,
+        "color": "#8cb8ff",
+        "intensity": 0.86,
+        "flicker": 0.26,
+        "phase": 0.5
+      },
+      {
+        "id": "paladin_ember",
+        "x": 160,
+        "y": 112,
+        "z": 14,
+        "radius": 44,
+        "color": "#ffb454",
+        "intensity": 0.65,
+        "flicker": 0.14
+      }
+    ]
+  }
+}

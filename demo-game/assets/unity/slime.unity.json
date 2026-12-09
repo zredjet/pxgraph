@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "slime",
+  "source": "assets/src/slime.px.json",
+  "image": "slime.sheet.png",
+  "guid": "69246ca6fc534ab8cca6b0b1d37abf99",
+  "pixelsPerUnit": 16,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    144,
+    24
+  ],
+  "frameSize": [
+    24,
+    24
+  ],
+  "pivot": [
+    0.5,
+    0.125
+  ],
+  "fps": 8,
+  "loop": true,
+  "tile": false,
+  "secondaryTextures": [],
+  "sprites": [
+    {
+      "name": "slime_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "slime_01",
+      "rect": {
+        "x": 24,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "slime_02",
+      "rect": {
+        "x": 48,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "slime_03",
+      "rect": {
+        "x": 72,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "slime_04",
+      "rect": {
+        "x": 96,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "slime_05",
+      "rect": {
+        "x": 120,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    }
+  ]
+}

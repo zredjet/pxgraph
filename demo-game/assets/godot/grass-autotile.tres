@@ -1,0 +1,27 @@
+[gd_resource type="SpriteFrames" format=3]
+
+[ext_resource type="Texture2D" path="res://grass-autotile.sheet.png" id="1_sheet"]
+[ext_resource type="Texture2D" path="res://grass-autotile.normal.png" id="2_normal"]
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_1"]
+diffuse_texture = ExtResource("1_sheet")
+normal_texture = ExtResource("2_normal")
+texture_filter = 1
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_1"]
+atlas = SubResource("CanvasTexture_1")
+region = Rect2(0, 0, 192, 64)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("AtlasTexture_1")
+}],
+"loop": false,
+"name": &"default",
+"speed": 8.0
+}]
+metadata/pxgraph_source = "assets/src/grass-autotile.px.json"
+metadata/pxgraph_anchor = Vector2(96.0, 63.0)
+metadata/pxgraph_offset = Vector2(0.0, -31.0)

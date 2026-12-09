@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "description": "16x16 の多面体ルビーアイコン",
+  "canvas": { "size": [16, 16], "frames": 1, "fps": 8, "loop": false, "tile": false },
+  "palette": {
+    "ink": "#181425",
+    "gem": "ramp($gemColor, 4)"
+  },
+  "params": {
+    "gemColor": { "type": "color", "value": "#e43b44", "label": "宝石の色" }
+  },
+  "nodes": {
+    "body": {
+      "type": "draw.polygon",
+      "points": [[8, 2], [13, 6], [11, 13], [5, 13], [3, 6]],
+      "ramp": "@gem",
+      "profile": "bevel",
+      "bevelPx": 2
+    },
+    "shaded": { "type": "pixel.shade", "in": "body", "light": [-1, -1] },
+    "lined":  { "type": "pixel.outline", "in": "shaded", "mode": "selective", "connectivity": 4, "color": "@ink" },
+    "shine":  { "type": "pixel.patch", "in": "lined", "pixels": [[6, 5, "#ffffff"], [7, 4, "@gem[3]"]] },
+    "out":    { "type": "output.sheet", "in": "shine" }
+  }
+}

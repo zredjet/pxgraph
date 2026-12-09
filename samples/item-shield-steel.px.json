@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "description": "16x16 の紋章盾アイコン（draw.bezier・draw.floodFill・pixel.inline・pixel.aa の見本）",
+  "canvas": { "size": [16, 16], "frames": 1, "fps": 8, "loop": false, "tile": false },
+  "palette": {
+    "ink": "#181425",
+    "steel": ["#455070", "#6c7b9e", "#a2b2d1", "#dce6f7"]
+  },
+  "params": {
+    "emblemColor": { "type": "color", "value": "#d64550", "label": "紋章の色" }
+  },
+  "nodes": {
+    "leftCurve": { "type": "draw.bezier", "p0": [3, 3], "p1": [3, 10], "p2": [8, 13], "width": 1, "ramp": "@steel" },
+    "topBar": { "type": "draw.line", "from": [3, 3], "to": [8, 2], "width": 1, "ramp": "@steel" },
+    "halfWire": { "type": "composite.layers", "layers": ["leftCurve", "topBar"] },
+    "wire": { "type": "xform.mirror", "in": "halfWire", "axis": "x" },
+    "filled": { "type": "draw.floodFill", "in": "wire", "at": [8, 7], "ramp": "@steel", "dome": true, "height": 200 },
+    "emblem": { "type": "draw.polygon", "points": [[8, 5], [10, 7], [8, 11], [6, 7]], "ramp": "ramp($emblemColor, 3, 14, -14, 0.25, 0.72)", "profile": "ridge", "height": 225 },
+    "merged": { "type": "composite.layers", "layers": ["filled", "emblem"] },
+    "shaded": { "type": "pixel.shade", "in": "merged", "light": [-1, -1], "ambient": 0.56 },
+    "rimmed": { "type": "pixel.inline", "in": "shaded", "light": [-1, -1], "mode": "rampStep" },
+    "smoothed": { "type": "pixel.aa", "in": "rimmed", "strength": 0.45, "snapToPalette": true },
+    "lined": { "type": "pixel.outline", "in": "smoothed", "mode": "selective", "connectivity": 4, "snapToPalette": true, "cleanDoubles": true, "color": "@ink" },
+    "out": { "type": "output.sheet", "in": "lined" }
+  }
+}

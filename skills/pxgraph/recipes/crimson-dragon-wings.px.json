@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "description": "64x64 8F 紅蓮竜王・翼展開バスト（Phase 25: draw.wing 竜膜翼の力強い羽ばたき＋骨関節鉤爪 + draw.eye 縦スリット自発光竜眼 + draw.sdf 竜頭＆双角 + pixel.weather 鱗質感 + pixel.bloom + pixel.rimlight）",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 8,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [32, 60]
+  },
+  "params": {
+    "scaleColor": { "type": "color", "value": "#b62a3e", "label": "竜鱗の色" },
+    "membraneColor": { "type": "color", "value": "#e05442", "label": "翼膜の色" },
+    "hornColor": { "type": "color", "value": "#544864", "label": "角・翼骨の色" },
+    "bellyColor": { "type": "color", "value": "#e2b262", "label": "腹甲・爪の色" },
+    "eyeColor": { "type": "color", "value": "#ffd238", "label": "竜眼・灼熱核の色" }
+  },
+  "palette": {
+    "shadowAnchor": "#161026",
+    "lightAnchor": "#fff4d8",
+    "ink": "#120c20",
+    "scales": "bridgeRamp($scaleColor, 4, @shadowAnchor, @lightAnchor, 0.20, 0.80)",
+    "membrane": "bridgeRamp($membraneColor, 4, @shadowAnchor, @lightAnchor, 0.24, 0.86)",
+    "horn": "bridgeRamp($hornColor, 4, @shadowAnchor, @lightAnchor, 0.20, 0.86)",
+    "belly": "bridgeRamp($bellyColor, 3, @shadowAnchor, @lightAnchor, 0.34, 0.94)",
+    "ember": "oklchRamp($eyeColor, 3, -14, 10, 0.44, 0.99)"
+  },
+  "vars": {
+    "breathe": "round(sin(t * TAU) * 0.6)"
+  },
+  "variants": {
+    "frostwyrm": {
+      "scaleColor": "#366cb4",
+      "membraneColor": "#54c2e8",
+      "hornColor": "#6c84a8",
+      "bellyColor": "#d2e6f6",
+      "eyeColor": "#74fff6"
+    },
+    "abyssal": {
+      "scaleColor": "#4c2c6e",
+      "membraneColor": "#9838b8",
+      "hornColor": "#3c3650",
+      "bellyColor": "#9484b4",
+      "eyeColor": "#64ff7a"
+    }
+  },
+  "nodes": {
+    "dragonWings": {
+      "type": "draw.wing",
+      "style": "dragon",
+      "cx": 32,
+      "cy": "36 + $breathe",
+      "span": 26,
+      "wingHeight": 24,
+      "pair": true,
+      "feathers": 6,
+      "spread": 1.0,
+      "flapAmp": 10,
+      "flapCycles": 1,
+      "ramp": "@membrane",
+      "secondaryRamp": "@horn",
+      "emissive": 0,
+      "height": 158,
+      "writeNormal": true,
+      "seed": 4
+    },
+    "horns": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "capsule", "pos": [25, "18 + $breathe"], "to": [17, "7 + $breathe"], "r": 2.8, "r2": 0.9 },
+        { "kind": "capsule", "op": "union", "pos": [39, "18 + $breathe"], "to": [47, "7 + $breathe"], "r": 2.8, "r2": 0.9 },
+        { "kind": "capsule", "op": "union", "pos": [23, "25 + $breathe"], "to": [16, "21 + $breathe"], "r": 2.0, "r2": 0.8 },
+        { "kind": "capsule", "op": "union", "pos": [41, "25 + $breathe"], "to": [48, "21 + $breathe"], "r": 2.0, "r2": 0.8 }
+      ],
+      "ramp": "@horn",
+      "profile": "ridge",
+      "bevelPx": 2,
+      "height": 202,
+      "writeNormal": true
+    },
+    "torsoNeck": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [32, "47 + $breathe"], "size": [18, 18], "r2": 5 },
+        { "kind": "capsule", "op": "smoothUnion", "smoothK": 2.4, "pos": [32, "39 + $breathe"], "to": [32, "28 + $breathe"], "r": 7.5, "r2": 6.5 }
+      ],
+      "ramp": "@scales",
+      "profile": "dome",
+      "bevelPx": 4,
+      "height": 195,
+      "writeNormal": true
+    },
+    "bellyPlates": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [32, "43 + $breathe"], "size": [9, 4], "r2": 1.2 },
+        { "kind": "roundedBox", "op": "union", "pos": [32, "48 + $breathe"], "size": [11, 4], "r2": 1.2 },
+        { "kind": "roundedBox", "op": "union", "pos": [32, "53 + $breathe"], "size": [12, 4], "r2": 1.2 }
+      ],
+      "ramp": "@belly",
+      "profile": "bevel",
+      "bevelPx": 1.5,
+      "height": 212,
+      "writeNormal": true
+    },
+    "dragonHead": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "polygon", "points": [[22, "20 + $breathe"], [32, "14 + $breathe"], [42, "20 + $breathe"], [41, "31 + $breathe"], [32, "36 + $breathe"], [23, "31 + $breathe"]] },
+        { "kind": "roundedBox", "op": "smoothUnion", "smoothK": 1.8, "pos": [32, "31 + $breathe"], "size": [12, 8], "r2": 2.5 }
+      ],
+      "ramp": "@scales",
+      "profile": "ridge",
+      "bevelPx": 3,
+      "height": 228,
+      "writeNormal": true
+    },
+    "browRidge": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "capsule", "pos": [24, "21 + $breathe"], "to": [30, "23 + $breathe"], "r": 1.6, "r2": 1.4 },
+        { "kind": "capsule", "op": "union", "pos": [40, "21 + $breathe"], "to": [34, "23 + $breathe"], "r": 1.6, "r2": 1.4 },
+        { "kind": "polygon", "op": "union", "points": [[32, "13 + $breathe"], [34, "20 + $breathe"], [30, "20 + $breathe"]] }
+      ],
+      "ramp": "@belly",
+      "profile": "ridge",
+      "bevelPx": 1.5,
+      "height": 238,
+      "writeNormal": true
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "dragonWings" },
+        { "in": "horns" },
+        { "in": "torsoNeck" },
+        { "in": "bellyPlates" },
+        { "in": "dragonHead" },
+        { "in": "browRidge" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-0.55, -0.72],
+      "ao": 0.46,
+      "dither": "blueNoise",
+      "materials": {
+        "@scales": "matte",
+        "@membrane": "velvet",
+        "@horn": "chrome",
+        "@belly": "metal"
+      },
+      "bounceDir": [0.6, 0.7],
+      "bounceColor": "@ember[1]",
+      "bounceStrength": 0.28,
+      "snapLightsToPalette": true
+    },
+    "weathered": {
+      "type": "pixel.weather",
+      "in": "shaded",
+      "mode": "microTex",
+      "texture": "scales",
+      "maskRamp": "@scales",
+      "amount": 0.45,
+      "seed": 7
+    },
+    "creased": {
+      "type": "pixel.crease",
+      "in": "weathered",
+      "mode": "selective",
+      "shadowSideOnly": true,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "dragonEyes": {
+      "type": "draw.eye",
+      "style": "serpent",
+      "emotion": "angry",
+      "x": 32,
+      "y": "26 + $breathe",
+      "eyeW": 5,
+      "eyeH": 4,
+      "pair": true,
+      "spacing": 4,
+      "irisRamp": "@ember",
+      "lashColor": "@ink",
+      "browOffset": 0,
+      "emissive": 250,
+      "height": 248
+    },
+    "nostrilsAndFangs": {
+      "type": "draw.grid",
+      "x": 28,
+      "y": "31 + $breathe",
+      "rows": [
+        "..k..k..",
+        "........",
+        ".f....f."
+      ],
+      "legend": { "k": "@ink", "f": "@belly[2]" },
+      "height": 246
+    },
+    "chestCore": {
+      "type": "draw.ellipse",
+      "x": 30,
+      "y": "42 + $breathe",
+      "w": 4,
+      "h": 4,
+      "color": "@ember[2]"
+    },
+    "chestGlow": { "type": "pixel.glow", "in": "chestCore", "color": "@ember[1]", "radius": 2 },
+    "withFace": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "creased" },
+        { "in": "dragonEyes" },
+        { "in": "nostrilsAndFangs" },
+        { "in": "chestGlow" }
+      ]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "withFace",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "outlined",
+      "source": "emissive",
+      "radius": 2,
+      "intensity": 0.62,
+      "starLength": 0,
+      "tint": "@ember[2]",
+      "insideOnly": true,
+      "dither": "none",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "rimmed": {
+      "type": "pixel.rimlight",
+      "in": "bloomed",
+      "light": [0.85, -0.52],
+      "color": "@ember[2]",
+      "strength": 0.78,
+      "rimWidth": 1,
+      "spread": 0.42,
+      "skipOutline": true,
+      "softenOutline": true,
+      "emissive": 110,
+      "snapToPalette": true
+    },
+    "cleanedDoubles": {
+      "type": "pixel.cleanup",
+      "in": "rimmed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cleanedDoubles",
+      "removeOrphans": true,
+      "cleanDoubles": false
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

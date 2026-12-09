@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "description": "16x16 の黄金の鍵 RPG アイコン",
+  "canvas": {
+    "size": [16, 16],
+    "frames": 1,
+    "fps": 8,
+    "loop": false,
+    "tile": false,
+    "anchor": [8, 8]
+  },
+  "palette": {
+    "ink": "$inkColor",
+    "gold": "ramp($metalColor, 5, -16, 10, 0.24, 0.90)"
+  },
+  "params": {
+    "metalColor": { "type": "color", "value": "#f5c230", "label": "金属の基本色（黄金）" },
+    "inkColor": { "type": "color", "value": "#241418", "label": "輪郭の基準色" },
+    "ambient": { "type": "number", "value": 0.58, "min": 0.2, "max": 0.85, "label": "全体の明るさ" },
+    "shadeStrength": { "type": "number", "value": 0.46, "min": 0.2, "max": 2.5, "label": "陰影の強さ" }
+  },
+  "vars": {
+    "bowX": 2,
+    "bowY": 7,
+    "bowSize": 6
+  },
+  "nodes": {
+    "bowOuter": {
+      "type": "draw.ellipse",
+      "comment": "持ち手の輪の外周",
+      "x": "$bowX",
+      "y": "$bowY",
+      "w": "$bowSize",
+      "h": "$bowSize",
+      "ramp": "@gold",
+      "profile": "dome",
+      "height": 200
+    },
+    "bowHole": {
+      "type": "draw.ellipse",
+      "comment": "輪の中抜き穴（outline 後も 2x2 の穴が残るサイズ）",
+      "x": "$bowX + 1",
+      "y": "$bowY + 1",
+      "w": "$bowSize - 2",
+      "h": "$bowSize - 2",
+      "color": "#ffffff"
+    },
+    "bow": {
+      "type": "composite.layers",
+      "layers": [
+        "bowOuter",
+        { "in": "bowHole", "mode": "subtract" }
+      ]
+    },
+    "shaftTop": {
+      "type": "draw.line",
+      "comment": "軸の光源側稜線（左上光を受ける明るい面）",
+      "from": [6, 7],
+      "to": [11, 2],
+      "width": 1,
+      "ramp": "@gold",
+      "profile": "dome",
+      "height": 196
+    },
+    "shaftBottom": {
+      "type": "draw.line",
+      "comment": "軸の影側斜面と先端",
+      "from": [7, 7],
+      "to": [12, 2],
+      "width": 1,
+      "ramp": "@gold",
+      "profile": "dome",
+      "height": 192
+    },
+    "collarHalf": {
+      "type": "draw.grid",
+      "comment": "持ち手と軸の付け根の装飾カラー（片側のみ描き diag2 で対称複製）",
+      "x": 6,
+      "y": 6,
+      "rows": [
+        "G.",
+        "GG"
+      ],
+      "legend": { "G": "@gold" },
+      "profile": "dome",
+      "height": 208
+    },
+    "collar": {
+      "type": "xform.mirror",
+      "in": "collarHalf",
+      "axis": "diag2",
+      "source": "leftTop",
+      "center": [7, 7]
+    },
+    "teeth": {
+      "type": "draw.grid",
+      "comment": "軸に直交する2本の歯（シルエットでも広い切り欠きで明確に分離）",
+      "x": 9,
+      "y": 3,
+      "rows": [
+        "...GG",
+        "....G",
+        ".....",
+        "GG...",
+        ".G..."
+      ],
+      "legend": { "G": "@gold" },
+      "profile": "dome",
+      "height": 196
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": ["teeth", "shaftBottom", "shaftTop", "bow", "collar"]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-1, -1],
+      "ambient": "$ambient",
+      "strength": "$shadeStrength",
+      "castShadow": false
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "light": [-1, -1],
+      "tipCorners": true,
+      "cleanDoubles": true
+    },
+    "glint": {
+      "type": "pixel.patch",
+      "comment": "金属の艶を出す最小限のハイライト点（ランプ連動＋1px白点）",
+      "in": "lined",
+      "pixels": [
+        [2, 8, "#ffffff"],
+        [3, 7, "@gold[4]"],
+        [7, 6, "@gold[4]"],
+        [11, 2, "@gold[4]"]
+      ]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "glint"
+    }
+  }
+}

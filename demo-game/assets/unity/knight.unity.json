@@ -1,0 +1,457 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "knight",
+  "source": "assets/src/knight.px.json",
+  "image": "knight.sheet.png",
+  "guid": "834600777bd09e68cfa19b6fc43757b5",
+  "pixelsPerUnit": 16,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    696,
+    24
+  ],
+  "frameSize": [
+    24,
+    24
+  ],
+  "pivot": [
+    0.5,
+    0.125
+  ],
+  "fps": 6,
+  "loop": true,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_NormalMap",
+      "file": "knight.normal.png",
+      "guid": "3d2cceac9e03977b05425d36b14207c7"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "knight_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_01",
+      "rect": {
+        "x": 24,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_02",
+      "rect": {
+        "x": 48,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_03",
+      "rect": {
+        "x": 72,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_04",
+      "rect": {
+        "x": 96,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_05",
+      "rect": {
+        "x": 120,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_06",
+      "rect": {
+        "x": 144,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_07",
+      "rect": {
+        "x": 168,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_08",
+      "rect": {
+        "x": 192,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_09",
+      "rect": {
+        "x": 216,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_10",
+      "rect": {
+        "x": 240,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_11",
+      "rect": {
+        "x": 264,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_12",
+      "rect": {
+        "x": 288,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_13",
+      "rect": {
+        "x": 312,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_14",
+      "rect": {
+        "x": 336,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_15",
+      "rect": {
+        "x": 360,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_16",
+      "rect": {
+        "x": 384,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_17",
+      "rect": {
+        "x": 408,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_18",
+      "rect": {
+        "x": 432,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_19",
+      "rect": {
+        "x": 456,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_20",
+      "rect": {
+        "x": 480,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_21",
+      "rect": {
+        "x": 504,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_22",
+      "rect": {
+        "x": 528,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_23",
+      "rect": {
+        "x": 552,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_24",
+      "rect": {
+        "x": 576,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_25",
+      "rect": {
+        "x": 600,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_26",
+      "rect": {
+        "x": 624,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_27",
+      "rect": {
+        "x": 648,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    },
+    {
+      "name": "knight_28",
+      "rect": {
+        "x": 672,
+        "y": 0,
+        "width": 24,
+        "height": 24
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    }
+  ],
+  "clips": [
+    {
+      "name": "idle_down",
+      "from": 0,
+      "to": 3,
+      "fps": 6,
+      "loop": true
+    },
+    {
+      "name": "walk_down",
+      "from": 4,
+      "to": 9,
+      "fps": 10,
+      "loop": true
+    },
+    {
+      "name": "walk_side",
+      "from": 10,
+      "to": 15,
+      "fps": 10,
+      "loop": true
+    },
+    {
+      "name": "walk_up",
+      "from": 16,
+      "to": 21,
+      "fps": 10,
+      "loop": true
+    },
+    {
+      "name": "attack_down",
+      "from": 22,
+      "to": 25,
+      "fps": 12,
+      "loop": false
+    },
+    {
+      "name": "hit_down",
+      "from": 26,
+      "to": 28,
+      "fps": 12,
+      "loop": false
+    }
+  ]
+}

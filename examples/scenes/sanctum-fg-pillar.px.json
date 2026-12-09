@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "description": "36x192 1F シーン前景フレーミング用ゴシック石柱＆垂れツタ（draw.arch pillar + draw.vine drape）",
+  "canvas": {
+    "size": [36, 192],
+    "frames": 1,
+    "fps": 1,
+    "loop": false
+  },
+  "palette": {
+    "ink": "#080b1a",
+    "stone": "oklchRamp(#384264, 4, -14, 10, 0.16, 0.56)",
+    "vine": "oklchRamp(#26644a, 3, -12, 10, 0.18, 0.58)",
+    "bud": "#5ef2d8"
+  },
+  "nodes": {
+    "pillar": {
+      "type": "draw.arch",
+      "style": "pillar",
+      "x": 2,
+      "y": 0,
+      "w": 22,
+      "h": 192,
+      "archThickness": 4,
+      "spokes": 4,
+      "ramp": "@stone",
+      "writeNormal": true,
+      "seed": 3
+    },
+    "hangingVine": {
+      "type": "draw.vine",
+      "mode": "drape",
+      "from": [18, 8],
+      "to": [34, 8],
+      "strands": 3,
+      "sag": 52,
+      "leafSize": 3,
+      "leafRamp": "@vine",
+      "flowerColor": "@bud",
+      "flowerEmissive": 180,
+      "sway": 0,
+      "seed": 5
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "pillar" },
+        { "in": "hangingVine" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-0.5, -0.7],
+      "ao": 0.42,
+      "snapLightsToPalette": true
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "solid",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink"
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "outlined",
+      "normal": true,
+      "emissive": true
+    }
+  }
+}

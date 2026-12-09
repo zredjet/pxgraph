@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "format": "texturepacker",
+  "atlas": "world",
+  "assets": [
+    {
+      "name": "ancient-tree",
+      "source": "assets/v2/ancient-tree.px.json",
+      "image": "world.png",
+      "normalImage": "world.normal.png",
+      "emissiveImage": "world.emissive.png",
+      "specularImage": "world.specular.png",
+      "data": "world.atlas.json",
+      "size": [
+        321,
+        345
+      ],
+      "frameSize": [
+        48,
+        48
+      ],
+      "frames": 1,
+      "fps": 8,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        24,
+        42
+      ]
+    },
+    {
+      "name": "campfire-vfx",
+      "source": "assets/v2/campfire-vfx.px.json",
+      "image": "world.png",
+      "normalImage": "world.normal.png",
+      "emissiveImage": "world.emissive.png",
+      "specularImage": "world.specular.png",
+      "data": "world.atlas.json",
+      "size": [
+        321,
+        345
+      ],
+      "frameSize": [
+        32,
+        32
+      ],
+      "frames": 6,
+      "fps": 10,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        16,
+        26
+      ]
+    },
+    {
+      "name": "crystal-shrine",
+      "source": "assets/v2/crystal-shrine.px.json",
+      "image": "world.png",
+      "normalImage": "world.normal.png",
+      "emissiveImage": "world.emissive.png",
+      "specularImage": "world.specular.png",
+      "data": "world.atlas.json",
+      "size": [
+        321,
+        345
+      ],
+      "frameSize": [
+        48,
+        48
+      ],
+      "frames": 6,
+      "fps": 8,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        24,
+        33
+      ]
+    },
+    {
+      "name": "fx-explosion",
+      "source": "assets/v2/fx-explosion.px.json",
+      "image": "world.png",
+      "normalImage": "world.normal.png",
+      "emissiveImage": "world.emissive.png",
+      "specularImage": "world.specular.png",
+      "data": "world.atlas.json",
+      "size": [
+        321,
+        345
+      ],
+      "frameSize": [
+        32,
+        32
+      ],
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        16,
+        16
+      ]
+    },
+    {
+      "name": "fx-slash",
+      "source": "assets/v2/fx-slash.px.json",
+      "image": "world.png",
+      "normalImage": "world.normal.png",
+      "emissiveImage": "world.emissive.png",
+      "specularImage": "world.specular.png",
+      "data": "world.atlas.json",
+      "size": [
+        321,
+        345
+      ],
+      "frameSize": [
+        32,
+        32
+      ],
+      "frames": 6,
+      "fps": 9,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        16,
+        16
+      ]
+    },
+    {
+      "name": "iso-castle-block",
+      "source": "assets/v2/iso-castle-block.px.json",
+      "image": "world.png",
+      "normalImage": "world.normal.png",
+      "emissiveImage": "world.emissive.png",
+      "specularImage": "world.specular.png",
+      "data": "world.atlas.json",
+      "size": [
+        321,
+        345
+      ],
+      "frameSize": [
+        48,
+        48
+      ],
+      "frames": 1,
+      "fps": 8,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        24,
+        42
+      ]
+    },
+    {
+      "name": "modular-hero",
+      "source": "assets/v2/modular-hero.px.json",
+      "image": "world.png",
+      "normalImage": "world.normal.png",
+      "emissiveImage": "world.emissive.png",
+      "specularImage": "world.specular.png",
+      "data": "world.atlas.json",
+      "size": [
+        321,
+        345
+      ],
+      "frameSize": [
+        36,
+        36
+      ],
+      "frames": 6,
+      "fps": 8,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        18,
+        32
+      ]
+    },
+    {
+      "name": "parallax-horizon",
+      "source": "assets/v2/parallax-horizon.px.json",
+      "image": "world.png",
+      "normalImage": "world.normal.png",
+      "emissiveImage": "world.emissive.png",
+      "specularImage": "world.specular.png",
+      "data": "world.atlas.json",
+      "size": [
+        321,
+        345
+      ],
+      "frameSize": [
+        96,
+        48
+      ],
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "tile": true,
+      "anchor": [
+        48,
+        47
+      ]
+    },
+    {
+      "name": "rpg-cottage",
+      "source": "assets/v2/rpg-cottage.px.json",
+      "image": "world.png",
+      "normalImage": "world.normal.png",
+      "emissiveImage": "world.emissive.png",
+      "specularImage": "world.specular.png",
+      "data": "world.atlas.json",
+      "size": [
+        321,
+        345
+      ],
+      "frameSize": [
+        48,
+        48
+      ],
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        24,
+        44
+      ]
+    },
+    {
+      "name": "waterfall-cliff",
+      "source": "assets/v2/waterfall-cliff.px.json",
+      "image": "world.png",
+      "normalImage": "world.normal.png",
+      "emissiveImage": "world.emissive.png",
+      "specularImage": "world.specular.png",
+      "data": "world.atlas.json",
+      "size": [
+        321,
+        345
+      ],
+      "frameSize": [
+        48,
+        48
+      ],
+      "frames": 6,
+      "fps": 10,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        24,
+        45
+      ]
+    }
+  ]
+}

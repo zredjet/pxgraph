@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "description": "既存 PNG（sword.png）を xform.rotsprite で回転振りアニメ化し pixel.cleanup・GIF・連番 PNG で出力する例",
+  "canvas": { "size": [24, 24], "frames": 6, "fps": 10, "loop": true, "tile": false },
+  "params": {
+    "swingDeg": { "type": "number", "value": 36, "min": 10, "max": 90, "label": "振り角（度）" }
+  },
+  "nodes": {
+    "src": { "type": "image.load", "file": "assets/sword.png", "center": true },
+    "rot": {
+      "type": "xform.rotsprite",
+      "in": "src",
+      "angle": "round(sin(t * TAU) * $swingDeg)",
+      "pivot": [8, 16]
+    },
+    "clean": { "type": "pixel.cleanup", "in": "rot", "removeOrphans": true, "cleanDoubles": true },
+    "out": { "type": "output.sheet", "in": "clean" },
+    "gif": { "type": "output.gif", "in": "clean", "scale": 4, "loop": true },
+    "seq": { "type": "output.sequence", "in": "clean", "digits": 2, "startIndex": 0, "scale": 1 }
+  }
+}

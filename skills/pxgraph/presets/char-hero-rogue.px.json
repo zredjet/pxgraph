@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "description": "40x40 盗賊レンジャー（hero-base を extends 継承・フード＋真紅マフラー＋毒刃ダガーのみ差し替え・4クリップ共通モーション丸ごと継承）",
+  "extends": "./char-hero-base.px.json",
+  "motion": "walk_rpg4",
+  "params": {
+    "skinColor": "#e8b894",
+    "armorColor": "#357852",
+    "capeColor": "#d63c50",
+    "accentColor": "#544c68",
+    "weaponColor": "#6cf098"
+  },
+  "variants": {
+    "knight": null,
+    "royal": null,
+    "obsidian": null,
+    "forest": { "armorColor": "#357852", "capeColor": "#d63c50", "weaponColor": "#6cf098" },
+    "night": { "armorColor": "#3c3c5c", "capeColor": "#b84498", "weaponColor": "#68d8ff" },
+    "desert": { "armorColor": "#b48248", "capeColor": "#c44438", "weaponColor": "#ffd858" }
+  },
+  "nodes": {
+    "capeRaw": {
+      "from": ["$rig_head_x - 3", "$rig_head_y + 3"],
+      "to": ["8 - round($motion_stride * 0.8)", "24 + $motion_bob"],
+      "widthStart": 2.8,
+      "widthEnd": 2.0,
+      "waveAmp": 1.8,
+      "sag": 1.0
+    },
+    "headGear": {
+      "type": "draw.ellipse",
+      "x": "round($rig_head_x) - 5",
+      "y": "round($rig_head_y) - 6",
+      "w": 11,
+      "h": 6,
+      "taperTop": 0.4,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 236
+    },
+    "headCrest": {
+      "type": "draw.ribbon",
+      "from": ["$rig_head_x - 3", "$rig_head_y - 4"],
+      "to": ["$rig_head_x - 8", "$rig_head_y - 1"],
+      "widthStart": 2.6,
+      "widthEnd": 1.0,
+      "waveAmp": 0.9,
+      "cycles": 1,
+      "sag": 0.8,
+      "style": "tail",
+      "ramp": "@armor",
+      "height": 225
+    },
+    "weaponMain": {
+      "type": "draw.capsule",
+      "from": ["$rig_handR_x", "$rig_handR_y"],
+      "to": ["clamp($rig_handR_x + 4 + round($motion_swing * 2.5), 6, 36)", "clamp($rig_handR_y - 5 + round($motion_swing * 2.5), 5, 34)"],
+      "rStart": 1.2,
+      "rEnd": 0.65,
+      "ramp": "@weapon",
+      "height": 248
+    },
+    "armorShaded": {
+      "material": "cloth",
+      "specular": 0.25
+    },
+    "heroShaded": {
+      "material": "cloth",
+      "specular": 0.25
+    }
+  }
+}

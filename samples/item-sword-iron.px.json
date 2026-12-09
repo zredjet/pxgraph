@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "description": "16x16 の鉄の剣 RPG アイコン",
+  "canvas": {
+    "size": [16, 16],
+    "frames": 1,
+    "fps": 8,
+    "loop": false,
+    "tile": false,
+    "anchor": [8, 8]
+  },
+  "palette": {
+    "ink": "$inkColor",
+    "steel": [
+      "darken(hue($bladeColor, 14), 0.40)",
+      "darken(hue($bladeColor, 6), 0.16)",
+      "lighten($bladeColor, 0.14)",
+      "lighten(hue($bladeColor, -6), 0.65)"
+    ],
+    "guard": [
+      "darken(hue($guardColor, 10), 0.28)",
+      "$guardColor",
+      "lighten($guardColor, 0.24)",
+      "lighten(hue($guardColor, -6), 0.48)"
+    ],
+    "grip": [
+      "darken($gripColor, 0.34)",
+      "$gripColor",
+      "lighten($gripColor, 0.20)"
+    ]
+  },
+  "params": {
+    "bladeColor": { "type": "color", "value": "#8ea8c7", "label": "刃の基本色（鉄）" },
+    "guardColor": { "type": "color", "value": "#6e6560", "label": "鍔・柄頭の基本色（鍛鉄）" },
+    "gripColor": { "type": "color", "value": "#945234", "label": "柄の基本色（革）" },
+    "inkColor": { "type": "color", "value": "#181425", "label": "輪郭の基本色" },
+    "bladeWidth": { "type": "int", "value": 3, "min": 2, "max": 4, "label": "刃の太さ" },
+    "ambient": { "type": "number", "value": 0.56, "min": 0.2, "max": 0.85, "label": "全体の明るさ" },
+    "shadeStrength": { "type": "number", "value": 1.25, "min": 0.5, "max": 2.5, "label": "陰影の強さ" }
+  },
+  "nodes": {
+    "grip": {
+      "type": "draw.line",
+      "comment": "革巻きの細い柄",
+      "from": [3, 12],
+      "to": [5, 10],
+      "width": 1,
+      "ramp": "@grip",
+      "profile": "dome",
+      "height": 150
+    },
+    "pommel": {
+      "type": "draw.grid",
+      "comment": "左右対称の柄頭",
+      "x": 2,
+      "y": 12,
+      "rows": [
+        "P.",
+        "PP"
+      ],
+      "legend": { "P": "@guard" },
+      "profile": "dome",
+      "height": 205
+    },
+    "blade": {
+      "type": "draw.line",
+      "comment": "稜線付きの鉄の刀身",
+      "from": [5, 10],
+      "to": [13, 2],
+      "width": "$bladeWidth",
+      "cap": "flat",
+      "ramp": "@steel",
+      "profile": "ridge",
+      "height": 190
+    },
+    "guard": {
+      "type": "draw.grid",
+      "comment": "対称な十字の鍔",
+      "x": 3,
+      "y": 8,
+      "rows": [
+        "GG...",
+        ".GG..",
+        "..GG.",
+        "...GG",
+        "....G"
+      ],
+      "legend": { "G": "@guard" },
+      "profile": "dome",
+      "height": 235
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": ["grip", "blade", "pommel", "guard"]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-1, -1],
+      "ambient": "$ambient",
+      "strength": "$shadeStrength",
+      "castShadow": true
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "light": [-1, -1]
+    },
+    "polish": {
+      "type": "pixel.patch",
+      "comment": "切先輪郭の馴染ませ、刃中央の金属光沢帯、鍔の立体斜面と柄革の明暗仕上げ",
+      "in": "lined",
+      "pixels": [
+        [14, 1, "darken(@steel[0], 0.48)"],
+        [13, 2, "#ffffff"],
+        [10, 4, "#ffffff"],
+        [10, 5, "@steel[3]"],
+        [11, 5, "@steel[1]"],
+        [6, 8, "@steel[2]"],
+        [3, 8, "@guard[3]"],
+        [6, 10, "@guard[1]"],
+        [7, 11, "@guard[1]"],
+        [4, 11, "@grip[2]"]
+      ]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "polish"
+    }
+  }
+}

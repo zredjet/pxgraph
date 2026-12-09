@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "description": "320x96 6F オーロラ聖域パララックス天球（draw.sky aurora 2層極光＋三日月＋瞬く星々 + draw.mountain 遠景雪山連峰）",
+  "canvas": {
+    "size": [320, 96],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": true
+  },
+  "palette": {
+    "shadowAnchor": "#0a1026",
+    "lightAnchor": "#e8fbff",
+    "sky": "bridgeRamp(#18325e, 4, @shadowAnchor, @lightAnchor, 0.12, 0.42)",
+    "aurora": "oklchRamp(#46e6bc, 4, -26, 28, 0.42, 0.90)",
+    "mtn": "bridgeRamp(#263a62, 4, @shadowAnchor, @lightAnchor, 0.16, 0.50)",
+    "snow": "bridgeRamp(#a8d6f4, 3, @shadowAnchor, @lightAnchor, 0.46, 0.88)",
+    "moon": "#fff6cf"
+  },
+  "nodes": {
+    "auroraSky": {
+      "type": "draw.sky",
+      "style": "aurora",
+      "skyRamp": "@sky",
+      "accentRamp": "@aurora",
+      "celestial": true,
+      "celestialX": 258,
+      "celestialY": 22,
+      "celestialRadius": 9,
+      "moonPhase": 0.46,
+      "celestialColor": "@moon",
+      "stars": 0.72,
+      "twinkle": true,
+      "auroraBands": 2,
+      "auroraSpeed": 1,
+      "dither": "bayer4",
+      "tile": true,
+      "emissive": 190,
+      "seed": 5
+    },
+    "farPeaks": {
+      "type": "draw.mountain",
+      "in": "auroraSky",
+      "style": "alpine",
+      "baseY": 96,
+      "peakHeight": 34,
+      "ridges": 2,
+      "peaks": 5,
+      "jaggedness": 0.5,
+      "snowLine": 0.62,
+      "light": [-0.65, -0.76],
+      "ramp": "@mtn",
+      "snowRamp": "@snow",
+      "dither": "bayer4",
+      "scroll": 0,
+      "seed": 7
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "farPeaks",
+      "emissive": true
+    }
+  }
+}

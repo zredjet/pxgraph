@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "heart",
+  "source": "assets/src/heart.px.json",
+  "image": "heart.sheet.png",
+  "guid": "31cccddabe9f094713b6a6c967364d27",
+  "pixelsPerUnit": 16,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    96,
+    16
+  ],
+  "frameSize": [
+    16,
+    16
+  ],
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "fps": 6,
+  "loop": true,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_NormalMap",
+      "file": "heart.normal.png",
+      "guid": "97b699fbf742deab6996d99c03ae26c6"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "heart_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "heart_01",
+      "rect": {
+        "x": 16,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "heart_02",
+      "rect": {
+        "x": 32,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "heart_03",
+      "rect": {
+        "x": 48,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "heart_04",
+      "rect": {
+        "x": 64,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    },
+    {
+      "name": "heart_05",
+      "rect": {
+        "x": 80,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  ],
+  "clips": [
+    {
+      "name": "full",
+      "from": 0,
+      "to": 3,
+      "fps": 6,
+      "loop": true
+    },
+    {
+      "name": "half",
+      "from": 4,
+      "to": 4,
+      "fps": 6,
+      "loop": false
+    },
+    {
+      "name": "empty",
+      "from": 5,
+      "to": 5,
+      "fps": 6,
+      "loop": false
+    }
+  ]
+}

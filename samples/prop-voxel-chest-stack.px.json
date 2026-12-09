@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "description": "32x32 8F Sprite Stacking 立体宝箱（pixel.stack preview回転 & slices 12層シート出力対応・PxSpriteStack直結）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [32, 32],
+    "frames": 8,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [16, 27]
+  },
+  "palette": {
+    "wood": "oklchRamp($woodColor, 4)",
+    "gold": "oklchRamp($goldColor, 4)",
+    "gem": "oklchRamp($gemColor, 3, -12, 10, 0.58, 0.96)"
+  },
+  "params": {
+    "woodColor": { "type": "color", "value": "#9c5e34", "label": "木材色" },
+    "goldColor": { "type": "color", "value": "#e6b446", "label": "金帯色" },
+    "gemColor": { "type": "color", "value": "#58e0f8", "label": "宝石飾り色" }
+  },
+  "clips": {
+    "spin": {
+      "description": "360度 Sprite Stacking 積層回転プレビュー",
+      "frames": 8,
+      "fps": 8,
+      "loop": true
+    }
+  },
+  "nodes": {
+    "chestStack": {
+      "type": "pixel.stack",
+      "mode": "preview",
+      "slices": 12,
+      "sliceSize": 18,
+      "yMin": -5.5,
+      "yMax": 5.5,
+      "yaw": "t * 360 + 20",
+      "layerStep": 1.0,
+      "squashY": 0.62,
+      "center": [16, 23],
+      "voxels": [
+        { "kind": "box", "pos": [0, -1.8, 0], "size": [15, 7.5, 11], "ramp": "@wood" },
+        { "kind": "cylinder", "pos": [0, 2.2, 0], "size": [11, 15, 7.5], "rot": [0, 0, 90], "ramp": "@wood" },
+        { "kind": "box", "pos": [-5.2, -1.8, 0], "size": [2.2, 7.6, 11.6], "ramp": "@gold", "specular": 210 },
+        { "kind": "box", "pos": [5.2, -1.8, 0], "size": [2.2, 7.6, 11.6], "ramp": "@gold", "specular": 210 },
+        { "kind": "cylinder", "pos": [-5.2, 2.2, 0], "size": [11.6, 2.2, 8.0], "rot": [0, 0, 90], "ramp": "@gold", "specular": 210 },
+        { "kind": "cylinder", "pos": [5.2, 2.2, 0], "size": [11.6, 2.2, 8.0], "rot": [0, 0, 90], "ramp": "@gold", "specular": 210 },
+        { "kind": "box", "pos": [0, -0.4, 5.7], "size": [4.0, 4.4, 1.8], "ramp": "@gold", "specular": 230 },
+        { "kind": "sphere", "pos": [0, 0.2, 6.5], "size": [2.2, 2.2, 1.4], "ramp": "@gem", "emissive": 220, "specular": 240 }
+      ]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "chestStack",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "outlined",
+      "mode": "ground",
+      "groundY": 27
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "shadowed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "description": "16x16 シームレス草原タイル（pattern.foliage＋heightAdd バンプ合成のレシピ）",
+  "canvas": { "size": [16, 16], "frames": 1, "fps": 8, "loop": false, "tile": true },
+  "palette": {
+    "grass": "ramp($grassColor, 4, 18, -18, 0.22, 0.78)",
+    "flower": "#ffe762"
+  },
+  "params": {
+    "grassColor": { "type": "color", "value": "#4ea84f", "label": "草の色" },
+    "seed": { "type": "int", "value": 5, "min": 1, "max": 999, "label": "乱数シード" }
+  },
+  "nodes": {
+    "base": {
+      "type": "pattern.foliage",
+      "clusters": 14,
+      "leafSize": 4,
+      "style": "tuft",
+      "ramp": "@grass",
+      "bgColor": "@grass[1]",
+      "tile": true,
+      "seed": "$seed"
+    },
+    "bump": {
+      "type": "pattern.noise",
+      "mode": "value",
+      "scale": 3,
+      "contrast": 0.8,
+      "heightMin": 100,
+      "heightMax": 158,
+      "tile": true,
+      "seed": "$seed"
+    },
+    "bumped": { "type": "composite.layers", "layers": ["base", { "in": "bump", "mode": "heightAdd" }] },
+    "shaded": { "type": "pixel.shade", "in": "bumped", "light": [-1, -1], "ambient": 0.54, "strength": 0.85 },
+    "blossom": { "type": "pixel.patch", "in": "shaded", "pixels": [[4, 11, "@flower"], [12, 4, "@flower"]] },
+    "out": { "type": "output.sheet", "in": "blossom" }
+  }
+}

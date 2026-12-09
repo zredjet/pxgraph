@@ -1,0 +1,47 @@
+{
+  "name": "modular-hero_shadow",
+  "size": [
+    36,
+    36
+  ],
+  "frames": 6,
+  "fps": 8,
+  "anchor": [
+    18,
+    32
+  ],
+  "slots": [
+    {
+      "name": "cape",
+      "z": 0,
+      "sheet": "slots/modular-hero_shadow_cape.sheet.png",
+      "normal": "slots/modular-hero_shadow_cape.normal.png",
+      "emissive": "slots/modular-hero_shadow_cape.emissive.png",
+      "specular": "slots/modular-hero_shadow_cape.specular.png"
+    },
+    {
+      "name": "body",
+      "z": 1,
+      "sheet": "slots/modular-hero_shadow_body.sheet.png",
+      "normal": "slots/modular-hero_shadow_body.normal.png",
+      "emissive": "slots/modular-hero_shadow_body.emissive.png",
+      "specular": "slots/modular-hero_shadow_body.specular.png"
+    },
+    {
+      "name": "armor",
+      "z": 2,
+      "sheet": "slots/modular-hero_shadow_armor.sheet.png",
+      "normal": "slots/modular-hero_shadow_armor.normal.png",
+      "emissive": "slots/modular-hero_shadow_armor.emissive.png",
+      "specular": "slots/modular-hero_shadow_armor.specular.png"
+    },
+    {
+      "name": "weapon",
+      "z": 3,
+      "sheet": "slots/modular-hero_shadow_weapon.sheet.png",
+      "normal": "slots/modular-hero_shadow_weapon.normal.png",
+      "emissive": "slots/modular-hero_shadow_weapon.emissive.png",
+      "specular": "slots/modular-hero_shadow_weapon.specular.png"
+    }
+  ]
+}

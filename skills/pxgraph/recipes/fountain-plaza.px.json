@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "description": "48x48 聖域の泉・噴水広場（pixel.caustics シームレス水底コースティクス・vfx.ripple 楕円波紋＆水しぶきクラウン・pixel.castShadow 斜光投影影・OKLCH 水色ランプ・HD-2D 3チャンネル）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [24, 42]
+  },
+  "palette": {
+    "basinStone": "oklchRamp($stoneColor, 4)",
+    "poolWater": "oklchRamp($waterColor, 4)",
+    "gem": "oklchRamp($gemColor, 4)"
+  },
+  "params": {
+    "stoneColor": { "type": "color", "value": "#8b96ad", "label": "噴水石の色" },
+    "waterColor": { "type": "color", "value": "#369ee0", "label": "水の色（OKLCH）" },
+    "gemColor": { "type": "color", "value": "#62f0d8", "label": "宝珠の色（OKLCH）" }
+  },
+  "variants": {
+    "azure": { "waterColor": "#369ee0", "gemColor": "#62f0d8" },
+    "healing": { "waterColor": "#36c98e", "gemColor": "#b2ff8a" },
+    "moonwell": { "waterColor": "#5868d8", "gemColor": "#c89eff" }
+  },
+  "nodes": {
+    "rimOuter": {
+      "type": "draw.ellipse",
+      "x": 3,
+      "y": 17,
+      "w": 36,
+      "h": 24,
+      "ramp": "@basinStone",
+      "profile": "bevel",
+      "height": 175
+    },
+    "waterPool": {
+      "type": "draw.ellipse",
+      "x": 7,
+      "y": 20,
+      "w": 28,
+      "h": 17,
+      "ramp": "@poolWater",
+      "profile": "flat",
+      "height": 120
+    },
+    "waterCaustics": {
+      "type": "pixel.caustics",
+      "in": "waterPool",
+      "mask": "waterPool",
+      "cellsX": 3,
+      "cellsY": 3,
+      "thickness": 0.24,
+      "intensity": 0.9,
+      "cycles": 1,
+      "dither": true,
+      "ramp": "@poolWater",
+      "seed": 7
+    },
+    "ripples": {
+      "type": "vfx.ripple",
+      "center": [21, 28],
+      "maxRx": 11,
+      "maxRy": 6,
+      "rings": 3,
+      "splash": true,
+      "splashHeight": 5,
+      "ramp": "@poolWater",
+      "seed": 9
+    },
+    "pedestal": {
+      "type": "draw.polygon",
+      "points": [[17, 27], [18, 14], [24, 14], [25, 27]],
+      "ramp": "@basinStone",
+      "profile": "cylinderV",
+      "height": 225
+    },
+    "basinTop": {
+      "type": "draw.ellipse",
+      "x": 14,
+      "y": 12,
+      "w": 14,
+      "h": 6,
+      "ramp": "@basinStone",
+      "profile": "dome",
+      "height": 235
+    },
+    "orb": {
+      "type": "draw.crystal",
+      "cx": 21,
+      "baseY": 13,
+      "count": 1,
+      "height": 9,
+      "width": 6,
+      "spread": 0,
+      "ramp": "@gem",
+      "glowCore": 0.85,
+      "seed": 5
+    },
+    "spoutL": {
+      "type": "draw.ribbon",
+      "from": [16, 15],
+      "to": [15, 27],
+      "widthStart": 1.6,
+      "widthEnd": 2.0,
+      "waveAmp": 0.5,
+      "cycles": 1,
+      "sag": 0.4,
+      "style": "cloth",
+      "ramp": "@poolWater",
+      "height": 215
+    },
+    "spoutR": {
+      "type": "draw.ribbon",
+      "from": [26, 15],
+      "to": [27, 27],
+      "widthStart": 1.6,
+      "widthEnd": 2.0,
+      "waveAmp": 0.5,
+      "cycles": 1,
+      "sag": 0.4,
+      "style": "cloth",
+      "ramp": "@poolWater",
+      "height": 215
+    },
+    "stoneAndWater": {
+      "type": "composite.layers",
+      "layers": ["rimOuter", "waterCaustics", "ripples", "pedestal", "basinTop", "spoutL", "spoutR"]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "stoneAndWater",
+      "material": "gem",
+      "light": [-1, -1],
+      "ambient": 0.55,
+      "ao": 0.35,
+      "specular": 0.42
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "withOrb": {
+      "type": "composite.layers",
+      "layers": ["lined", "orb"]
+    },
+    "glowed": {
+      "type": "pixel.glow",
+      "in": "withOrb",
+      "mask": "orb",
+      "ramp": "@gem",
+      "radius": 2,
+      "intensity": 0.65,
+      "mode": "dither",
+      "innerBoost": 0,
+      "surfaceTint": 0.2,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "casted": {
+      "type": "pixel.castShadow",
+      "in": "glowed",
+      "mode": "ground",
+      "light": [-1, -0.8],
+      "elevation": 1.55,
+      "squashY": 0.32,
+      "groundY": 41,
+      "color": "#08061480"
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "casted",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "normalStrength": 2.1,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

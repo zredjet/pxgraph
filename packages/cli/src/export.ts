@@ -1,0 +1,1249 @@
+// ゲームエンジン別書き出し（Phase 4 / Phase 10）。
+// Godot 4 (SpriteFrames .tres / TileSet .tres)、TexturePacker JSON (Phaser / PixiJS)、
+// Aseprite JSON、Unity URP 2D (.meta YAML + .unity.json)、RPG ツクール MZ/MV ($*.png + .rpgmaker.json)、
+// 標準 sheet.json、および統合マニフェストを生成する。
+// すべての出力は完全決定的（時刻・乱数を使わない）。
+
+import {
+  AUTOTILE_16_MASKS,
+  AUTOTILE_47_MASKS,
+  PixelBuffer,
+  type CompiledGraph,
+  type Direction4,
+  type EvalContext,
+  type EvaluatedEvent,
+  type JsonValue,
+  type Rgba,
+  type Vec2,
+} from "@pxgraph/core";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { encodeAsepriteBinary, type AsepriteExportLayer } from "./aseprite-bin";
+import { decodePng, encodePng } from "./png";
+
+export const EXPORT_FORMATS = ["sheet", "texturepacker", "godot", "aseprite", "aseprite-bin", "unity", "rpgmaker"] as const;
+export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+
+export interface ExportClipSpec {
+  readonly name: string;
+  readonly from: number;
+  readonly to: number;
+  readonly fps: number;
+  readonly loop: boolean;
+}
+
+export interface ExportAutotileSpec {
+  readonly layout: "bitmask16" | "blob47";
+  readonly tileSize: number;
+  readonly columns: number;
+  readonly rows: number;
+  readonly masks: readonly number[];
+}
+
+export interface ExportNineSliceSpec {
+  readonly slice: number;
+  readonly borderPx: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ExportAssetSheet {
+  readonly name: string;
+  readonly source: string;
+  readonly png: Uint8Array;
+  readonly normalPng?: Uint8Array;
+  readonly emissivePng?: Uint8Array;
+  readonly specularPng?: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+  readonly frameWidth: number;
+  readonly frameHeight: number;
+  readonly scale: number;
+  readonly fps: number;
+  readonly loop: boolean;
+  readonly tile: boolean;
+  /** ピクセル座標での基準点 [x, y]。 */
+  readonly anchorPx: readonly [number, number];
+  /** フレームごとの [x, y, w, h]（シート上）。 */
+  readonly rects: readonly (readonly [number, number, number, number])[];
+  /** フレームごとのフレーム名（省略時は <name>_00...）。 */
+  readonly frameNames?: readonly string[];
+  readonly deduped?: boolean;
+  readonly clips?: readonly ExportClipSpec[];
+  readonly autotile?: ExportAutotileSpec;
+  readonly nineSlice?: ExportNineSliceSpec;
+  /** Phase 13: `--format aseprite-bin` 用に実レイヤー（slots 等）を保持して書き出す場合のレイヤー一覧。 */
+  readonly asepriteLayers?: readonly AsepriteExportLayer[];
+  /** Phase 14: アニメーションフレームイベント一覧（ソケット座標付き）。 */
+  readonly events?: readonly EvaluatedEvent[];
+  /** Phase 14: RPG ツクール 3x4 歩行シート用の実 4 方向フレーム（down/left/right/up）。 */
+  readonly rpgMakerDirFrames?: Readonly<Partial<Record<Direction4, readonly PixelBuffer[]>>>;
+}
+
+export interface ExportManifestEntry {
+  readonly name: string;
+  readonly source: string;
+  readonly image: string;
+  readonly normalImage?: string;
+  readonly emissiveImage?: string;
+  readonly specularImage?: string;
+  readonly data: string;
+  readonly tileset?: string;
+  readonly size: readonly [number, number];
+  readonly frameSize: readonly [number, number];
+  readonly frames: number;
+  readonly fps: number;
+  readonly loop: boolean;
+  readonly tile: boolean;
+  readonly anchor: readonly [number, number];
+  readonly clips?: readonly ExportClipSpec[];
+  readonly autotile?: {
+    readonly layout: "bitmask16" | "blob47";
+    readonly tileSize: number;
+    readonly columns: number;
+    readonly rows: number;
+  };
+  readonly nineSlice?: ExportNineSliceSpec;
+}
+
+function godotFloat(v: number): string {
+  return Number.isInteger(v) ? `${v}.0` : String(v);
+}
+
+function round4(v: number): number {
+  return Math.round(v * 10000) / 10000;
+}
+
+export function defaultFrameNames(name: string, count: number): string[] {
+  const digits = count >= 100 ? 3 : 2;
+  return Array.from({ length: count }, (_, i) => `${name}_${String(i).padStart(digits, "0")}`);
+}
+
+/** 出力先から上位へ project.godot を探し、res:// パスを解決する。 */
+export function findGodotProject(dir: string): { root: string; resDir: string } | null {
+  let cur = resolve(dir);
+  for (;;) {
+    if (existsSync(join(cur, "project.godot"))) {
+      const rel = relative(cur, resolve(dir)).split(sep).filter(Boolean).join("/");
+      return { root: cur, resDir: rel ? `res://${rel}` : "res://" };
+    }
+    const parent = dirname(cur);
+    if (parent === cur) return null;
+    cur = parent;
+  }
+}
+
+function joinRes(resDir: string | null, file: string): string {
+  const base = resDir ?? "res://";
+  return `${base.endsWith("/") ? base : `${base}/`}${file}`;
+}
+
+/** グラフ内の pattern.autotile / draw.nineSlice からエンジン連携メタ情報を自動検出する。 */
+export function detectPixelMetadata(
+  graph: CompiledGraph,
+  _rawJson?: JsonValue,
+): { autotile?: ExportAutotileSpec; nineSlice?: ExportNineSliceSpec } {
+  const out: { autotile?: ExportAutotileSpec; nineSlice?: ExportNineSliceSpec } = {};
+  const paramMap = new Map<string, number | boolean | Vec2 | Rgba>();
+  for (const [k, pDef] of graph.params) {
+    if (typeof pDef.value === "number" || typeof pDef.value === "boolean" || Array.isArray(pDef.value)) {
+      paramMap.set(k, pDef.value);
+    }
+  }
+  const varsMap = new Map<string, number>();
+  const ctx: EvalContext = {
+    t: 0,
+    frame: 0,
+    frames: graph.canvas.frames,
+    w: graph.canvas.width,
+    h: graph.canvas.height,
+    params: paramMap,
+    vars: varsMap,
+    palette: graph.palette,
+  };
+  for (const vName of graph.varOrder) {
+    const vDef = graph.vars.get(vName);
+    if (vDef) varsMap.set(vName, vDef.eval(ctx));
+  }
+
+  for (const compiled of graph.nodes.values()) {
+    if (compiled.type === "pattern.autotile") {
+      const layoutVal = compiled.params.get("layout")?.(ctx);
+      const layout = layoutVal === "blob47" ? "blob47" : layoutVal === "single" ? "single" : "bitmask16";
+      if (layout === "bitmask16" || layout === "blob47") {
+        const tsVal = compiled.params.get("tileSize")?.(ctx);
+        const tileSize = typeof tsVal === "number" ? Math.round(tsVal) : 16;
+        out.autotile = {
+          layout,
+          tileSize,
+          columns: layout === "blob47" ? 12 : 4,
+          rows: 4,
+          masks: layout === "blob47" ? AUTOTILE_47_MASKS : AUTOTILE_16_MASKS,
+        };
+      }
+    } else if (compiled.type === "draw.nineSlice") {
+      const sliceVal = compiled.params.get("slice")?.(ctx);
+      const borderVal = compiled.params.get("borderPx")?.(ctx);
+      const slice = typeof sliceVal === "number" ? Math.round(sliceVal) : 5;
+      const borderPx = typeof borderVal === "number" ? Math.round(borderVal) : 2;
+      out.nineSlice = {
+        slice,
+        borderPx,
+        width: graph.canvas.width,
+        height: graph.canvas.height,
+      };
+    }
+  }
+  return out;
+}
+
+export interface ExportAuxMaps {
+  readonly emissive?: string;
+  readonly specular?: string;
+}
+
+/** 標準 `<name>.sheet.json` を生成する。 */
+export function buildSheetJson(
+  sheet: ExportAssetSheet,
+  imageName: string,
+  normalImageName?: string,
+  auxMaps?: ExportAuxMaps,
+): string {
+  const obj: Record<string, unknown> = {
+    name: sheet.name,
+    source: sheet.source,
+    image: imageName,
+    ...(normalImageName ? { normalImage: normalImageName } : {}),
+    ...(auxMaps?.emissive ? { emissiveImage: auxMaps.emissive } : {}),
+    ...(auxMaps?.specular ? { specularImage: auxMaps.specular } : {}),
+    size: [sheet.frameWidth, sheet.frameHeight],
+    sheetSize: [sheet.width, sheet.height],
+    frames: sheet.rects.length,
+    fps: sheet.fps,
+    loop: sheet.loop,
+    tile: sheet.tile,
+    anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],
+    scale: sheet.scale,
+    ...(sheet.deduped ? { deduped: true } : {}),
+    ...(sheet.clips && sheet.clips.length > 0 ? { clips: sheet.clips } : {}),
+    ...(sheet.autotile
+      ? {
+          autotile: {
+            layout: sheet.autotile.layout,
+            tileSize: sheet.autotile.tileSize,
+            columns: sheet.autotile.columns,
+            rows: sheet.autotile.rows,
+            masks: sheet.autotile.masks,
+          },
+        }
+      : {}),
+    ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
+    ...(sheet.events && sheet.events.length > 0 ? { events: sheet.events } : {}),
+    rects: sheet.rects,
+  };
+  return JSON.stringify(obj, null, 2) + "\n";
+}
+
+/** TexturePacker JSON (Hash) — Phaser `load.atlas` / PixiJS `Assets.load` 互換。 */
+export function buildTexturePackerJson(
+  sheet: ExportAssetSheet,
+  imageName: string,
+  normalImageName?: string,
+  auxMaps?: ExportAuxMaps,
+): string {
+  const names = sheet.frameNames ?? defaultFrameNames(sheet.name, sheet.rects.length);
+  const pivotX = round4(sheet.anchorPx[0] / Math.max(1, sheet.frameWidth));
+  const pivotY = round4(sheet.anchorPx[1] / Math.max(1, sheet.frameHeight));
+
+  const framesObj: Record<string, unknown> = {};
+  sheet.rects.forEach(([x, y, w, h], idx) => {
+    framesObj[names[idx]!] = {
+      frame: { x, y, w, h },
+      rotated: false,
+      trimmed: false,
+      spriteSourceSize: { x: 0, y: 0, w, h },
+      sourceSize: { w, h },
+      pivot: { x: pivotX, y: pivotY },
+    };
+  });
+
+  const animations: Record<string, string[]> = {};
+  if (sheet.clips && sheet.clips.length > 0) {
+    for (const clip of sheet.clips) {
+      animations[clip.name] = names.slice(clip.from, clip.to + 1);
+    }
+  } else {
+    animations[sheet.name] = [...names];
+  }
+
+  const doc = {
+    frames: framesObj,
+    animations,
+    meta: {
+      app: "pxgraph",
+      version: "1.0",
+      image: imageName,
+      ...(normalImageName ? { normal_map: normalImageName } : {}),
+      ...(auxMaps?.emissive ? { emissive_map: auxMaps.emissive } : {}),
+      ...(auxMaps?.specular ? { specular_map: auxMaps.specular } : {}),
+      format: "RGBA8888",
+      size: { w: sheet.width, h: sheet.height },
+      scale: "1",
+      pxgraph: {
+        source: sheet.source,
+        fps: sheet.fps,
+        loop: sheet.loop,
+        tile: sheet.tile,
+        anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],
+        ...(sheet.autotile
+          ? {
+              autotile: {
+                layout: sheet.autotile.layout,
+                tileSize: sheet.autotile.tileSize,
+                columns: sheet.autotile.columns,
+                rows: sheet.autotile.rows,
+              },
+            }
+          : {}),
+        ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
+      },
+    },
+  };
+  return JSON.stringify(doc, null, 2) + "\n";
+}
+
+/** Aseprite JSON (Hash) — Unity / Godot Aseprite Importer / Phaser 互換。 */
+export function buildAsepriteJson(
+  sheet: ExportAssetSheet,
+  imageName: string,
+  normalImageName?: string,
+  auxMaps?: ExportAuxMaps,
+): string {
+  const names = sheet.frameNames ?? defaultFrameNames(sheet.name, sheet.rects.length);
+  const frameMs = Math.max(1, Math.round(1000 / Math.max(1, sheet.fps)));
+
+  const framesObj: Record<string, unknown> = {};
+  sheet.rects.forEach(([x, y, w, h], idx) => {
+    // クリップごとの fps があればそちらを使う
+    let dur = frameMs;
+    if (sheet.clips) {
+      const hit = sheet.clips.find((c) => idx >= c.from && idx <= c.to);
+      if (hit) dur = Math.max(1, Math.round(1000 / Math.max(1, hit.fps)));
+    }
+    framesObj[names[idx]!] = {
+      frame: { x, y, w, h },
+      rotated: false,
+      trimmed: false,
+      spriteSourceSize: { x: 0, y: 0, w, h },
+      sourceSize: { w, h },
+      duration: dur,
+    };
+  });
+
+  const frameTags =
+    sheet.clips && sheet.clips.length > 0
+      ? sheet.clips.map((c) => ({
+          name: c.name,
+          from: c.from,
+          to: c.to,
+          direction: "forward",
+          ...(c.loop ? {} : { repeat: "1" }),
+        }))
+      : [
+          {
+            name: sheet.name,
+            from: 0,
+            to: Math.max(0, sheet.rects.length - 1),
+            direction: "forward",
+            ...(sheet.loop ? {} : { repeat: "1" }),
+          },
+        ];
+
+  const sliceKey: Record<string, unknown> = {
+    frame: 0,
+    bounds: { x: 0, y: 0, w: sheet.frameWidth, h: sheet.frameHeight },
+    pivot: { x: Math.round(sheet.anchorPx[0]), y: Math.round(sheet.anchorPx[1]) },
+  };
+  if (sheet.nineSlice) {
+    const s = sheet.nineSlice.slice;
+    sliceKey.center = {
+      x: s,
+      y: s,
+      w: Math.max(1, sheet.frameWidth - s * 2),
+      h: Math.max(1, sheet.frameHeight - s * 2),
+    };
+  }
+
+  const doc = {
+    frames: framesObj,
+    meta: {
+      app: "pxgraph",
+      version: "1.0",
+      image: imageName,
+      format: "RGBA8888",
+      size: { w: sheet.width, h: sheet.height },
+      scale: "1",
+      frameTags,
+      slices: [{ name: sheet.name, color: "#5fcde4ff", keys: [sliceKey] }],
+      pxgraph: {
+        source: sheet.source,
+        ...(normalImageName ? { normalImage: normalImageName } : {}),
+        ...(auxMaps?.emissive ? { emissiveImage: auxMaps.emissive } : {}),
+        ...(auxMaps?.specular ? { specularImage: auxMaps.specular } : {}),
+        fps: sheet.fps,
+        loop: sheet.loop,
+        tile: sheet.tile,
+        anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],
+      },
+    },
+  };
+  return JSON.stringify(doc, null, 2) + "\n";
+}
+
+/** Godot 4 SpriteFrames (.tres) — AnimatedSprite2D へ直接ドロップ可能。法線マップ時は CanvasTexture を自動生成。 */
+export function buildGodotSpriteFramesTres(
+  sheet: ExportAssetSheet,
+  imagePath: string,
+  normalImagePath?: string,
+): string {
+  const extLines = [`[ext_resource type="Texture2D" path=${JSON.stringify(imagePath)} id="1_sheet"]`];
+  const subs: string[] = [];
+  let atlasRef = 'ExtResource("1_sheet")';
+
+  if (normalImagePath) {
+    extLines.push(`[ext_resource type="Texture2D" path=${JSON.stringify(normalImagePath)} id="2_normal"]`);
+    subs.push(
+      [
+        `[sub_resource type="CanvasTexture" id="CanvasTexture_1"]`,
+        `diffuse_texture = ExtResource("1_sheet")`,
+        `normal_texture = ExtResource("2_normal")`,
+        `texture_filter = 1`,
+        "",
+      ].join("\n"),
+    );
+    atlasRef = 'SubResource("CanvasTexture_1")';
+  }
+
+  const ids = sheet.rects.map((_, idx) => `AtlasTexture_${idx + 1}`);
+  sheet.rects.forEach(([x, y, w, h], idx) => {
+    subs.push(
+      [
+        `[sub_resource type="AtlasTexture" id="${ids[idx]}"]`,
+        `atlas = ${atlasRef}`,
+        `region = Rect2(${x}, ${y}, ${w}, ${h})`,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  const frameEntries = ids.map((id) => `{\n"duration": 1.0,\n"texture": SubResource("${id}")\n}`);
+  const animBlocks: string[] = [];
+  if (sheet.clips && sheet.clips.length > 0) {
+    for (const clip of sheet.clips) {
+      const slice = frameEntries.slice(clip.from, clip.to + 1);
+      animBlocks.push(
+        `{\n"frames": [${slice.join(", ")}],\n"loop": ${clip.loop ? "true" : "false"},\n"name": &${JSON.stringify(clip.name)},\n"speed": ${godotFloat(clip.fps)}\n}`,
+      );
+    }
+  } else {
+    animBlocks.push(
+      `{\n"frames": [${frameEntries.join(", ")}],\n"loop": ${sheet.loop ? "true" : "false"},\n"name": &"default",\n"speed": ${godotFloat(sheet.fps)}\n}`,
+    );
+  }
+
+  const offsetX = round4(sheet.frameWidth / 2 - sheet.anchorPx[0]);
+  const offsetY = round4(sheet.frameHeight / 2 - sheet.anchorPx[1]);
+
+  return [
+    `[gd_resource type="SpriteFrames" format=3]`,
+    "",
+    ...extLines,
+    "",
+    ...subs,
+    "[resource]",
+    `animations = [${animBlocks.join(", ")}]`,
+    `metadata/pxgraph_source = ${JSON.stringify(sheet.source)}`,
+    `metadata/pxgraph_anchor = Vector2(${godotFloat(sheet.anchorPx[0])}, ${godotFloat(sheet.anchorPx[1])})`,
+    `metadata/pxgraph_offset = Vector2(${godotFloat(offsetX)}, ${godotFloat(offsetY)})`,
+    "",
+  ].join("\n");
+}
+
+/** Godot 4 TileSet (.tres) — pattern.autotile (16/47枚) および tile: true タイル用。Terrain peering bit 付き。 */
+export function buildGodotTileSetTres(
+  sheet: ExportAssetSheet,
+  imagePath: string,
+  normalImagePath?: string,
+): string {
+  const auto = sheet.autotile;
+  const tileSize = auto ? auto.tileSize * sheet.scale : sheet.frameWidth;
+  const extLines = [`[ext_resource type="Texture2D" path=${JSON.stringify(imagePath)} id="1_tiles"]`];
+  const subs: string[] = [];
+  let texRef = 'ExtResource("1_tiles")';
+
+  if (normalImagePath) {
+    extLines.push(`[ext_resource type="Texture2D" path=${JSON.stringify(normalImagePath)} id="2_normal"]`);
+    subs.push(
+      [
+        `[sub_resource type="CanvasTexture" id="CanvasTexture_1"]`,
+        `diffuse_texture = ExtResource("1_tiles")`,
+        `normal_texture = ExtResource("2_normal")`,
+        `texture_filter = 1`,
+        "",
+      ].join("\n"),
+    );
+    texRef = 'SubResource("CanvasTexture_1")';
+  }
+
+  const atlasLines = [
+    `[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_1"]`,
+    `texture = ${texRef}`,
+    `texture_region_size = Vector2i(${tileSize}, ${tileSize})`,
+  ];
+
+  if (auto) {
+    auto.masks.forEach((mask, idx) => {
+      const col = idx % auto.columns;
+      const row = Math.floor(idx / auto.columns);
+      const prefix = `${col}:${row}/0`;
+      atlasLines.push(`${prefix} = 0`);
+      atlasLines.push(`${prefix}/terrain_set = 0`);
+      atlasLines.push(`${prefix}/terrain = 0`);
+      if ((mask & 1) !== 0) atlasLines.push(`${prefix}/terrains_peering_bit/top_side = 0`);
+      if ((mask & 4) !== 0) atlasLines.push(`${prefix}/terrains_peering_bit/right_side = 0`);
+      if ((mask & 16) !== 0) atlasLines.push(`${prefix}/terrains_peering_bit/bottom_side = 0`);
+      if ((mask & 64) !== 0) atlasLines.push(`${prefix}/terrains_peering_bit/left_side = 0`);
+      if (auto.layout === "blob47") {
+        if ((mask & 2) !== 0) atlasLines.push(`${prefix}/terrains_peering_bit/top_right_corner = 0`);
+        if ((mask & 8) !== 0) atlasLines.push(`${prefix}/terrains_peering_bit/bottom_right_corner = 0`);
+        if ((mask & 32) !== 0) atlasLines.push(`${prefix}/terrains_peering_bit/bottom_left_corner = 0`);
+        if ((mask & 128) !== 0) atlasLines.push(`${prefix}/terrains_peering_bit/top_left_corner = 0`);
+      }
+    });
+  } else {
+    // 通常タイル（単体または複数フレームアニメタイル）
+    atlasLines.push(`0:0/0 = 0`);
+    if (sheet.rects.length > 1) {
+      atlasLines.push(`0:0/animation_columns = ${sheet.rects.length}`);
+      atlasLines.push(`0:0/animation_speed = ${godotFloat(sheet.fps)}`);
+      for (let i = 0; i < sheet.rects.length; i++) {
+        atlasLines.push(`0:0/animation_frame_${i}/duration = 1.0`);
+      }
+    }
+  }
+  atlasLines.push("");
+  subs.push(atlasLines.join("\n"));
+
+  const resourceLines = [
+    "[resource]",
+    `tile_size = Vector2i(${tileSize}, ${tileSize})`,
+    ...(auto
+      ? [
+          `terrain_set_0/mode = ${auto.layout === "blob47" ? 0 : 2}`,
+          `terrain_set_0/terrain_0/name = ${JSON.stringify(sheet.name)}`,
+          `terrain_set_0/terrain_0/color = Color(0.37, 0.80, 0.89, 1)`,
+        ]
+      : []),
+    `sources/0 = SubResource("TileSetAtlasSource_1")`,
+    "",
+  ];
+
+  return [`[gd_resource type="TileSet" format=3]`, "", ...extLines, "", ...subs, ...resourceLines].join("\n");
+}
+
+// ============================================================
+// Unity URP 2D (.meta TextureImporter YAML + .unity.json) — Phase 10
+// ============================================================
+
+export function unityGuid(seed: string): string {
+  return createHash("sha256").update(`pxgraph-unity-guid:v1:${seed}`).digest("hex").slice(0, 32);
+}
+
+function unityInternalId(seed: string): string {
+  const buf = createHash("sha256").update(`pxgraph-unity-id:v1:${seed}`).digest();
+  // 正の 63bit 整数 ID（Unity Sprite internalID 互換、完全決定的）
+  const hi = (buf.readUInt32BE(0) & 0x7fffffff) >>> 0;
+  const lo = buf.readUInt32BE(4) >>> 0;
+  const val = (BigInt(hi) << 32n) | BigInt(lo);
+  return (val === 0n ? 1n : val).toString(10);
+}
+
+export interface UnitySecondaryTex {
+  readonly shaderProp: "_NormalMap" | "_EmissionMap" | "_MaskTex";
+  readonly fileName: string;
+  readonly guid: string;
+}
+
+/** Unity URP 2D 補助テクスチャ（Normal / Emissive / Specular）用の .meta YAML を生成する。 */
+export function buildUnityAuxiliaryMeta(fileName: string, kind: "normal" | "emissive" | "specular"): string {
+  const guid = unityGuid(fileName);
+  const textureType = kind === "normal" ? 1 : 0;
+  const sRGB = kind === "emissive" ? 1 : 0;
+  return [
+    "fileFormatVersion: 2",
+    `guid: ${guid}`,
+    "TextureImporter:",
+    "  internalIDToNameTable: []",
+    "  externalObjects: {}",
+    "  serializedVersion: 12",
+    "  mipmaps:",
+    "    mipMapMode: 0",
+    "    enableMipMap: 0",
+    `    sRGBTexture: ${sRGB}`,
+    "    linearTexture: 0",
+    "    fadeOut: 0",
+    "  textureShape: 1",
+    "  textureSettings:",
+    "    serializedVersion: 2",
+    "    filterMode: 0",
+    "    aniso: 0",
+    "    mipBias: 0",
+    "    wrapU: 1",
+    "    wrapV: 1",
+    "    wrapW: 1",
+    "  textureCompression: 0",
+    "  compressionQuality: 50",
+    "  crunchedCompression: 0",
+    `  textureType: ${textureType}`,
+    "  alphaIsTransparency: 1",
+    "  userData: generated by pxgraph",
+    "",
+  ].join("\n");
+}
+
+/** Unity URP 2D Sprite Sheet 用の `.png.meta` YAML を生成する（Point フィルタ / 無圧縮 / Multiple / Secondary Textures）。 */
+export function buildUnityTextureMeta(
+  sheet: ExportAssetSheet,
+  imageName: string,
+  secondaryTextures: readonly UnitySecondaryTex[] = [],
+): string {
+  const guid = unityGuid(imageName);
+  const names = sheet.frameNames ?? defaultFrameNames(sheet.name, sheet.rects.length);
+  const ppu = sheet.autotile ? sheet.autotile.tileSize * sheet.scale : sheet.frameWidth <= 32 ? 16 : 32;
+  const pivotX = round4(sheet.anchorPx[0] / Math.max(1, sheet.frameWidth));
+  // Unity は下端が Y=0（Y-up）
+  const pivotY = round4(1 - sheet.anchorPx[1] / Math.max(1, sheet.frameHeight));
+  const b = sheet.nineSlice ? sheet.nineSlice.slice * sheet.scale : 0;
+
+  const idTableLines: string[] = [];
+  const spriteBlocks: string[] = [];
+
+  sheet.rects.forEach(([x, y, w, h], idx) => {
+    const spName = names[idx]!;
+    const internalId = unityInternalId(`${imageName}:${spName}:${idx}`);
+    const spriteId = unityGuid(`${imageName}:sprite:${spName}:${idx}`);
+    const unityY = Math.max(0, sheet.height - (y + h));
+    idTableLines.push(`  - first:`, `      213: ${internalId}`, `    second: ${spName}`);
+    spriteBlocks.push(
+      [
+        "    - serializedVersion: 2",
+        `      name: ${spName}`,
+        "      rect:",
+        "        serializedVersion: 2",
+        `        x: ${x}`,
+        `        y: ${unityY}`,
+        `        width: ${w}`,
+        `        height: ${h}`,
+        "      alignment: 9",
+        `      pivot: {x: ${pivotX}, y: ${pivotY}}`,
+        `      border: {x: ${b}, y: ${b}, z: ${b}, w: ${b}}`,
+        "      outline: []",
+        "      physicsShape: []",
+        "      tessellationDetail: 0",
+        "      bones: []",
+        `      spriteID: ${spriteId}`,
+        `      internalID: ${internalId}`,
+        "      vertices: []",
+        "      indices: ",
+        "      edges: []",
+        "      weights: []",
+      ].join("\n"),
+    );
+  });
+
+  const secondaryLines =
+    secondaryTextures.length === 0
+      ? ["    secondaryTextures: []"]
+      : [
+          "    secondaryTextures:",
+          ...secondaryTextures.flatMap((st) => [
+            `    - name: ${st.shaderProp}`,
+            `      texture: {fileID: 2800000, guid: ${st.guid}, type: 3}`,
+          ]),
+        ];
+
+  return [
+    "fileFormatVersion: 2",
+    `guid: ${guid}`,
+    "TextureImporter:",
+    idTableLines.length > 0 ? "  internalIDToNameTable:" : "  internalIDToNameTable: []",
+    ...idTableLines,
+    "  externalObjects: {}",
+    "  serializedVersion: 12",
+    "  mipmaps:",
+    "    mipMapMode: 0",
+    "    enableMipMap: 0",
+    "    sRGBTexture: 1",
+    "    linearTexture: 0",
+    "    fadeOut: 0",
+    "  textureShape: 1",
+    "  textureSettings:",
+    "    serializedVersion: 2",
+    "    filterMode: 0",
+    "    aniso: 0",
+    "    mipBias: 0",
+    `    wrapU: ${sheet.tile ? 0 : 1}`,
+    `    wrapV: ${sheet.tile ? 0 : 1}`,
+    "    wrapW: 1",
+    "  textureCompression: 0",
+    "  compressionQuality: 50",
+    "  crunchedCompression: 0",
+    "  spriteMode: 2",
+    `  spritePixelsPerUnit: ${ppu}`,
+    "  spriteBorder: {x: 0, y: 0, z: 0, w: 0}",
+    "  spritePivot: {x: 0.5, y: 0.5}",
+    "  spriteMeshType: 0",
+    "  alphaIsTransparency: 1",
+    "  textureType: 8",
+    "  spriteSheet:",
+    "    serializedVersion: 2",
+    "    sprites:",
+    ...spriteBlocks,
+    ...secondaryLines,
+    "  userData: generated by pxgraph (URP 2D Point/Uncompressed)",
+    "",
+  ].join("\n");
+}
+
+/** Unity URP 2D 向け補助メタデータ（`<name>.unity.json`）を生成する。 */
+export function buildUnityJson(
+  sheet: ExportAssetSheet,
+  imageName: string,
+  secondaryTextures: readonly UnitySecondaryTex[] = [],
+): string {
+  const names = sheet.frameNames ?? defaultFrameNames(sheet.name, sheet.rects.length);
+  const ppu = sheet.autotile ? sheet.autotile.tileSize * sheet.scale : sheet.frameWidth <= 32 ? 16 : 32;
+  const pivotX = round4(sheet.anchorPx[0] / Math.max(1, sheet.frameWidth));
+  const pivotY = round4(1 - sheet.anchorPx[1] / Math.max(1, sheet.frameHeight));
+
+  const doc = {
+    version: 1,
+    generator: "pxgraph",
+    pipeline: "Unity URP 2D",
+    name: sheet.name,
+    source: sheet.source,
+    image: imageName,
+    guid: unityGuid(imageName),
+    pixelsPerUnit: ppu,
+    filterMode: "Point",
+    compression: "None",
+    sheetSize: [sheet.width, sheet.height],
+    frameSize: [sheet.frameWidth, sheet.frameHeight],
+    pivot: [pivotX, pivotY],
+    fps: sheet.fps,
+    loop: sheet.loop,
+    tile: sheet.tile,
+    secondaryTextures: secondaryTextures.map((s) => ({
+      name: s.shaderProp,
+      file: s.fileName,
+      guid: s.guid,
+    })),
+    sprites: sheet.rects.map(([x, y, w, h], idx) => ({
+      name: names[idx]!,
+      rect: { x, y: Math.max(0, sheet.height - (y + h)), width: w, height: h },
+      pivot: { x: pivotX, y: pivotY },
+    })),
+    ...(sheet.clips && sheet.clips.length > 0 ? { clips: sheet.clips } : {}),
+    ...(sheet.autotile
+      ? {
+          autotile: {
+            layout: sheet.autotile.layout,
+            tileSize: sheet.autotile.tileSize,
+            columns: sheet.autotile.columns,
+            rows: sheet.autotile.rows,
+          },
+        }
+      : {}),
+    ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
+    ...(sheet.events && sheet.events.length > 0 ? { events: sheet.events } : {}),
+  };
+  return JSON.stringify(doc, null, 2) + "\n";
+}
+
+// ============================================================
+// RPG ツクール MZ / MV ネイティブ書き出し ($*.png + .rpgmaker.json) — Phase 10
+// ============================================================
+
+function blitRectFromRgba(
+  srcRgba: Uint8Array,
+  srcW: number,
+  sx: number,
+  sy: number,
+  w: number,
+  h: number,
+  dstRgba: Uint8Array,
+  dstW: number,
+  dx: number,
+  dy: number,
+  flipX: boolean,
+): void {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const rx = flipX ? w - 1 - x : x;
+      const sp = ((sy + y) * srcW + (sx + rx)) * 4;
+      const dp = ((dy + y) * dstW + (dx + x)) * 4;
+      dstRgba[dp] = srcRgba[sp] ?? 0;
+      dstRgba[dp + 1] = srcRgba[sp + 1] ?? 0;
+      dstRgba[dp + 2] = srcRgba[sp + 2] ?? 0;
+      dstRgba[dp + 3] = srcRgba[sp + 3] ?? 0;
+    }
+  }
+}
+
+function pickThreeStepIndices(from: number, to: number): [number, number, number] {
+  const len = Math.max(1, to - from + 1);
+  if (len === 1) return [from, from, from];
+  if (len === 2) return [from + 1, from, from + 1];
+  if (len === 3) return [from, from + 1, from + 2];
+  // RPG ツクール標準: [左足踏み出し, ニュートラル立ち(中央列), 右足踏み出し]
+  const strideA = from + Math.max(1, Math.floor(len / 4));
+  const neutral = from;
+  const strideB = from + Math.min(len - 1, Math.floor((len * 3) / 4));
+  return [strideA, neutral, strideB];
+}
+
+export interface RpgMakerExportBundle {
+  readonly pngName: string;
+  readonly pngBytes: Uint8Array;
+  readonly jsonName: string;
+  readonly jsonText: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** RPG ツクール MZ/MV 向けに `$<name>.png`（3x4 歩行チップ）またはタイル/ピクチャ PNG＋メタ JSON を構築する。 */
+export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBundle {
+  const isCharacter = !sheet.tile && !sheet.autotile && !sheet.nineSlice && sheet.rects.length > 1;
+  const jsonName = `${sheet.name}.rpgmaker.json`;
+
+  if (isCharacter) {
+    const cellW = sheet.frameWidth;
+    const cellH = sheet.frameHeight;
+    const outW = cellW * 3;
+    const outH = cellH * 4;
+    const outRgba = new Uint8Array(outW * outH * 4);
+
+    // Phase 14: 実 4 方向フレーム（directions）が渡された場合は反転フォールバックなしで本物の 4 方向を直接配置
+    if (sheet.rpgMakerDirFrames) {
+      const dirOrder: readonly Direction4[] = ["down", "left", "right", "up"];
+      const rowSummary: Array<{ row: number; direction: string; frames: number[]; flipX: boolean }> = [];
+      dirOrder.forEach((dir, rowIdx) => {
+        const list = sheet.rpgMakerDirFrames![dir] ?? sheet.rpgMakerDirFrames!.down ?? [];
+        const tri = pickThreeStepIndices(0, Math.max(0, list.length - 1));
+        rowSummary.push({ row: rowIdx, direction: dir, frames: [...tri], flipX: false });
+        tri.forEach((frameIdx, colIdx) => {
+          const fb = list[frameIdx] ?? list[0];
+          if (!fb) return;
+          const copyW = Math.min(cellW, fb.width);
+          const copyH = Math.min(cellH, fb.height);
+          const ox = Math.floor((cellW - copyW) / 2);
+          const oy = cellH - copyH;
+          blitRectFromRgba(fb.rgba, fb.width, 0, 0, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, false);
+        });
+      });
+
+      const pngName = `$${sheet.name}.png`;
+      const pngBytes = encodePng(outW, outH, outRgba);
+      const doc = {
+        version: 1,
+        generator: "pxgraph",
+        engine: "RPG Maker MZ / MV",
+        kind: "character",
+        native4Dir: true,
+        folder: "img/characters/",
+        file: pngName,
+        singleCharacterPrefix: true,
+        grid: [3, 4],
+        sheetSize: [outW, outH],
+        cellSize: [cellW, cellH],
+        walkPattern: [0, 1, 2, 1],
+        rows: rowSummary,
+        ...(sheet.events && sheet.events.length > 0 ? { events: sheet.events } : {}),
+        note: "4 方向ネイティブ描画フレームから RPG ツクール MZ/MV 用 3x4 歩行キャラクターシートを直接生成しました。",
+      };
+      return { pngName, pngBytes, jsonName, jsonText: JSON.stringify(doc, null, 2) + "\n", width: outW, height: outH };
+    }
+
+    const decoded = decodePng(sheet.png);
+
+    const findClip = (patterns: readonly string[]): ExportClipSpec | undefined => {
+      if (!sheet.clips) return undefined;
+      for (const pat of patterns) {
+        const hit = sheet.clips.find((c) => c.name.toLowerCase().includes(pat));
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+
+    const downClip = findClip(["walk_down", "down", "idle_down", "idle"]);
+    const leftClip = findClip(["walk_left", "left"]);
+    const rightClip = findClip(["walk_right", "right", "walk_side", "side"]);
+    const upClip = findClip(["walk_up", "up"]);
+
+    const fallbackRange: [number, number] = [0, Math.max(0, sheet.rects.length - 1)];
+    const rowSpecs: Array<{ name: string; clip?: ExportClipSpec; flipX: boolean }> = [
+      { name: "down", clip: downClip, flipX: false },
+      { name: "left", clip: leftClip ?? rightClip, flipX: !leftClip && Boolean(rightClip) },
+      { name: "right", clip: rightClip ?? leftClip, flipX: !rightClip && Boolean(leftClip) },
+      { name: "up", clip: upClip ?? downClip, flipX: false },
+    ];
+
+    const rowSummary: Array<{ row: number; direction: string; frames: number[]; flipX: boolean }> = [];
+    rowSpecs.forEach((spec, rowIdx) => {
+      const [from, to] = spec.clip ? [spec.clip.from, spec.clip.to] : fallbackRange;
+      const tri = pickThreeStepIndices(from, to);
+      rowSummary.push({ row: rowIdx, direction: spec.name, frames: [...tri], flipX: spec.flipX });
+      tri.forEach((frameIdx, colIdx) => {
+        const rect = sheet.rects[frameIdx] ?? sheet.rects[0];
+        if (!rect) return;
+        const [rx, ry, rw, rh] = rect;
+        const copyW = Math.min(cellW, rw);
+        const copyH = Math.min(cellH, rh);
+        const ox = Math.floor((cellW - copyW) / 2);
+        const oy = cellH - copyH;
+        blitRectFromRgba(decoded.rgba, decoded.width, rx, ry, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, spec.flipX);
+      });
+    });
+
+    const pngName = `$${sheet.name}.png`;
+    const pngBytes = encodePng(outW, outH, outRgba);
+    const doc = {
+      version: 1,
+      generator: "pxgraph",
+      engine: "RPG Maker MZ / MV",
+      kind: "character",
+      folder: "img/characters/",
+      file: pngName,
+      singleCharacterPrefix: true,
+      grid: [3, 4],
+      sheetSize: [outW, outH],
+      cellSize: [cellW, cellH],
+      walkPattern: [0, 1, 2, 1],
+      rows: rowSummary,
+      note: "ファイル先頭の '$' により RPG ツクール MZ/MV が 3x4 単体歩行キャラクターシートとして自動認識します。",
+    };
+    return { pngName, pngBytes, jsonName, jsonText: JSON.stringify(doc, null, 2) + "\n", width: outW, height: outH };
+  }
+
+  const kind = sheet.autotile || sheet.tile ? "tileset" : sheet.nineSlice ? "system" : "picture";
+  const folder = kind === "tileset" ? "img/tilesets/" : kind === "system" ? "img/system/" : "img/pictures/";
+  const pngName = `${sheet.name}.rpgmaker.png`;
+  const doc = {
+    version: 1,
+    generator: "pxgraph",
+    engine: "RPG Maker MZ / MV",
+    kind,
+    folder,
+    file: pngName,
+    sheetSize: [sheet.width, sheet.height],
+    cellSize: [sheet.frameWidth, sheet.frameHeight],
+    frames: sheet.rects.length,
+    ...(sheet.autotile ? { autotile: sheet.autotile } : {}),
+    ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
+    note:
+      kind === "tileset"
+        ? "RPG ツクール MZ の 16/24/32/48px タイルサイズ設定に合わせて配置してください。"
+        : "RPG ツクール MZ/MV のピクチャ/システム画像として直接配置可能です。",
+  };
+  return {
+    pngName,
+    pngBytes: sheet.png,
+    jsonName,
+    jsonText: JSON.stringify(doc, null, 2) + "\n",
+    width: sheet.width,
+    height: sheet.height,
+  };
+}
+
+/** 指定フォーマットでファイルを書き出し、マニフェスト用エントリを返す。 */
+export function writeEngineExport(
+  sheet: ExportAssetSheet,
+  outDir: string,
+  format: ExportFormat,
+): { files: string[]; entry: ExportManifestEntry } {
+  mkdirSync(outDir, { recursive: true });
+  const files: string[] = [];
+
+  if (format === "rpgmaker") {
+    const bundle = buildRpgMakerBundle(sheet);
+    writeFileSync(join(outDir, bundle.pngName), bundle.pngBytes);
+    writeFileSync(join(outDir, bundle.jsonName), bundle.jsonText, "utf8");
+    files.push(bundle.pngName, bundle.jsonName);
+    const entry: ExportManifestEntry = {
+      name: sheet.name,
+      source: sheet.source,
+      image: bundle.pngName,
+      data: bundle.jsonName,
+      size: [bundle.width, bundle.height],
+      frameSize: [sheet.frameWidth, sheet.frameHeight],
+      frames: sheet.rects.length,
+      fps: sheet.fps,
+      loop: sheet.loop,
+      tile: sheet.tile,
+      anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],
+      ...(sheet.clips && sheet.clips.length > 0 ? { clips: sheet.clips } : {}),
+      ...(sheet.autotile
+        ? {
+            autotile: {
+              layout: sheet.autotile.layout,
+              tileSize: sheet.autotile.tileSize,
+              columns: sheet.autotile.columns,
+              rows: sheet.autotile.rows,
+            },
+          }
+        : {}),
+      ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
+    };
+    return { files, entry };
+  }
+
+  // Phase 13: ネイティブ `.aseprite` バイナリ書き出し（実レイヤー・フレームタグ・パレット付き・完全往復対応）
+  if (format === "aseprite-bin") {
+    // sheet.png から rects ごとに最終合成済み各フレームを切り出す
+    const decoded = decodePng(sheet.png);
+    const compositeFrames: PixelBuffer[] = sheet.rects.map(([rx, ry, rw, rh]) => {
+      const fb = new PixelBuffer(rw, rh);
+      for (let y = 0; y < rh; y++) {
+        const srcOff = ((ry + y) * decoded.width + rx) * 4;
+        fb.rgba.set(decoded.rgba.subarray(srcOff, srcOff + rw * 4), y * rw * 4);
+      }
+      return fb;
+    });
+
+    let layers: AsepriteExportLayer[];
+    if (sheet.asepriteLayers && sheet.asepriteLayers.length > 0) {
+      // 各スロット/視差レイヤーの単純合成が最終合成フレームと完全一致するか判定
+      let exactMatch = true;
+      for (let fi = 0; fi < compositeFrames.length && exactMatch; fi++) {
+        const target = compositeFrames[fi]!;
+        const acc = new Uint8Array(target.width * target.height * 4);
+        for (const sl of sheet.asepriteLayers) {
+          if (sl.visible === false) continue;
+          const sf = sl.frames[fi];
+          if (!sf || sf.width !== target.width || sf.height !== target.height) {
+            exactMatch = false;
+            break;
+          }
+          for (let p = 0; p < acc.length; p += 4) {
+            if (sf.rgba[p + 3]! >= 128) {
+              acc[p] = sf.rgba[p]!;
+              acc[p + 1] = sf.rgba[p + 1]!;
+              acc[p + 2] = sf.rgba[p + 2]!;
+              acc[p + 3] = 255;
+            }
+          }
+        }
+        if (!exactMatch) break;
+        for (let p = 0; p < acc.length; p += 4) {
+          const ta = target.rgba[p + 3]! >= 128 ? 255 : 0;
+          if (acc[p + 3] !== ta) {
+            exactMatch = false;
+            break;
+          }
+          if (ta > 0 && (acc[p] !== target.rgba[p] || acc[p + 1] !== target.rgba[p + 1] || acc[p + 2] !== target.rgba[p + 2])) {
+            exactMatch = false;
+            break;
+          }
+        }
+      }
+      if (exactMatch) {
+        layers = sheet.asepriteLayers.map((l) => ({ ...l, visible: l.visible !== false }));
+      } else {
+        // 後段パス（shear / dropShadow / 全体 shade 等）がある場合は、個別レイヤーを編集用（非表示）として保持しつつ
+        // 最前面に 0px 誤差で往復できる最終合成レイヤー "Composite" を可視配置する。
+        layers = [
+          ...sheet.asepriteLayers.map((l) => ({ ...l, visible: false })),
+          { name: "Composite", visible: true, opacity: 255, frames: compositeFrames },
+        ];
+      }
+    } else {
+      layers = [{ name: "Sprite", visible: true, opacity: 255, frames: compositeFrames }];
+    }
+
+    const tags =
+      sheet.clips && sheet.clips.length > 0
+        ? sheet.clips.map((c) => ({ name: c.name, from: c.from, to: c.to, direction: 0 }))
+        : undefined;
+    const durationsMs =
+      sheet.clips && sheet.clips.length > 0
+        ? (() => {
+            const durs = new Array<number>(sheet.rects.length).fill(Math.max(10, Math.round(1000 / Math.max(1, sheet.fps))));
+            for (const c of sheet.clips) {
+              const d = Math.max(10, Math.round(1000 / Math.max(1, c.fps)));
+              for (let fi = c.from; fi <= c.to && fi < durs.length; fi++) durs[fi] = d;
+            }
+            return durs;
+          })()
+        : undefined;
+
+    const bin = encodeAsepriteBinary({
+      width: sheet.frameWidth,
+      height: sheet.frameHeight,
+      fps: sheet.fps,
+      ...(durationsMs ? { durationsMs } : {}),
+      layers,
+      ...(tags ? { tags } : {}),
+    });
+    const aseName = `${sheet.name}.aseprite`;
+    writeFileSync(join(outDir, aseName), bin);
+    files.push(aseName);
+
+    const entry: ExportManifestEntry = {
+      name: sheet.name,
+      source: sheet.source,
+      image: aseName,
+      data: aseName,
+      size: [sheet.frameWidth, sheet.frameHeight],
+      frameSize: [sheet.frameWidth, sheet.frameHeight],
+      frames: sheet.rects.length,
+      fps: sheet.fps,
+      loop: sheet.loop,
+      tile: sheet.tile,
+      anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],
+      ...(sheet.clips && sheet.clips.length > 0 ? { clips: sheet.clips } : {}),
+      ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
+    };
+    return { files, entry };
+  }
+
+  const pngName = `${sheet.name}.sheet.png`;
+  writeFileSync(join(outDir, pngName), sheet.png);
+  files.push(pngName);
+
+  let normalName: string | undefined;
+  if (sheet.normalPng) {
+    normalName = `${sheet.name}.normal.png`;
+    writeFileSync(join(outDir, normalName), sheet.normalPng);
+    files.push(normalName);
+  }
+  let emissiveName: string | undefined;
+  if (sheet.emissivePng) {
+    emissiveName = `${sheet.name}.emissive.png`;
+    writeFileSync(join(outDir, emissiveName), sheet.emissivePng);
+    files.push(emissiveName);
+  }
+  let specularName: string | undefined;
+  if (sheet.specularPng) {
+    specularName = `${sheet.name}.specular.png`;
+    writeFileSync(join(outDir, specularName), sheet.specularPng);
+    files.push(specularName);
+  }
+  const auxMaps: ExportAuxMaps | undefined =
+    emissiveName || specularName ? { ...(emissiveName ? { emissive: emissiveName } : {}), ...(specularName ? { specular: specularName } : {}) } : undefined;
+
+  let dataName = `${sheet.name}.sheet.json`;
+  let tilesetName: string | undefined;
+
+  if (format === "sheet") {
+    writeFileSync(join(outDir, dataName), buildSheetJson(sheet, pngName, normalName, auxMaps), "utf8");
+    files.push(dataName);
+  } else if (format === "texturepacker") {
+    dataName = `${sheet.name}.atlas.json`;
+    writeFileSync(join(outDir, dataName), buildTexturePackerJson(sheet, pngName, normalName, auxMaps), "utf8");
+    files.push(dataName);
+  } else if (format === "aseprite") {
+    dataName = `${sheet.name}.aseprite.json`;
+    writeFileSync(join(outDir, dataName), buildAsepriteJson(sheet, pngName, normalName, auxMaps), "utf8");
+    files.push(dataName);
+  } else if (format === "godot") {
+    const gd = findGodotProject(outDir);
+    const imgRes = joinRes(gd?.resDir ?? null, pngName);
+    const normRes = normalName ? joinRes(gd?.resDir ?? null, normalName) : undefined;
+    dataName = `${sheet.name}.tres`;
+    writeFileSync(join(outDir, dataName), buildGodotSpriteFramesTres(sheet, imgRes, normRes), "utf8");
+    files.push(dataName);
+
+    if (sheet.autotile || sheet.tile) {
+      tilesetName = `${sheet.name}.tileset.tres`;
+      writeFileSync(join(outDir, tilesetName), buildGodotTileSetTres(sheet, imgRes, normRes), "utf8");
+      files.push(tilesetName);
+    }
+  } else if (format === "unity") {
+    const secondary: UnitySecondaryTex[] = [];
+    if (normalName) {
+      secondary.push({ shaderProp: "_NormalMap", fileName: normalName, guid: unityGuid(normalName) });
+      const nmMeta = `${normalName}.meta`;
+      writeFileSync(join(outDir, nmMeta), buildUnityAuxiliaryMeta(normalName, "normal"), "utf8");
+      files.push(nmMeta);
+    }
+    if (emissiveName) {
+      secondary.push({ shaderProp: "_EmissionMap", fileName: emissiveName, guid: unityGuid(emissiveName) });
+      const emMeta = `${emissiveName}.meta`;
+      writeFileSync(join(outDir, emMeta), buildUnityAuxiliaryMeta(emissiveName, "emissive"), "utf8");
+      files.push(emMeta);
+    }
+    if (specularName) {
+      secondary.push({ shaderProp: "_MaskTex", fileName: specularName, guid: unityGuid(specularName) });
+      const spMeta = `${specularName}.meta`;
+      writeFileSync(join(outDir, spMeta), buildUnityAuxiliaryMeta(specularName, "specular"), "utf8");
+      files.push(spMeta);
+    }
+    const metaName = `${pngName}.meta`;
+    writeFileSync(join(outDir, metaName), buildUnityTextureMeta(sheet, pngName, secondary), "utf8");
+    files.push(metaName);
+
+    dataName = `${sheet.name}.unity.json`;
+    writeFileSync(join(outDir, dataName), buildUnityJson(sheet, pngName, secondary), "utf8");
+    files.push(dataName);
+  }
+
+  const entry: ExportManifestEntry = {
+    name: sheet.name,
+    source: sheet.source,
+    image: pngName,
+    ...(normalName ? { normalImage: normalName } : {}),
+    ...(emissiveName ? { emissiveImage: emissiveName } : {}),
+    ...(specularName ? { specularImage: specularName } : {}),
+    data: dataName,
+    ...(tilesetName ? { tileset: tilesetName } : {}),
+    size: [sheet.width, sheet.height],
+    frameSize: [sheet.frameWidth, sheet.frameHeight],
+    frames: sheet.rects.length,
+    fps: sheet.fps,
+    loop: sheet.loop,
+    tile: sheet.tile,
+    anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],
+    ...(sheet.clips && sheet.clips.length > 0 ? { clips: sheet.clips } : {}),
+    ...(sheet.autotile
+      ? {
+          autotile: {
+            layout: sheet.autotile.layout,
+            tileSize: sheet.autotile.tileSize,
+            columns: sheet.autotile.columns,
+            rows: sheet.autotile.rows,
+          },
+        }
+      : {}),
+    ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
+  };
+
+  return { files, entry };
+}
+
+export function buildManifestJson(entries: readonly ExportManifestEntry[], format: ExportFormat, atlas?: string): string {
+  const sorted = [...entries].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return (
+    JSON.stringify(
+      {
+        version: 1,
+        generator: "pxgraph",
+        format,
+        ...(atlas ? { atlas } : {}),
+        assets: sorted,
+      },
+      null,
+      2,
+    ) + "\n"
+  );
+}

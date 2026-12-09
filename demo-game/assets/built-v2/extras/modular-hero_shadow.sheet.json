@@ -1,0 +1,63 @@
+{
+  "name": "modular-hero_shadow",
+  "source": "assets/v2/modular-hero.px.json",
+  "image": "modular-hero_shadow.sheet.png",
+  "normalImage": "modular-hero_shadow.normal.png",
+  "emissiveImage": "modular-hero_shadow.emissive.png",
+  "specularImage": "modular-hero_shadow.specular.png",
+  "size": [
+    36,
+    36
+  ],
+  "sheetSize": [
+    216,
+    36
+  ],
+  "frames": 6,
+  "fps": 8,
+  "loop": true,
+  "tile": false,
+  "anchor": [
+    18,
+    32
+  ],
+  "scale": 1,
+  "rects": [
+    [
+      0,
+      0,
+      36,
+      36
+    ],
+    [
+      36,
+      0,
+      36,
+      36
+    ],
+    [
+      72,
+      0,
+      36,
+      36
+    ],
+    [
+      108,
+      0,
+      36,
+      36
+    ],
+    [
+      144,
+      0,
+      36,
+      36
+    ],
+    [
+      180,
+      0,
+      36,
+      36
+    ]
+  ]
+}

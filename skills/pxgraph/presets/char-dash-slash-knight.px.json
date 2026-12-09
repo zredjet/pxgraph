@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "description": "44x32 斬撃スミア＋残像＋揺れるマント＋親子 rig のアクション騎士（rig + xform.wave + vfx.smear + vfx.afterimage + 6F アクション + GIF + 法線マップ）",
+  "canvas": {
+    "size": [44, 32],
+    "frames": 6,
+    "fps": 10,
+    "loop": true,
+    "tile": false,
+    "anchor": [22, 28]
+  },
+  "palette": {
+    "ink": "#161224",
+    "armor": "ramp($armorColor, 4)",
+    "cape": "ramp($capeColor, 4)",
+    "slash": "ramp($slashColor, 4)",
+    "gold": "ramp(#e6a83a, 3)"
+  },
+  "params": {
+    "armorColor": { "type": "color", "value": "#8fa4c4", "label": "鎧の色" },
+    "capeColor": { "type": "color", "value": "#c9384a", "label": "マントの色" },
+    "slashColor": { "type": "color", "value": "#38dcff", "label": "斬撃・残像の色" }
+  },
+  "vars": {
+    "dashX": { "keys": [[0, -2], [0.16, 0], [0.33, 3], [0.5, 4], [0.66, 2], [0.83, 0], [1, -2]] },
+    "bobY": { "keys": [[0, 0, "step"], [0.16, -1, "step"], [0.33, -1, "step"], [0.5, 0, "step"], [0.66, 0, "step"], [0.83, 0, "step"]] },
+    "slashAngle": { "keys": [[0, -112, "step"], [0.16, -54, "step"], [0.33, 16, "step"], [0.5, 52, "step"], [0.66, -24, "step"], [0.83, -84, "step"]] },
+    "smearSweep": { "keys": [[0, 0, "step"], [0.16, -46, "step"], [0.33, -100, "step"], [0.5, -74, "step"], [0.66, -32, "step"], [0.83, 0, "step"]] }
+  },
+  "rig": {
+    "root": { "offset": ["round($dashX)", "$bobY"] },
+    "torso": { "parent": "root", "offset": [0, 0] },
+    "head": { "parent": "torso", "offset": [1, "round(sin((t - 0.15) * TAU * 2) * -0.6)"] },
+    "handR": { "parent": "torso", "offset": [2, 0] }
+  },
+  "variants": {
+    "cyber": { "armorColor": "#8fa4c4", "capeColor": "#c9384a", "slashColor": "#38dcff" },
+    "paladin": { "armorColor": "#e6bc5c", "capeColor": "#2d55b8", "slashColor": "#ffe854" },
+    "crimson": { "armorColor": "#5a566e", "capeColor": "#a82436", "slashColor": "#ff6228" },
+    "phantom": { "armorColor": "#72649c", "capeColor": "#3c285e", "slashColor": "#d954ff" }
+  },
+  "nodes": {
+    "capeBase": {
+      "type": "draw.path",
+      "points": [
+        [19, 13],
+        [12, 15],
+        [10, 24],
+        [17, 25],
+        [21, 21]
+      ],
+      "closed": true,
+      "tension": 0.45,
+      "ramp": "@cape",
+      "profile": "dome",
+      "height": 155
+    },
+    "capeWave": {
+      "type": "xform.wave",
+      "in": "capeBase",
+      "axis": "y",
+      "amplitude": 2.0,
+      "wavelength": 12,
+      "cycles": 1,
+      "anchor": "right",
+      "falloff": 1.3
+    },
+    "legs": {
+      "type": "draw.grid",
+      "x": 18,
+      "y": 23,
+      "rows": [
+        ".aa.aa.",
+        ".aa.aa.",
+        "aaa.aaa",
+        "aaa.aaa"
+      ],
+      "legend": { "a": "@armor" },
+      "height": 175
+    },
+    "torso": {
+      "type": "draw.rect",
+      "x": 18,
+      "y": 14,
+      "w": 8,
+      "h": 9,
+      "radius": 1,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 205
+    },
+    "belt": {
+      "type": "draw.rect",
+      "x": 18,
+      "y": 20,
+      "w": 8,
+      "h": 2,
+      "ramp": "@gold",
+      "profile": "bevel",
+      "height": 215
+    },
+    "helmet": {
+      "type": "draw.ellipse",
+      "x": 18,
+      "y": 6,
+      "w": 9,
+      "h": 8,
+      "taperTop": 0.12,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 225
+    },
+    "visor": {
+      "type": "draw.grid",
+      "x": 22,
+      "y": 9,
+      "rows": [
+        "kkkk",
+        "kss."
+      ],
+      "legend": { "k": "@ink", "s": "@slash[3]" },
+      "height": 235
+    },
+    "plume": {
+      "type": "draw.path",
+      "points": [
+        [20, 6],
+        [16, 4],
+        [13, 7]
+      ],
+      "closed": false,
+      "tension": 0.5,
+      "width": 2.5,
+      "widthEnd": 1,
+      "ramp": "@cape",
+      "height": 220
+    },
+    "plumeWave": {
+      "type": "xform.wave",
+      "in": "plume",
+      "axis": "y",
+      "amplitude": 1.3,
+      "wavelength": 8,
+      "cycles": 1,
+      "anchor": "right"
+    },
+    "headGroup": {
+      "type": "composite.layers",
+      "layers": ["plumeWave", "helmet", "visor"]
+    },
+    "bodyGroup": {
+      "type": "composite.layers",
+      "layers": ["capeWave", "legs", "torso", "belt"]
+    },
+    "swordRaw": {
+      "type": "draw.line",
+      "from": [24, 17],
+      "to": [34, 17],
+      "width": 3,
+      "widthEnd": 1,
+      "ramp": "@slash",
+      "profile": "ridge",
+      "height": 240
+    },
+    "swordHilt": {
+      "type": "draw.rect",
+      "x": 23,
+      "y": 15,
+      "w": 2,
+      "h": 5,
+      "ramp": "@gold",
+      "profile": "bevel",
+      "height": 245
+    },
+    "swordUnit": {
+      "type": "composite.layers",
+      "layers": ["swordRaw", "swordHilt"]
+    },
+    "swordRot": {
+      "type": "xform.rotsprite",
+      "in": "swordUnit",
+      "angle": "$slashAngle",
+      "pivot": [24, 17]
+    },
+    "swordSmear": {
+      "type": "vfx.smear",
+      "in": "swordRot",
+      "mode": "arc",
+      "pivot": [24, 17],
+      "angle": "$smearSweep",
+      "steps": 18,
+      "ramp": "@slash",
+      "ditherTail": true,
+      "keepSource": true,
+      "cleanOrphans": true
+    },
+    "assembled": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "bodyGroup", "bone": "torso" },
+        { "in": "headGroup", "bone": "head" },
+        { "in": "swordSmear", "bone": "handR" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "assembled",
+      "light": [-1, -1],
+      "material": "metal",
+      "ambient": 0.54,
+      "strength": 1.12,
+      "ao": 0.42,
+      "aoRadius": 2,
+      "rimStrength": 0.48,
+      "rimLight": [1, 1],
+      "rimColor": "$slashColor",
+      "rimSnapToPalette": true
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "outlined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "trailed": {
+      "type": "vfx.afterimage",
+      "in": "cleaned",
+      "count": 2,
+      "step": 1,
+      "offsetPerStep": [-3, 0],
+      "ramp": "@slash",
+      "mode": "dither",
+      "wrapLoop": "auto",
+      "cleanOrphans": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "trailed",
+      "mode": "ground",
+      "offset": [0, 1]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shadowed",
+      "normal": true,
+      "normalStrength": 2.2
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "shadowed",
+      "scale": 4
+    }
+  }
+}

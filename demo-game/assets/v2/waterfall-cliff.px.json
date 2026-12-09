@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "description": "48x48 苔むす岩崖の滝（vfx.waterfall 完全シームレスループ滝＋白波・飛沫 + pattern.stone 岩壁 + pattern.foliage 苔冠 + HD-2D Normal/Specular 出力）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [48, 48],
+    "frames": 6,
+    "fps": 10,
+    "loop": true,
+    "tile": false,
+    "anchor": [24, 45]
+  },
+  "palette": {
+    "cliff": "ramp($cliffColor, 4)",
+    "moss": "ramp($mossColor, 4)",
+    "water": "ramp($waterColor, 4)",
+    "foam": "#eefaff"
+  },
+  "params": {
+    "cliffColor": { "type": "color", "value": "#6b6e82", "label": "岩崖の色" },
+    "mossColor": { "type": "color", "value": "#4ca84a", "label": "苔・草の色" },
+    "waterColor": { "type": "color", "value": "#44a4e4", "label": "滝の水色" }
+  },
+  "variants": {
+    "forest": { "cliffColor": "#6b6e82", "mossColor": "#4ca84a", "waterColor": "#44a4e4" },
+    "autumn": { "cliffColor": "#7d685c", "mossColor": "#cc7638", "waterColor": "#429cd4" },
+    "glacier": { "cliffColor": "#7c94b2", "mossColor": "#a8d8f0", "waterColor": "#66d2f8" }
+  },
+  "nodes": {
+    "rockTex": {
+      "type": "pattern.stone",
+      "cellsX": 6,
+      "cellsY": 6,
+      "mortar": 1,
+      "bevel": 2,
+      "jitter": 0.25,
+      "ramp": "@cliff",
+      "mortarColor": "@ink",
+      "seed": 5
+    },
+    "cliffMask": {
+      "type": "draw.rect",
+      "x": 4,
+      "y": 6,
+      "w": 40,
+      "h": 34,
+      "radius": 5,
+      "color": "#ffffff"
+    },
+    "cliffRock": {
+      "type": "composite.layers",
+      "layers": [
+        "rockTex",
+        { "in": "cliffMask", "mode": "mask" }
+      ]
+    },
+    "mossTop": {
+      "type": "draw.ellipse",
+      "x": 4,
+      "y": 3,
+      "w": 40,
+      "h": 9,
+      "ramp": "@moss",
+      "profile": "dome",
+      "height": 215
+    },
+    "mossLeft": {
+      "type": "draw.ellipse",
+      "x": 3,
+      "y": 7,
+      "w": 13,
+      "h": 8,
+      "ramp": "@moss",
+      "profile": "dome",
+      "height": 220
+    },
+    "mossRight": {
+      "type": "draw.ellipse",
+      "x": 32,
+      "y": 7,
+      "w": 13,
+      "h": 8,
+      "ramp": "@moss",
+      "profile": "dome",
+      "height": 220
+    },
+    "pool": {
+      "type": "draw.ellipse",
+      "x": 5,
+      "y": 36,
+      "w": 38,
+      "h": 10,
+      "ramp": "@water",
+      "profile": "flat",
+      "height": 90
+    },
+    "cliffAssembled": {
+      "type": "composite.layers",
+      "layers": ["pool", "cliffRock", "mossTop", "mossLeft", "mossRight"]
+    },
+    "cliffShaded": {
+      "type": "pixel.shade",
+      "in": "cliffAssembled",
+      "ambient": 0.52,
+      "strength": 1.15,
+      "ao": 0.45
+    },
+    "falls": {
+      "type": "vfx.waterfall",
+      "x": 16,
+      "y": 7,
+      "w": 16,
+      "h": 35,
+      "ramp": "@water",
+      "foamColor": "@foam",
+      "streams": 5,
+      "cycles": 1,
+      "splashHeight": 6,
+      "edgeFoam": true,
+      "seed": 9
+    },
+    "combined": {
+      "type": "composite.layers",
+      "layers": ["cliffShaded", "falls"]
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "combined",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "lined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "normalStrength": 2.2,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

@@ -1,0 +1,398 @@
+{
+  "version": 1,
+  "description": "56x56 6F 戦乙女ヴァルキリー・マントポートレート（Phase 22: draw.drape ピン駆動ベルベットマント皺 + pixel.stylize 髪異方性光沢帯＆絵画筆触崩し + pixel.shade v2 5材質ミックス + pixel.bloom 額冠星光 + pixel.rimlight 逆光分離）",
+  "canvas": {
+    "size": [56, 56],
+    "frames": 6,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [28, 52]
+  },
+  "params": {
+    "capeColor": { "type": "color", "value": "#b82c4c", "label": "マントのベルベット色" },
+    "hairColor": { "type": "color", "value": "#aebce0", "label": "銀髪の色" },
+    "armorColor": { "type": "color", "value": "#667896", "label": "鎧の鋼色" },
+    "goldColor": { "type": "color", "value": "#e2b24a", "label": "金装飾の色" },
+    "skinColor": { "type": "color", "value": "#f2c2a2", "label": "肌の色" },
+    "gemColor": { "type": "color", "value": "#48e2ff", "label": "宝玉・瞳の色" }
+  },
+  "palette": {
+    "shadowAnchor": "#1a1432",
+    "lightAnchor": "#fff4dc",
+    "ink": "#151026",
+    "cape": "bridgeRamp($capeColor, 4, @shadowAnchor, @lightAnchor, 0.22, 0.78)",
+    "hair": "bridgeRamp($hairColor, 4, @shadowAnchor, @lightAnchor, 0.34, 0.96)",
+    "armor": "bridgeRamp($armorColor, 4, @shadowAnchor, @lightAnchor, 0.24, 0.88)",
+    "gold": "bridgeRamp($goldColor, 3, @shadowAnchor, @lightAnchor, 0.36, 0.95)",
+    "skin": "oklchRamp($skinColor, 4, -18, 10, 0.62, 0.95)",
+    "gem": "oklchRamp($gemColor, 3, -14, 12, 0.42, 0.97)",
+    "blush": "#ec92a0"
+  },
+  "vars": {
+    "breathe": "round(sin(t * TAU) * 0.55)",
+    "blink": "eq(frame, 4)"
+  },
+  "variants": {
+    "frost": {
+      "capeColor": "#2e64b4",
+      "hairColor": "#f0d484",
+      "armorColor": "#7294b2",
+      "goldColor": "#e4e8f4",
+      "gemColor": "#68fff0"
+    },
+    "eclipse": {
+      "capeColor": "#4e2a6e",
+      "hairColor": "#d8c8dc",
+      "armorColor": "#423c58",
+      "goldColor": "#e09c5a",
+      "gemColor": "#ff5478"
+    }
+  },
+  "nodes": {
+    "capeDrape": {
+      "type": "draw.drape",
+      "style": "cape",
+      "pins": [
+        [17, "26 + $breathe"],
+        [39, "26 + $breathe"]
+      ],
+      "length": 20,
+      "flare": 0.44,
+      "folds": 6,
+      "foldDepth": 0.92,
+      "wind": 1.2,
+      "waveAmp": 1.4,
+      "waveSpeed": 1,
+      "trimColor": "@gold[2]",
+      "trimWidth": 2,
+      "ramp": "@cape",
+      "preShade": true,
+      "writeNormal": true,
+      "height": 175,
+      "seed": 3
+    },
+    "hairBack": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "circle", "pos": [28, "17 + $breathe"], "r": 10.5 },
+        { "kind": "capsule", "op": "smoothUnion", "smoothK": 2.4, "pos": [19, "20 + $breathe"], "to": [16, "34 + $breathe"], "r": 4.2, "r2": 2.4 },
+        { "kind": "capsule", "op": "smoothUnion", "smoothK": 2.4, "pos": [37, "20 + $breathe"], "to": [40, "34 + $breathe"], "r": 4.2, "r2": 2.4 }
+      ],
+      "ramp": "@hair",
+      "profile": "dome",
+      "bevelPx": 4,
+      "height": 182,
+      "writeNormal": true
+    },
+    "torsoArmor": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [28, "36 + $breathe"], "size": [16, 15], "r2": 4 },
+        { "kind": "capsule", "op": "smoothUnion", "smoothK": 1.8, "pos": [18, "30 + $breathe"], "to": [38, "30 + $breathe"], "r": 3.8, "r2": 3.8 }
+      ],
+      "ramp": "@armor",
+      "profile": "dome",
+      "bevelPx": 4,
+      "height": 205,
+      "writeNormal": true
+    },
+    "pauldronL": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "circle", "pos": [16, "30 + $breathe"], "r": 4.8 },
+        { "kind": "polygon", "op": "smoothUnion", "smoothK": 1.2, "points": [[11, "28 + $breathe"], [15, "25 + $breathe"], [18, "32 + $breathe"], [12, "34 + $breathe"]] }
+      ],
+      "ramp": "@armor",
+      "profile": "dome",
+      "bevelPx": 3,
+      "height": 225,
+      "writeNormal": true
+    },
+    "pauldronR": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "circle", "pos": [40, "30 + $breathe"], "r": 4.8 },
+        { "kind": "polygon", "op": "smoothUnion", "smoothK": 1.2, "points": [[45, "28 + $breathe"], [41, "25 + $breathe"], [38, "32 + $breathe"], [44, "34 + $breathe"]] }
+      ],
+      "ramp": "@armor",
+      "profile": "dome",
+      "bevelPx": 3,
+      "height": 225,
+      "writeNormal": true
+    },
+    "goldTrimCollar": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "capsule", "pos": [18, "28 + $breathe"], "to": [28, "34 + $breathe"], "r": 1.4, "r2": 1.5 },
+        { "kind": "capsule", "op": "union", "pos": [38, "28 + $breathe"], "to": [28, "34 + $breathe"], "r": 1.4, "r2": 1.5 },
+        { "kind": "circle", "op": "union", "pos": [18, "28 + $breathe"], "r": 2.1 },
+        { "kind": "circle", "op": "union", "pos": [38, "28 + $breathe"], "r": 2.1 },
+        { "kind": "circle", "op": "union", "pos": [28, "35 + $breathe"], "r": 2.4 }
+      ],
+      "ramp": "@gold",
+      "profile": "dome",
+      "bevelPx": 2,
+      "height": 236,
+      "writeNormal": true
+    },
+    "neck": {
+      "type": "draw.rect",
+      "x": 25,
+      "y": "24 + $breathe",
+      "w": 6,
+      "h": 7,
+      "ramp": "@skin",
+      "profile": "cylinderV",
+      "height": 195
+    },
+    "face": {
+      "type": "draw.ellipse",
+      "x": 20,
+      "y": "12 + $breathe",
+      "w": 16,
+      "h": 15,
+      "taperTop": -0.1,
+      "ramp": "@skin",
+      "profile": "dome",
+      "height": 224
+    },
+    "bangs": {
+      "type": "draw.path",
+      "points": [
+        [18, "21 + $breathe"],
+        [18, "12 + $breathe"],
+        [23, "7 + $breathe"],
+        [33, "7 + $breathe"],
+        [38, "12 + $breathe"],
+        [38, "21 + $breathe"],
+        [35, "18 + $breathe"],
+        [33, "13 + $breathe"],
+        [29, "16 + $breathe"],
+        [27, "12 + $breathe"],
+        [24, "16 + $breathe"],
+        [21, "13 + $breathe"]
+      ],
+      "closed": true,
+      "tension": 0.45,
+      "ramp": "@hair",
+      "profile": "dome",
+      "height": 238
+    },
+    "hairCrownWings": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "polygon", "points": [[18, "12 + $breathe"], [11, "6 + $breathe"], [14, "14 + $breathe"], [19, "15 + $breathe"]] },
+        { "kind": "polygon", "op": "union", "points": [[38, "12 + $breathe"], [45, "6 + $breathe"], [42, "14 + $breathe"], [37, "15 + $breathe"]] },
+        { "kind": "capsule", "op": "union", "pos": [20, "10 + $breathe"], "to": [36, "10 + $breathe"], "r": 1.2, "r2": 1.2 }
+      ],
+      "ramp": "@gold",
+      "profile": "ridge",
+      "bevelPx": 2,
+      "height": 244,
+      "writeNormal": true
+    },
+    "diademGem": {
+      "type": "draw.ellipse",
+      "x": 27,
+      "y": "8 + $breathe",
+      "w": 3,
+      "h": 3,
+      "color": "@gem[2]"
+    },
+    "chestGem": {
+      "type": "draw.ellipse",
+      "x": 27,
+      "y": "34 + $breathe",
+      "w": 3,
+      "h": 3,
+      "color": "@gem[2]"
+    },
+    "diademGlow": {
+      "type": "pixel.glow",
+      "in": "diademGem",
+      "color": "@gem[1]",
+      "radius": 1
+    },
+    "chestGlow": {
+      "type": "pixel.glow",
+      "in": "chestGem",
+      "color": "@gem[1]",
+      "radius": 1
+    },
+    "eyesOpen": {
+      "type": "draw.grid",
+      "x": 21,
+      "y": "17 + $breathe",
+      "visible": "1 - $blink",
+      "legend": {
+        "k": "@ink",
+        "e": "@gem[1]",
+        "h": "@gem[2]",
+        "w": "#ffffff",
+        "b": "@blush",
+        "m": "@skin[1]"
+      },
+      "rows": [
+        ".kkk......kkk.",
+        ".kewk....kewk.",
+        ".kehk....kehk.",
+        "b...........b.",
+        "......mm......"
+      ]
+    },
+    "eyesBlink": {
+      "type": "draw.grid",
+      "x": 21,
+      "y": "17 + $breathe",
+      "visible": "$blink",
+      "legend": {
+        "k": "@ink",
+        "b": "@blush",
+        "m": "@skin[1]"
+      },
+      "rows": [
+        "..............",
+        ".kkkk....kkkk.",
+        "..............",
+        "b...........b.",
+        "......mm......"
+      ]
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "capeDrape", "offset": [0, 0] },
+        { "in": "hairBack", "offset": [0, 0] },
+        { "in": "torsoArmor", "offset": [0, 0] },
+        { "in": "pauldronL", "offset": [0, 0] },
+        { "in": "pauldronR", "offset": [0, 0] },
+        { "in": "goldTrimCollar", "offset": [0, 0] },
+        { "in": "neck", "offset": [0, 0] },
+        { "in": "face", "offset": [0, 0] },
+        { "in": "bangs", "offset": [0, 0] },
+        { "in": "hairCrownWings", "offset": [0, 0] }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-0.65, -0.76],
+      "materials": {
+        "@cape": "velvet",
+        "@armor": "chrome",
+        "@gold": "metal",
+        "@skin": "skin",
+        "@hair": "cloth"
+      },
+      "dither": "blueNoise",
+      "ao": 0.42,
+      "bounceDir": [0.7, 0.6],
+      "bounceColor": "@cape[2]",
+      "bounceStrength": 0.25,
+      "snapLightsToPalette": true
+    },
+    "hairStylized": {
+      "type": "pixel.stylize",
+      "in": "shaded",
+      "maskRamp": "@hair",
+      "edgeRoughness": 0,
+      "toneBreakup": 0.42,
+      "clusterScale": 2.4,
+      "anisoSheen": 0.94,
+      "sheenCenter": [28, "12 + $breathe"],
+      "sheenOffset": 0,
+      "sheenAngle": -10,
+      "sheenWidth": 2.8,
+      "sheenArc": 0.46,
+      "sheenStrands": 0.72,
+      "sheenColor": "@hair[3]",
+      "snapToPalette": true,
+      "seed": 5
+    },
+    "capeStylized": {
+      "type": "pixel.stylize",
+      "in": "hairStylized",
+      "maskRamp": "@cape",
+      "edgeRoughness": 0.14,
+      "toneBreakup": 0.36,
+      "clusterScale": 2.6,
+      "anisoSheen": 0,
+      "snapToPalette": true,
+      "cleanOrphans": true,
+      "seed": 9
+    },
+    "creased": {
+      "type": "pixel.crease",
+      "in": "capeStylized",
+      "mode": "selective",
+      "shadowSideOnly": true,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "withFaceDetails": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "creased", "offset": [0, 0] },
+        { "in": "eyesOpen", "offset": [0, 0] },
+        { "in": "eyesBlink", "offset": [0, 0] },
+        { "in": "diademGlow", "offset": [0, 0] },
+        { "in": "chestGlow", "offset": [0, 0] }
+      ]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "withFaceDetails",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "outlined",
+      "source": "emissive",
+      "radius": 3,
+      "intensity": "0.65 + 0.22 * sin(t * TAU)",
+      "starLength": "round(3 + 1.6 * sin(t * TAU))",
+      "starAngle": 0,
+      "tint": "@gem[2]",
+      "insideOnly": false,
+      "dither": "blueNoise",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "rimmed": {
+      "type": "pixel.rimlight",
+      "in": "bloomed",
+      "light": [0.86, -0.52],
+      "color": "@gem[2]",
+      "strength": 0.78,
+      "rimWidth": 1,
+      "spread": 0.42,
+      "skipOutline": true,
+      "softenOutline": true,
+      "emissive": 110,
+      "snapToPalette": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "rimmed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

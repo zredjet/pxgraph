@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "description": "16x16 RPG HUD ハートアイコン（満タン拍動・半分・空の 3 クリップ + 3 バリアント）",
+  "canvas": {
+    "size": [16, 16],
+    "frames": 4,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [8, 8]
+  },
+  "palette": {
+    "ink": "#1a1423",
+    "heart": "ramp($heartColor, 4)",
+    "empty": "ramp($emptyColor, 4)",
+    "shine": "#fff4f2"
+  },
+  "params": {
+    "heartColor": { "type": "color", "value": "#e43b44", "label": "ハート色" },
+    "emptyColor": { "type": "color", "value": "#3a4466", "label": "空枠色" },
+    "state": { "type": "int", "value": 2, "min": 0, "max": 2, "label": "状態(0空/1半/2満)" }
+  },
+  "vars": {
+    "beat": "eq($state, 2) * eq(frame, 1)"
+  },
+  "clips": {
+    "full": { "frames": 4, "fps": 6, "loop": true, "params": { "state": 2 } },
+    "half": { "frames": 1, "fps": 6, "loop": false, "params": { "state": 1 } },
+    "empty": { "frames": 1, "fps": 6, "loop": false, "params": { "state": 0 } }
+  },
+  "variants": {
+    "ruby": { "heartColor": "#e43b44" },
+    "emerald": { "heartColor": "#38b764" },
+    "gold": { "heartColor": "#feae34" }
+  },
+  "nodes": {
+    "emptyHeart": {
+      "type": "draw.grid",
+      "x": 2,
+      "y": 3,
+      "visible": "lt($state, 2)",
+      "rows": [
+        "..dd....dd..",
+        ".dmmd..dmmd.",
+        "dmmmddddmmmd",
+        "dmmmmmmmmmmd",
+        "dmmmmmmmmmmd",
+        ".dmmmmmmmmd.",
+        "..dmmmmmmd..",
+        "...dmmmmd...",
+        "....dmmd....",
+        ".....dd....."
+      ],
+      "legend": {
+        "d": "@empty[0]",
+        "m": "@empty[1]"
+      }
+    },
+    "halfFill": {
+      "type": "draw.grid",
+      "x": 2,
+      "y": 3,
+      "visible": "eq($state, 1)",
+      "rows": [
+        "..ll........",
+        ".lhhl.......",
+        "lhshml......",
+        "lhhmmd......",
+        "lmmmmd......",
+        ".dmmmd......",
+        "..dmmd......",
+        "...dmd......",
+        "....dd......",
+        ".....d......"
+      ],
+      "legend": {
+        "s": "@shine",
+        "h": "@heart[3]",
+        "l": "@heart[2]",
+        "m": "@heart[1]",
+        "d": "@heart[0]"
+      }
+    },
+    "fullFill": {
+      "type": "draw.grid",
+      "x": 2,
+      "y": "3 - $beat",
+      "visible": "eq($state, 2)",
+      "rows": [
+        "..ll....ll..",
+        ".lhhl..lhhl.",
+        "lhshmlmlhhml",
+        "lhhmmmmmmmml",
+        "lmmmmmmmmmmd",
+        ".dmmmmmmmmd.",
+        "..dmmmmmmd..",
+        "...dmmmmd...",
+        "....dmmd....",
+        ".....dd....."
+      ],
+      "legend": {
+        "s": "@shine",
+        "h": "@heart[3]",
+        "l": "@heart[2]",
+        "m": "@heart[1]",
+        "d": "@heart[0]"
+      }
+    },
+    "composed": {
+      "type": "composite.layers",
+      "layers": ["emptyHeart", "halfFill", "fullFill"]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "composed",
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink"
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "outlined",
+      "normal": true,
+      "normalStrength": 1.4
+    }
+  }
+}

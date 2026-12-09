@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "description": "40x40 6F 熾火の聖騎士（Phase 17: 1パス6材質ミックス chrome/velvet/skin/gem/iridescent/metal + 炎剣の法線連動点光源 & 地面バウンス + pixel.weather 鍛造ハンマー目＆エッジ摩耗）",
+  "canvas": {
+    "size": [40, 40],
+    "frames": 6,
+    "fps": 7,
+    "loop": true,
+    "tile": false,
+    "anchor": [20, 37]
+  },
+  "params": {
+    "armorColor": { "type": "color", "value": "#96b2ce", "label": "鋼鎧色" },
+    "capeColor": { "type": "color", "value": "#a82b48", "label": "ビロードマント色" },
+    "skinColor": { "type": "color", "value": "#e6aa82", "label": "肌色" },
+    "gemColor": { "type": "color", "value": "#3ea8f5", "label": "盾宝玉色" },
+    "plumeColor": { "type": "color", "value": "#7ac8d8", "label": "玉虫羽飾り色" },
+    "goldColor": { "type": "color", "value": "#e6b446", "label": "金装飾色" },
+    "flameColor": { "type": "color", "value": "#ff7c2c", "label": "炎剣色" }
+  },
+  "palette": {
+    "armor": "oklchRamp($armorColor, 4, -18, 16, 0.24, 0.94)",
+    "cape": "oklchRamp($capeColor, 4, -22, 12, 0.22, 0.78)",
+    "skin": "oklchRamp($skinColor, 3, -10, 14, 0.36, 0.90)",
+    "gem": "oklchRamp($gemColor, 4, -20, 18, 0.28, 0.96)",
+    "plume": "oklchRamp($plumeColor, 3, -16, 16, 0.34, 0.92)",
+    "gold": "oklchRamp($goldColor, 3, -20, 14, 0.30, 0.94)",
+    "flame": "oklchRamp($flameColor, 4, -26, 16, 0.34, 0.92)",
+    "ink": "#181224",
+    "eyeSpark": "#fff8ee"
+  },
+  "vars": {
+    "bob": "round(sin(t * TAU) * 1)",
+    "flameFlicker": "1.1 + sin(t * TAU * 2) * 0.22"
+  },
+  "rig": {
+    "body": { "offset": [0, "$bob"] },
+    "shieldArm": { "parent": "body", "offset": [0, 0] },
+    "swordArm": { "parent": "body", "offset": [0, "round(cos(t * TAU) * 1)"] }
+  },
+  "variants": {
+    "frost": {
+      "armorColor": "#a4c2de",
+      "capeColor": "#324c94",
+      "gemColor": "#e84878",
+      "plumeColor": "#98d8f0",
+      "flameColor": "#54e0ff"
+    },
+    "abyss": {
+      "armorColor": "#6a6484",
+      "capeColor": "#582c7a",
+      "gemColor": "#4ae898",
+      "plumeColor": "#c07ae8",
+      "flameColor": "#d85cff"
+    }
+  },
+  "nodes": {
+    "capeBase": {
+      "type": "draw.path",
+      "points": [
+        [15, 17],
+        [24, 17],
+        [27, 27],
+        [29, 35],
+        [13, 35],
+        [12, 26]
+      ],
+      "closed": true,
+      "tension": 0.45,
+      "ramp": "@cape",
+      "profile": "dome",
+      "height": 150
+    },
+    "capeWave": {
+      "type": "xform.wave",
+      "in": "capeBase",
+      "axis": "x",
+      "amplitude": 1.4,
+      "wavelength": 16,
+      "cycles": 1,
+      "anchor": "top",
+      "falloff": 1.35
+    },
+    "bootL": {
+      "type": "draw.rect",
+      "x": 15,
+      "y": 28,
+      "w": 4,
+      "h": 9,
+      "radius": 1,
+      "ramp": "@armor",
+      "profile": "cylinderV",
+      "height": 182
+    },
+    "bootR": {
+      "type": "draw.rect",
+      "x": 21,
+      "y": 28,
+      "w": 4,
+      "h": 9,
+      "radius": 1,
+      "ramp": "@armor",
+      "profile": "cylinderV",
+      "height": 182
+    },
+    "kneeTrim": {
+      "type": "draw.grid",
+      "x": 15,
+      "y": 30,
+      "rows": [
+        "GGGG..GGGG"
+      ],
+      "legend": {
+        "G": "@gold"
+      },
+      "height": 192
+    },
+    "cuirass": {
+      "type": "draw.rect",
+      "x": 15,
+      "y": 18,
+      "w": 10,
+      "h": 11,
+      "radius": 2,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 208
+    },
+    "chestTrim": {
+      "type": "draw.grid",
+      "x": 15,
+      "y": 20,
+      "rows": [
+        "....GG....",
+        "...GGGG...",
+        "....GG....",
+        "....GG....",
+        "....GG....",
+        "GGGGGGGGGG"
+      ],
+      "legend": {
+        "G": "@gold"
+      },
+      "height": 216
+    },
+    "pauldronR": {
+      "type": "draw.ellipse",
+      "x": 23,
+      "y": 17,
+      "w": 6,
+      "h": 6,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 222
+    },
+    "neckAndFace": {
+      "type": "draw.ellipse",
+      "x": 16,
+      "y": 10,
+      "w": 8,
+      "h": 8,
+      "ramp": "@skin",
+      "profile": "dome",
+      "height": 212
+    },
+    "faceEyes": {
+      "type": "draw.grid",
+      "x": 17,
+      "y": 13,
+      "rows": [
+        ".wD..wD.",
+        ".DD..DD."
+      ],
+      "legend": {
+        "D": "@ink",
+        "w": "@eyeSpark"
+      },
+      "height": 220
+    },
+    "helmCrown": {
+      "type": "draw.ellipse",
+      "x": 15,
+      "y": 7,
+      "w": 10,
+      "h": 7,
+      "flatBottom": 0.35,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 228
+    },
+    "helmTrim": {
+      "type": "draw.rect",
+      "x": 16,
+      "y": 11,
+      "w": 8,
+      "h": 2,
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 234
+    },
+    "plumeBase": {
+      "type": "draw.path",
+      "points": [
+        [18, 8],
+        [20, 4],
+        [25, 4],
+        [27, 8],
+        [23, 9],
+        [19, 9]
+      ],
+      "closed": true,
+      "tension": 0.6,
+      "ramp": "@plume",
+      "profile": "dome",
+      "height": 238
+    },
+    "plumeWave": {
+      "type": "xform.wave",
+      "in": "plumeBase",
+      "axis": "y",
+      "amplitude": 0.9,
+      "wavelength": 10,
+      "cycles": 1,
+      "anchor": "left",
+      "falloff": 1.25
+    },
+    "shieldBody": {
+      "type": "draw.polygon",
+      "points": [
+        [6, 19],
+        [15, 19],
+        [15, 27],
+        [10, 33],
+        [6, 27]
+      ],
+      "ramp": "@armor",
+      "profile": "bevel",
+      "bevelPx": 2,
+      "height": 228
+    },
+    "shieldRim": {
+      "type": "draw.rect",
+      "x": 7,
+      "y": 19,
+      "w": 8,
+      "h": 2,
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 234
+    },
+    "shieldGem": {
+      "type": "draw.polygon",
+      "points": [
+        [10, 22],
+        [13, 25],
+        [10, 29],
+        [8, 25]
+      ],
+      "ramp": "@gem",
+      "profile": "dome",
+      "height": 246
+    },
+    "swordHandle": {
+      "type": "draw.line",
+      "from": [29, 25],
+      "to": [29, 22],
+      "width": 2,
+      "ramp": "@gold",
+      "profile": "cylinderV",
+      "height": 218
+    },
+    "swordGuard": {
+      "type": "draw.rect",
+      "x": 27,
+      "y": 21,
+      "w": 6,
+      "h": 2,
+      "ramp": "@gold",
+      "profile": "ridge",
+      "height": 226
+    },
+    "swordBlade": {
+      "type": "draw.line",
+      "from": [30, 20],
+      "to": [33, 9],
+      "width": 3,
+      "widthEnd": 1,
+      "ramp": "@armor",
+      "profile": "ridge",
+      "height": 230
+    },
+    "assembled": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "capeWave", "bone": "body" },
+        "bootL",
+        "bootR",
+        "kneeTrim",
+        { "in": "cuirass", "bone": "body" },
+        { "in": "chestTrim", "bone": "body" },
+        { "in": "pauldronR", "bone": "body" },
+        { "in": "neckAndFace", "bone": "body" },
+        { "in": "faceEyes", "bone": "body" },
+        { "in": "helmCrown", "bone": "body" },
+        { "in": "helmTrim", "bone": "body" },
+        { "in": "plumeWave", "bone": "body" },
+        { "in": "shieldBody", "bone": "shieldArm" },
+        { "in": "shieldRim", "bone": "shieldArm" },
+        { "in": "shieldGem", "bone": "shieldArm" },
+        { "in": "swordHandle", "bone": "swordArm" },
+        { "in": "swordGuard", "bone": "swordArm" },
+        { "in": "swordBlade", "bone": "swordArm" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "assembled",
+      "light": [-1, -1],
+      "ambient": 0.48,
+      "strength": 1.05,
+      "material": "matte",
+      "materials": {
+        "@armor": "chrome",
+        "@cape": "velvet",
+        "@skin": "skin",
+        "@gem": "gem",
+        "@plume": "iridescent",
+        "@gold": "metal"
+      },
+      "ao": 0.44,
+      "aoRadius": 2,
+      "rimStrength": 0.34,
+      "rimLight": [1, 1],
+      "bounceDir": [0, 1],
+      "bounceColor": "@gem[1]",
+      "bounceStrength": 0.24,
+      "pointLight": [32, "12 + $bob"],
+      "pointZ": 6,
+      "pointRadius": 22,
+      "pointColor": "$flameColor",
+      "pointStrength": "$flameFlicker",
+      "snapLightsToPalette": true,
+      "castShadow": true
+    },
+    "armorHammer": {
+      "type": "pixel.weather",
+      "in": "shaded",
+      "mode": "microTex",
+      "texture": "hammered",
+      "maskRamp": "@armor",
+      "amount": 0.32,
+      "seed": 9
+    },
+    "armorWear": {
+      "type": "pixel.weather",
+      "in": "armorHammer",
+      "mode": "wear",
+      "maskRamp": "@armor",
+      "amount": 0.46,
+      "highlightEdge": true,
+      "seed": 3
+    },
+    "bladeFlame": {
+      "type": "vfx.flame",
+      "cx": 33,
+      "baseY": "14 + $bob",
+      "width": 5,
+      "height": 8,
+      "tongues": 2,
+      "ramp": "@flame",
+      "turbulence": 0.42,
+      "sparks": 0,
+      "seed": 17
+    },
+    "withFlame": {
+      "type": "composite.layers",
+      "layers": [
+        "armorWear",
+        "bladeFlame"
+      ]
+    },
+    "glowed": {
+      "type": "pixel.glow",
+      "in": "withFlame",
+      "mask": "bladeFlame",
+      "ramp": "@flame",
+      "radius": 2,
+      "intensity": 0.62,
+      "mode": "dither",
+      "ditherMatrix": "bayer4",
+      "innerBoost": 0.08,
+      "surfaceTint": 0.14,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "glowed",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "lined",
+      "mode": "ground",
+      "color": "@ink",
+      "dither": false,
+      "groundY": 37,
+      "widthScale": 0.58,
+      "heightPx": 2
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shadowed",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "shadowed",
+      "scale": 4
+    }
+  }
+}

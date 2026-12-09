@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "description": "32x32 魔法のルーンブレード大剣（metal/gem材質・Pixel AO・リムライト・draw.path・draw.arc・pixel.glow ディザ発光・4F 脈動アニメ・法線マップ）",
+  "canvas": {
+    "size": [32, 32],
+    "frames": 4,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [16, 16]
+  },
+  "palette": {
+    "ink": "#141020",
+    "steel": "ramp($steelColor, 4, 18, -14, 0.24, 0.94)",
+    "gold": "ramp($goldColor, 4, 16, -16, 0.26, 0.92)",
+    "grip": "ramp(#5a3548, 3, 12, -10, 0.22, 0.60)",
+    "magic": "ramp($magicColor, 4, 22, -12, 0.32, 0.96)"
+  },
+  "params": {
+    "steelColor": { "type": "color", "value": "#8fa4c4", "label": "刀身の色" },
+    "goldColor": { "type": "color", "value": "#e6a83a", "label": "鍔・装飾の色" },
+    "magicColor": { "type": "color", "value": "#4ee4ff", "label": "ルーン発光色" },
+    "glowRadius": { "type": "int", "value": 2, "min": 1, "max": 4, "label": "発光半径" }
+  },
+  "vars": {
+    "pulse": "0.80 + 0.30 * sin(t * TAU)"
+  },
+  "variants": {
+    "frost": { "steelColor": "#8fa4c4", "goldColor": "#e6a83a", "magicColor": "#4ee4ff" },
+    "inferno": { "steelColor": "#7c7288", "goldColor": "#f0a030", "magicColor": "#ff6b35" },
+    "void": { "steelColor": "#7b6e9e", "goldColor": "#c9b8d9", "magicColor": "#d94eff" },
+    "holy": { "steelColor": "#c8d6eb", "goldColor": "#ffd147", "magicColor": "#fff280" }
+  },
+  "nodes": {
+    "blade": {
+      "type": "draw.polygon",
+      "points": [
+        [27, 4],
+        [25, 9],
+        [15, 19],
+        [12, 16],
+        [22, 6]
+      ],
+      "ramp": "@steel",
+      "profile": "ridge",
+      "height": 225
+    },
+    "fuller": {
+      "type": "draw.line",
+      "from": [23, 8],
+      "to": [15, 16],
+      "width": 1,
+      "color": "@steel[0]",
+      "height": 150
+    },
+    "guard": {
+      "type": "draw.path",
+      "points": [
+        [8, 13],
+        [11, 17],
+        [14, 20],
+        [18, 24]
+      ],
+      "closed": false,
+      "tension": 0.55,
+      "width": 2,
+      "widthMid": 4,
+      "widthEnd": 2,
+      "ramp": "@gold",
+      "profile": "dome",
+      "height": 238
+    },
+    "handle": {
+      "type": "draw.line",
+      "from": [11, 20],
+      "to": [6, 25],
+      "width": 2,
+      "cap": "round",
+      "ramp": "@grip",
+      "profile": "cylinderH",
+      "height": 185
+    },
+    "pommel": {
+      "type": "draw.ellipse",
+      "x": 3,
+      "y": 24,
+      "w": 5,
+      "h": 5,
+      "ramp": "@gold",
+      "profile": "dome",
+      "height": 220
+    },
+    "gemCore": {
+      "type": "draw.ellipse",
+      "x": 11,
+      "y": 16,
+      "w": 4,
+      "h": 4,
+      "ramp": "@magic",
+      "profile": "dome",
+      "height": 250
+    },
+    "gemShaded": {
+      "type": "pixel.shade",
+      "in": "gemCore",
+      "light": [-1, -1],
+      "material": "gem",
+      "ambient": 0.58,
+      "strength": 1.15
+    },
+    "runes": {
+      "type": "draw.grid",
+      "x": 15,
+      "y": 8,
+      "rows": [
+        ".......r",
+        "......r.",
+        "....r...",
+        "...r....",
+        ".r......",
+        "r......."
+      ],
+      "legend": { "r": "@magic[3]" },
+      "height": 245
+    },
+    "metalBase": {
+      "type": "composite.layers",
+      "layers": ["handle", "pommel", "blade", "fuller", "guard"]
+    },
+    "metalShaded": {
+      "type": "pixel.shade",
+      "in": "metalBase",
+      "light": [-1, -1],
+      "material": "metal",
+      "ambient": 0.54,
+      "strength": 1.15,
+      "specular": 0.35,
+      "specularPower": 9,
+      "ao": 0.45,
+      "aoRadius": 2,
+      "rimStrength": 0.68,
+      "rimLight": [1, 1],
+      "rimColor": "$magicColor",
+      "rimSnapToPalette": true
+    },
+    "arcaneArc": {
+      "type": "draw.arc",
+      "cx": 18,
+      "cy": 14,
+      "rx": 10,
+      "ry": 10,
+      "startAngle": -104,
+      "endAngle": 20,
+      "thickness": 2.2,
+      "taperStart": 0.9,
+      "taperEnd": 0.9,
+      "color": "@magic[2]",
+      "profile": "ridge",
+      "height": 180
+    },
+    "swordWithMagic": {
+      "type": "composite.layers",
+      "layers": ["metalShaded", "gemShaded", "runes"]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "swordWithMagic",
+      "mode": "selective",
+      "connectivity": 4,
+      "color": "@ink",
+      "snapToPalette": true,
+      "tipCorners": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "outlined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "emitMask": {
+      "type": "composite.layers",
+      "layers": ["gemCore", "runes", "arcaneArc"]
+    },
+    "swordPlusArc": {
+      "type": "composite.layers",
+      "layers": ["arcaneArc", "cleaned"]
+    },
+    "glowing": {
+      "type": "pixel.glow",
+      "in": "swordPlusArc",
+      "mask": "emitMask",
+      "ramp": "@magic",
+      "radius": "$glowRadius",
+      "intensity": "$pulse",
+      "mode": "dither",
+      "ditherMatrix": "bayer4",
+      "innerBoost": 0.4,
+      "surfaceTint": 0.3,
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "finalClean": {
+      "type": "pixel.cleanup",
+      "in": "glowing",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "finalClean",
+      "normal": true,
+      "normalStrength": 2.2
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "finalClean",
+      "scale": 4
+    }
+  }
+}

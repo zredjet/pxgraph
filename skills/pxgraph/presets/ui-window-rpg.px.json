@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "description": "48x32 RPG 9-slice UI ウィンドウ枠（draw.nineSlice + variants + 法線マップ）",
+  "canvas": {
+    "size": [48, 32],
+    "frames": 1,
+    "fps": 8,
+    "loop": false,
+    "tile": false
+  },
+  "palette": {
+    "ink": "#141221",
+    "frame": "ramp($frameColor, 4, 16, -14, 0.26, 0.90)",
+    "panel": "ramp($panelColor, 4, 14, -10, 0.16, 0.56)"
+  },
+  "params": {
+    "frameColor": { "type": "color", "value": "#d9a74a", "label": "外枠の色" },
+    "panelColor": { "type": "color", "value": "#283b6e", "label": "背景パネルの色" },
+    "borderPx": { "type": "int", "value": 3, "min": 2, "max": 5, "label": "枠の太さ" },
+    "slice": { "type": "int", "value": 6, "min": 4, "max": 10, "label": "9-slice 角幅" }
+  },
+  "variants": {
+    "classicBlue": { "frameColor": "#d9a74a", "panelColor": "#283b6e" },
+    "parchment": { "frameColor": "#8c5b34", "panelColor": "#d9c296" },
+    "darkStone": { "frameColor": "#8b9bb4", "panelColor": "#262b44" },
+    "crimsonGold": { "frameColor": "#f0c24c", "panelColor": "#6e2234" }
+  },
+  "nodes": {
+    "panel": {
+      "type": "draw.nineSlice",
+      "x": 1,
+      "y": 1,
+      "w": 46,
+      "h": 30,
+      "slice": "$slice",
+      "borderPx": "$borderPx",
+      "cornerStyle": "ornate",
+      "bevelStyle": "raised",
+      "frameRamp": "@frame",
+      "fillRamp": "@panel",
+      "outlineColor": "@ink",
+      "innerOutlineColor": "@ink",
+      "rivetColor": "#fff4d2"
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "panel",
+      "light": [-1, -1],
+      "ambient": 0.56,
+      "strength": 1.1
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shaded",
+      "normal": true,
+      "normalStrength": 2.2
+    }
+  }
+}

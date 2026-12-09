@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "description": "32x32 4方向RPG冒険者（directions 4方向統一・walk_4dir/attack_4dir共通モーション・ソケット＆フレームイベント完備）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [32, 32],
+    "frames": 4,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [16, 28]
+  },
+  "directions": ["down", "right", "up", "left"],
+  "motion": "walk_4dir",
+  "palette": {
+    "skin": "oklchRamp($skinColor, 3, -18, 10, 0.62, 0.94)",
+    "tunic": "oklchRamp($tunicColor, 4)",
+    "cape": "oklchRamp($capeColor, 3)",
+    "hair": "oklchRamp($hairColor, 3, -12, 10, 0.28, 0.68)",
+    "blade": "oklchRamp($bladeColor, 3, -10, 10, 0.56, 0.96)"
+  },
+  "params": {
+    "skinColor": { "type": "color", "value": "#f2c6a2", "label": "肌の色" },
+    "tunicColor": { "type": "color", "value": "#4878b8", "label": "服の色" },
+    "capeColor": { "type": "color", "value": "#c9384a", "label": "マント色" },
+    "hairColor": { "type": "color", "value": "#6c4832", "label": "髪の色" },
+    "bladeColor": { "type": "color", "value": "#88d8f8", "label": "剣の色" },
+    "attacking": { "type": "bool", "value": false, "label": "攻撃中" }
+  },
+  "vars": {
+    "stepL": "if(isSide, -round($motion_stride), 0)",
+    "stepR": "if(isSide, round($motion_stride), 0)",
+    "footLiftL": "if(isSide, 0, min(0, round(sin(t * TAU) * 1.6)))",
+    "footLiftR": "if(isSide, 0, min(0, round(-sin(t * TAU) * 1.6)))",
+    "atkReach": "if($attacking, round(max(0, $motion_swing * dirX + abs($motion_swing) * (1 - isSide)) * 3.5), 0)"
+  },
+  "rig": {
+    "torso": { "offset": [16, 19] },
+    "head": { "parent": "torso", "offset": [0, -7] },
+    "handR": { "parent": "torso", "offset": ["if(isSide, dirX * 4, 5)", 0] },
+    "feet": { "offset": [16, 27] }
+  },
+  "sockets": {
+    "handR": { "bone": "handR", "offset": ["if($attacking, dirX * 4, 0)", "if($attacking, dirY * 4, -2)"] },
+    "feet": { "bone": "feet", "offset": [0, 0] }
+  },
+  "hitboxes": {
+    "hurt": { "kind": "hurtbox", "rect": [11, 8, 10, 19] },
+    "attack": {
+      "kind": "hitbox",
+      "rect": [
+        "13 + dirX * 6",
+        "14 + dirY * 6",
+        7,
+        7
+      ],
+      "visible": "$attacking * gte(frame, 1) * lte(frame, 2)"
+    }
+  },
+  "clips": {
+    "idle": {
+      "description": "4方向待機",
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "motion": { "preset": "idle_breathe", "intensity": 0.85 },
+      "params": { "attacking": false }
+    },
+    "walk": {
+      "description": "4方向RPG歩行",
+      "frames": 4,
+      "fps": 8,
+      "loop": true,
+      "motion": "walk_4dir",
+      "params": { "attacking": false },
+      "events": [
+        { "frame": 1, "name": "footstep", "socket": "feet", "params": { "foot": "left" } },
+        { "frame": 3, "name": "footstep", "socket": "feet", "params": { "foot": "right" } }
+      ]
+    },
+    "attack": {
+      "description": "4方向近接斬撃",
+      "frames": 4,
+      "fps": 10,
+      "loop": false,
+      "motion": "attack_4dir",
+      "params": { "attacking": true },
+      "events": [
+        { "frame": 1, "name": "sfx_slash", "socket": "handR", "params": { "pitch": 1.05 } },
+        { "frame": 2, "name": "hitstop", "params": { "ms": 55 } },
+        { "frame": 2, "name": "fx_spawn", "socket": "handR", "params": { "fx": "slash" } }
+      ]
+    }
+  },
+  "events": [
+    { "frame": 1, "name": "footstep", "socket": "feet" },
+    { "frame": 3, "name": "footstep", "socket": "feet" }
+  ],
+  "nodes": {
+    "capeBack": {
+      "type": "draw.rect",
+      "x": "if(isRight, round($rig_torso_x) - 6, if(isLeft, round($rig_torso_x) + 1, round($rig_torso_x) - 4))",
+      "y": "round($rig_torso_y) - 2",
+      "w": "if(isSide, 5, 9)",
+      "h": 8,
+      "radius": 2,
+      "ramp": "@cape",
+      "profile": "dome",
+      "height": 150
+    },
+    "legL": {
+      "type": "draw.rect",
+      "x": "if(isSide, round($rig_torso_x) - 2 + $stepL, round($rig_torso_x) - 3)",
+      "y": "round($rig_torso_y) + 4 + $footLiftL",
+      "w": 3,
+      "h": 4,
+      "ramp": "@hair",
+      "height": 172
+    },
+    "legR": {
+      "type": "draw.rect",
+      "x": "if(isSide, round($rig_torso_x) - 1 + $stepR, round($rig_torso_x) + 1)",
+      "y": "round($rig_torso_y) + 4 + $footLiftR",
+      "w": 3,
+      "h": 4,
+      "ramp": "@hair",
+      "height": 178
+    },
+    "torsoBody": {
+      "type": "draw.rect",
+      "x": "round($rig_torso_x) - if(isSide, 3, 4)",
+      "y": "round($rig_torso_y) - 3",
+      "w": "if(isSide, 7, 9)",
+      "h": 7,
+      "radius": 2,
+      "ramp": "@tunic",
+      "profile": "dome",
+      "height": 202
+    },
+    "belt": {
+      "type": "draw.rect",
+      "x": "round($rig_torso_x) - if(isSide, 3, 4)",
+      "y": "round($rig_torso_y) + 2",
+      "w": "if(isSide, 7, 9)",
+      "h": 1,
+      "color": "@hair[2]",
+      "height": 212
+    },
+    "headShape": {
+      "type": "draw.ellipse",
+      "x": "round($rig_head_x) - 4",
+      "y": "round($rig_head_y) - 4",
+      "w": 9,
+      "h": 8,
+      "ramp": "@skin",
+      "profile": "dome",
+      "height": 220
+    },
+    "hairCap": {
+      "type": "draw.ellipse",
+      "x": "round($rig_head_x) - 5",
+      "y": "round($rig_head_y) - 5",
+      "w": 11,
+      "h": "if(isUp, 9, 5)",
+      "ramp": "@hair",
+      "profile": "dome",
+      "height": 232
+    },
+    "hairPlume": {
+      "type": "draw.rect",
+      "x": "if(isRight, round($rig_head_x) - 3, if(isLeft, round($rig_head_x) + 1, round($rig_head_x) - 1))",
+      "y": "round($rig_head_y) - 6",
+      "w": 3,
+      "h": 2,
+      "ramp": "@cape",
+      "height": 238
+    },
+    "eyesDown": {
+      "type": "draw.grid",
+      "x": "round($rig_head_x) - 2",
+      "y": "round($rig_head_y)",
+      "rows": ["k..k", "k..k"],
+      "legend": { "k": "@ink" },
+      "height": 240
+    },
+    "eyeRight": {
+      "type": "draw.grid",
+      "x": "round($rig_head_x) + 1",
+      "y": "round($rig_head_y)",
+      "rows": ["k", "k"],
+      "legend": { "k": "@ink" },
+      "height": 240
+    },
+    "eyeLeft": {
+      "type": "draw.grid",
+      "x": "round($rig_head_x) - 2",
+      "y": "round($rig_head_y)",
+      "rows": ["k", "k"],
+      "legend": { "k": "@ink" },
+      "height": 240
+    },
+    "capeFrontUp": {
+      "type": "draw.rect",
+      "x": "round($rig_torso_x) - 4",
+      "y": "round($rig_torso_y) - 2",
+      "w": 9,
+      "h": 7,
+      "radius": 2,
+      "ramp": "@cape",
+      "profile": "dome",
+      "height": 225
+    },
+    "sword": {
+      "type": "draw.capsule",
+      "from": ["round($rig_handR_x)", "round($rig_handR_y)"],
+      "to": [
+        "clamp(round($rig_handR_x) + if(isSide, dirX * (3 + $atkReach), if($attacking, 2, 1)), 4, 28)",
+        "clamp(round($rig_handR_y) + if(isSide, if($attacking, 1, -5), if(isUp, -5 - $atkReach, if($attacking, 5 + $atkReach, -4))), 3, 28)"
+      ],
+      "rStart": 1.1,
+      "rEnd": 0.7,
+      "ramp": "@blade",
+      "height": 244
+    },
+    "composed": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "capeBack", "visible": "1 - isUp" },
+        { "in": "sword", "visible": "isUp" },
+        "legL",
+        "legR",
+        "torsoBody",
+        "belt",
+        { "in": "capeFrontUp", "visible": "isUp" },
+        "headShape",
+        "hairCap",
+        "hairPlume",
+        { "in": "eyesDown", "visible": "isDown" },
+        { "in": "eyeRight", "visible": "isRight" },
+        { "in": "eyeLeft", "visible": "isLeft" },
+        { "in": "sword", "visible": "1 - isUp" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "composed",
+      "material": "matte",
+      "ambient": 0.56,
+      "ao": 0.32
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "outlined",
+      "mode": "ground",
+      "groundY": 28
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "shadowed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

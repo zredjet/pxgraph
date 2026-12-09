@@ -1,0 +1,1752 @@
+// `pxgraph mcp` — ネイティブ Stdio JSON-RPC 2.0 MCP サーバー（Phase 8）。
+// 外部依存ゼロ。AI エージェント（Claude Code / Antigravity / Cursor / Codex 等）へ
+// 確認シート画像（base64 PNG）＋構造化 JSON 診断・品質スコアを直接インライン返却する。
+
+import {
+  ALL_NODES,
+  DITHER_MODES,
+  LOOK_PRESETS,
+  NODE_MAP,
+  PALETTE_PRESETS,
+  PIXELIZE_BG_MODES,
+  PIXELIZE_SAMPLE_MODES,
+  PIXELIZE_STABILIZE_MODES,
+  PROMPT_ASSET_KINDS,
+  VALID_DIRECTIONS,
+  VALID_LIGHTING_PRESETS,
+  VALID_RETRO_HARDWARES,
+  VALID_ROM_TARGETS,
+  buildNanoBananaPromptPack,
+  compileGraphText,
+  compileSceneText,
+  composeScene,
+  critiqueRender,
+  decomposeImageToGraph,
+  exportRomBinary,
+  formatNodeDetail,
+  formatNodesList,
+  formatNodesMarkdown,
+  isDirection4,
+  isLookPreset,
+  isRetroHardwareId,
+  isRomTarget,
+  isSceneLightingPreset,
+  optimizeVramTiles,
+  packSheet,
+  parseJson,
+  patchJsonPath,
+  recolorGraphText,
+  renderGraph,
+  scoreRender,
+  suggest,
+  validateRetroHardware,
+  type DitherMode,
+  type ImageLoader,
+  type JsonValue,
+  type LookPreset,
+  type NodeDef,
+  type PixelBuffer,
+  type PixelizeBgMode,
+  type PixelizeSampleMode,
+  type PixelizeStabilizeMode,
+  type PromptAssetKind,
+  type SceneAssetLoader,
+  type SceneLightingPreset,
+} from "@pxgraph/core";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CODEGEN_TARGETS, defaultCodegenFileName, generateCatalogCode, type CodegenTarget } from "./codegen";
+import { buildComparisonSheet, buildContactSheet, buildDiffSheet, type ComparisonRowEntry, type SheetTheme } from "./contact";
+import { buildCritiqueContactSheet } from "./critique";
+import { buildDecomposeComparisonSheet } from "./decompose";
+import {
+  EXPORT_FORMATS,
+  detectPixelMetadata,
+  writeEngineExport,
+  type ExportAssetSheet,
+  type ExportClipSpec,
+  type ExportFormat,
+} from "./export";
+import { convertFxToPxGraph } from "./fxbridge";
+import { tracePngToGraph } from "./import";
+import { buildIngestComparisonSheet, extractStylePaletteHexes, runIngest } from "./ingest";
+import { makeGraphLoader, makeStyleLoader } from "./loaders";
+import { buildVramContactSheet, loadInputAsBuffer } from "./optimize";
+import { decodePng, encodePng } from "./png";
+import { buildRomContactSheet } from "./rom";
+import { analyzeWorld, buildWorldLineupSheet } from "./world";
+
+export interface JsonRpcRequest {
+  jsonrpc?: string;
+  id?: string | number | null;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+export interface JsonRpcResponse {
+  jsonrpc: "2.0";
+  id: string | number | null;
+  result?: unknown;
+  error?: { code: number; message: string; data?: unknown };
+}
+
+type McpContent =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: "image/png" };
+
+interface ToolResult {
+  content: McpContent[];
+  isError?: boolean;
+}
+
+const SERVER_INFO = {
+  name: "pxgraph",
+  version: "0.29.0",
+};
+
+const TOOL_DEFINITIONS = [
+  {
+    name: "px_nodes",
+    description:
+      "利用可能な pxgraph ノード一覧、または指定ノード種類の詳細仕様・パラメータ一覧・使用例を返す。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        types: {
+          type: "array",
+          items: { type: "string" },
+          description: "詳細を見たいノード種類（例: ['draw.capsule', 'pixel.shade']）。省略時は全ノード一覧。",
+        },
+      },
+    },
+  },
+  {
+    name: "px_validate",
+    description:
+      "*.px.json ファイルまたはインライン JSON テキストを構文・型・範囲・参照・共有スタイルまで検証し、構造化レポートを返す。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        file: { type: "string", description: "検証する *.px.json ファイルパス" },
+        text: { type: "string", description: "直接検証する JSON テキスト（file の代わりに指定可能）" },
+      },
+    },
+  },
+  {
+    name: "px_render",
+    description:
+      "*.px.json を描画し、多面確認シート PNG（base64 インライン画像）と診断・品質スコア JSON を一括返却する。",
+    inputSchema: {
+      type: "object",
+      required: ["file"],
+      properties: {
+        file: { type: "string", description: "描画する *.px.json ファイルパス" },
+        node: { type: "string", description: "途中ノードの出力だけを確認するノード ID（省略時は最終出力）" },
+        set: {
+          type: "object",
+          additionalProperties: { type: ["string", "number", "boolean"] },
+          description: "params を一時上書きするマップ（ファイルは書き換えない）",
+        },
+        clip: { type: "string", description: "描画する clip 名" },
+        direction: {
+          type: "string",
+          enum: [...VALID_DIRECTIONS],
+          description: "4 方向キャラクターの向き（down / right / up / left）",
+        },
+        variant: { type: "string", description: "描画する variant 名" },
+        locale: { type: "string", description: "多言語 UI グラフのロケール名（例: 'ja' / 'en'）" },
+        look: {
+          type: "string",
+          enum: [...LOOK_PRESETS],
+          description: "時代別ルック変換（none / fc / gb / snes / hd2d / pico8 / sweetie16）",
+        },
+        showValue: { type: "boolean", description: "明度グレースケール（VALUE）パネルを追加するか" },
+        showAnchor: { type: "boolean", description: "canvas.anchor 十字印を重ねるか" },
+        theme: {
+          type: "string",
+          enum: ["dark", "light", "both"],
+          description: "返却する確認シート背景テーマ（既定: dark）",
+        },
+        outDir: { type: "string", description: "指定時は確認シート PNG をディスクにも書き出す" },
+      },
+    },
+  },
+  {
+    name: "px_score",
+    description:
+      "*.px.json のピクセルアート品質スコア（0〜100 点・S〜D ランク）と 5 項目の内訳・改善ヒントを返す。",
+    inputSchema: {
+      type: "object",
+      required: ["file"],
+      properties: {
+        file: { type: "string", description: "採点する *.px.json ファイルパス" },
+        clip: { type: "string", description: "対象 clip 名" },
+        variant: { type: "string", description: "対象 variant 名" },
+      },
+    },
+  },
+  {
+    name: "px_set",
+    description:
+      "CST 最小差分編集で *.px.json の params または canvas.*（canvas.size / canvas.frames 等）を安全に書き換え、再検証してから保存する。",
+    inputSchema: {
+      type: "object",
+      required: ["file", "changes"],
+      properties: {
+        file: { type: "string", description: "書き換える *.px.json ファイルパス" },
+        changes: {
+          type: "object",
+          description: "キー（param 名または canvas.*）と新しい値のマップ",
+        },
+      },
+    },
+  },
+  {
+    name: "px_diff",
+    description:
+      "2 つのグラフファイル、または 1 ファイル＋set 変更前後の視覚差分シート PNG（base64）と差分画素統計を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["before"],
+      properties: {
+        before: { type: "string", description: "比較元の *.px.json ファイルパス" },
+        after: { type: "string", description: "比較先の *.px.json ファイルパス（set 併用時は省略可）" },
+        set: {
+          type: "object",
+          additionalProperties: { type: ["string", "number", "boolean"] },
+          description: "比較先へ適用する params 一時上書き",
+        },
+      },
+    },
+  },
+  {
+    name: "px_check_world",
+    description:
+      "フォルダ配下の全 *.px.json を横断検証し、光源・輪郭・共有スタイル準拠レポート JSON と 1:1 スケール並べ比較シート PNG（base64）を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["dir"],
+      properties: {
+        dir: { type: "string", description: "検査するフォルダ（例: samples/ や examples/）" },
+        style: { type: "string", description: "基準となる pxgraph.style.json パス（省略時は自動検出）" },
+        theme: {
+          type: "string",
+          enum: ["dark", "light"],
+          description: "並べ比較シート背景テーマ（既定: dark）",
+        },
+      },
+    },
+  },
+  {
+    name: "px_sweep",
+    description: "1 つのパラメータを複数値で並べて描画し、比較確認シート PNG（base64）を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["file", "param", "values"],
+      properties: {
+        file: { type: "string", description: "対象の *.px.json ファイルパス" },
+        param: { type: "string", description: "スウィープする params 名" },
+        values: { type: "array", items: { type: ["string", "number", "boolean"] }, description: "比較する値の配列" },
+        theme: { type: "string", enum: ["dark", "light"] },
+      },
+    },
+  },
+  {
+    name: "px_recolor",
+    description: "組み込みパレット（pico8 / sweetie16 / gameboy / endesga32 / nes / apollo）や HSL シフトでリカラーし、確認シート PNG を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["file"],
+      properties: {
+        file: { type: "string", description: "対象の *.px.json ファイルパス" },
+        palette: { type: "string", enum: Object.keys(PALETTE_PRESETS), description: "組み込みパレット名" },
+        hue: { type: "number", description: "色相シフト（度）" },
+        sat: { type: "number", description: "彩度シフト（-1..1）" },
+        light: { type: "number", description: "明度シフト（-1..1）" },
+        outFile: { type: "string", description: "指定時は変換後 *.px.json を保存する" },
+      },
+    },
+  },
+  {
+    name: "px_export",
+    description: "*.px.json をゲームエンジン形式（unity / godot / rpgmaker / texturepacker / aseprite / aseprite-bin / sheet）へ書き出し、任意の型付きカタログ（ts / gd / cs）も生成する。",
+    inputSchema: {
+      type: "object",
+      required: ["file", "format", "outDir"],
+      properties: {
+        file: { type: "string" },
+        format: { type: "string", enum: [...EXPORT_FORMATS] },
+        outDir: { type: "string" },
+        allClips: { type: "boolean", description: "true で全 clips を統合書き出し" },
+        codegen: { type: "string", enum: [...CODEGEN_TARGETS] },
+      },
+    },
+  },
+  {
+    name: "px_trace",
+    description: "既存ドット絵 PNG を編集可能な *.px.json へ逆変換し、確認シート PNG を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["pngFile"],
+      properties: {
+        pngFile: { type: "string" },
+        outFile: { type: "string" },
+        frames: { type: "integer" },
+        fps: { type: "number" },
+        maxColors: { type: "integer" },
+        tile: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "px_import_fx",
+    description: "姉妹ツール fxgraph の *.fx.json / シート PNG を半透明ゼロ・秩序ディザ・HD-2D Emissive 付き *.px.json へ取り込む。",
+    inputSchema: {
+      type: "object",
+      required: ["input"],
+      properties: {
+        input: { type: "string", description: "*.fx.json またはシート PNG パス" },
+        outFile: { type: "string" },
+        size: { type: "string", description: "出力サイズ（例: 32x32）" },
+        frames: { type: "integer" },
+        style: { type: "string", description: "スナップする pxgraph.style.json パス" },
+      },
+    },
+  },
+  {
+    name: "px_compose",
+    description: "宣言的 2D シーン（*.scene.px.json）を合成し、HD-2D 完成シーン PNG（base64）と統計を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["file"],
+      properties: {
+        file: { type: "string", description: "*.scene.px.json パス" },
+        preset: { type: "string", enum: [...VALID_LIGHTING_PRESETS], description: "時間帯プリセット上書き（day/sunset/twilight/midnight）" },
+        look: { type: "string", enum: [...LOOK_PRESETS] },
+        outDir: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "px_optimize_tiles",
+    description: "実機レトロハード制約（gb / nes / snes / gba）を検証し、4 方向反転対称で VRAM タイル重複排除した確認シート PNG と統計を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["file"],
+      properties: {
+        file: { type: "string", description: "*.px.json / *.scene.px.json / *.png パス" },
+        hardware: { type: "string", enum: [...VALID_RETRO_HARDWARES] },
+        cellSize: { type: "integer", description: "タイルセルサイズ（既定 8）" },
+        allowFlip: { type: "boolean", description: "左右/上下反転対称を有効にするか（既定 true）" },
+      },
+    },
+  },
+  {
+    name: "px_critique",
+    description:
+      "AI 職人批評エンジン v3 を実行し、時間軸ピクセルクロール・体積保存・モーションアーク・1x 視認性・OKLCH 色相シフトの視覚診断シート PNG（base64）と構造化レポートを返す。",
+    inputSchema: {
+      type: "object",
+      required: ["file"],
+      properties: {
+        file: { type: "string", description: "批評する *.px.json ファイルパス" },
+        clip: { type: "string", description: "対象 clip 名" },
+        variant: { type: "string", description: "対象 variant 名" },
+        direction: { type: "string", enum: [...VALID_DIRECTIONS], description: "4 方向キャラクターの向き" },
+      },
+    },
+  },
+  {
+    name: "px_decompose",
+    description:
+      "既存ドット絵 PNG を輪郭分離・接地影分離・OKLCH ランプ化・幾何プリミティブ当てはめ済みの構造化 *.px.json へ逆コンパイルし、3 面比較シート PNG（元画 vs 再現 vs リカラー）と統計を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["image"],
+      properties: {
+        image: { type: "string", description: "逆コンパイルする PNG ファイルパス" },
+        outFile: { type: "string", description: "生成した *.px.json の書き出し先パス（省略時は返却のみ）" },
+        maxRamps: { type: "integer", description: "抽出する最大 OKLCH ランプ数（1〜6、既定 4）" },
+        tile: { type: "boolean", description: "タイル画像として扱うか（既定 false）" },
+      },
+    },
+  },
+  {
+    name: "px_export_rom",
+    description:
+      "レトロ実機 ROM バイナリ（NES .chr / GB .2bpp / SNES・GBA .4bpp+.pal BGR555 / PICO-8 .p8 / Playdate 1-bit）を生成し、実バイナリ逆デコード比較シート PNG（base64）とサイズ統計を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["file", "target"],
+      properties: {
+        file: { type: "string", description: "*.px.json / *.scene.px.json / *.png パス" },
+        target: { type: "string", enum: [...VALID_ROM_TARGETS], description: "書き出し対象ハードウェア" },
+        outDir: { type: "string", description: "実バイナリファイルの書き出し先フォルダ（省略時は検証とプレビュー返却のみ）" },
+        dedupe: { type: "boolean", description: "8x8 タイル重複排除を行うか（既定 true）" },
+      },
+    },
+  },
+  {
+    name: "px_ingest",
+    description:
+      "Nano Banana 3 等の高解像度 AI 生成画像・スプライトシート・分解レイヤー群を自動グリッド検出（ミクセル除去）・スマート背景浄化・足元安定化・OKLCH パレットロック・HD-2D 自動法線付きの決定的 *.px.json へコンパイルし、3 面比較確認シート PNG（base64）を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["inputs"],
+      properties: {
+        inputs: { type: "array", items: { type: "string" }, description: "入力 PNG ファイルまたはディレクトリのパス配列" },
+        outFile: { type: "string", description: "書き出し先 *.px.json パス" },
+        width: { type: "integer", description: "出力幅（省略時は自動グリッド検出）" },
+        height: { type: "integer", description: "出力高さ（省略時は自動グリッド検出）" },
+        cellCols: { type: "integer", description: "スプライトシート横コマ数（既定 1）" },
+        cellRows: { type: "integer", description: "スプライトシート縦コマ数（既定 1）" },
+        sampleMode: { type: "string", enum: [...PIXELIZE_SAMPLE_MODES], description: "サンプリング方式（既定 edgeAware）" },
+        removeBg: { type: "string", enum: [...PIXELIZE_BG_MODES], description: "背景自動除去（既定 auto）" },
+        palette: { type: "string", enum: Object.keys(PALETTE_PRESETS), description: "パレットロックプリセット" },
+        styleFile: { type: "string", description: "厳密 HEX パレットを抽出する pxgraph.style.json パス" },
+        maxColors: { type: "integer", description: "OKLCH 自動減色上限（2..64）" },
+        dither: { type: "string", enum: [...DITHER_MODES], description: "量子化ディザ方式" },
+        stabilize: { type: "string", enum: [...PIXELIZE_STABILIZE_MODES], description: "マルチフレーム位置安定化（foot / center / none）" },
+        mode: { type: "string", enum: ["embed", "link"], description: "embed=draw.grid埋め込み / link=image.load参照（既定 embed）" },
+        layers: { type: "boolean", description: "複数 PNG を分解レイヤーとして統合するか" },
+        autoNormal: { type: "boolean", description: "pixel.autoNormal を自動接続するか（既定 true）" },
+        addOutline: { type: "boolean", description: "選択的アウトラインを追加するか（既定 false）" },
+      },
+    },
+  },
+  {
+    name: "px_prompt_pack",
+    description:
+      "Nano Banana 3 向け厳密 HEX パレット＆技術仕様付きプロンプトパックを生成する。既存 *.px.json 指定時は参照シート PNG（base64）もインライン返却する。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        subject: { type: "string", description: "生成したい題材の説明" },
+        file: { type: "string", description: "参照用 *.px.json パス（サイズ・パレット・参照画像を自動継承）" },
+        styleFile: { type: "string", description: "マスタ HEX パレットを取得する pxgraph.style.json パス" },
+        kind: { type: "string", enum: [...PROMPT_ASSET_KINDS], description: "アセット種別" },
+        width: { type: "integer", description: "ターゲット解像度幅（既定 48）" },
+        height: { type: "integer", description: "ターゲット解像度高さ（既定 48）" },
+        frames: { type: "integer", description: "アニメーションコマ数（既定 1）" },
+        palette: { type: "string", enum: Object.keys(PALETTE_PRESETS), description: "使用する組み込みパレット名" },
+        model: { type: "string", description: "対象モデル ID（既定 gemini-nano-banana-3）" },
+        background: { type: "string", enum: ["transparent", "chroma"], description: "背景指定（既定 transparent）" },
+        decomposeLayers: { type: "boolean", description: "レイヤー分解用プロンプトにするか" },
+      },
+    },
+  },
+  {
+    name: "px_scene_inspect",
+    description:
+      "宣言的 2D シーン（*.scene.px.json）の v4 構成（パララックス・前景・タイルマップ・エンティティ・光源・天候・ゴッドレイ・パレットロック）を詳細診断し、任意でプレビュー PNG（base64）を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["file"],
+      properties: {
+        file: { type: "string", description: "*.scene.px.json パス" },
+        renderPreview: { type: "boolean", description: "true で先頭フレームの合成 PNG をインライン返却（既定 true）" },
+        preset: { type: "string", enum: [...VALID_LIGHTING_PRESETS], description: "時間帯プリセット上書き" },
+        paletteLock: { type: "string", enum: Object.keys(PALETTE_PRESETS), description: "パレットロック上書き" },
+      },
+    },
+  },
+] as const;
+
+const RESOURCE_DEFINITIONS = [
+  {
+    uri: "pxgraph://skill",
+    name: "pxgraph AI Skill Guide",
+    description: "pxgraph を使ったピクセルアート制作ワークフロー・設計指針・品質基準（SKILL.md）",
+    mimeType: "text/markdown",
+  },
+  {
+    uri: "pxgraph://format",
+    name: "pxgraph File Format Reference",
+    description: "*.px.json フォーマット完全リファレンス（canvas / palette / params / vars / rig / style / clips / variants / extends / motion）",
+    mimeType: "text/markdown",
+  },
+  {
+    uri: "pxgraph://nodes",
+    name: "pxgraph Nodes Catalog",
+    description: `全 ${ALL_NODES.length} ノードの入力・パラメータ・説明カタログ（自動生成）`,
+    mimeType: "text/markdown",
+  },
+] as const;
+
+function makeImageLoader(graphPath: string): ImageLoader {
+  const baseDir = dirname(resolve(graphPath));
+  return (relPath: string) => {
+    const full = isAbsolute(relPath) ? relPath : resolve(baseDir, relPath);
+    if (!existsSync(full)) return { error: `ファイルが見つかりません（${full}）` };
+    try {
+      return decodePng(readFileSync(full));
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+}
+
+function findRepoAsset(relPath: string): string | null {
+  for (const prefix of ["../../../", "../../", "../../../../"]) {
+    const candidate = fileURLToPath(new URL(prefix + relPath, import.meta.url));
+    if (existsSync(candidate)) return candidate;
+  }
+  const cwdCandidate = resolve(relPath);
+  return existsSync(cwdCandidate) ? cwdCandidate : null;
+}
+
+function stripExt(filePath: string): string {
+  const base = basename(filePath);
+  if (base.endsWith(".px.json")) return base.slice(0, -".px.json".length);
+  if (base.endsWith(".json")) return base.slice(0, -".json".length);
+  return base;
+}
+
+function parseSetValue(raw: unknown): JsonValue {
+  if (typeof raw === "boolean" || typeof raw === "number") return raw;
+  if (Array.isArray(raw)) return raw as JsonValue;
+  if (typeof raw === "string") {
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    const sizeMatch = raw.match(/^(\d+)x(\d+)$/i);
+    if (sizeMatch) return [Number(sizeMatch[1]), Number(sizeMatch[2])];
+    if (/^-?\d+(?:\.\d+)?$/.test(raw)) return Number(raw);
+    if (raw.startsWith("[") && raw.endsWith("]")) {
+      try {
+        return JSON.parse(raw) as JsonValue;
+      } catch {
+        return raw;
+      }
+    }
+    return raw;
+  }
+  return String(raw);
+}
+
+function toOverridesMap(raw: unknown): Map<string, string> {
+  const map = new Map<string, string>();
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (v !== undefined && v !== null) map.set(k, String(v));
+    }
+  }
+  return map;
+}
+
+function errResult(message: string): ToolResult {
+  return { content: [{ type: "text", text: message }], isError: true };
+}
+
+function callTool(name: string, args: Record<string, unknown>): ToolResult {
+  if (name === "px_nodes") {
+    const rawTypes = args.types;
+    if (!Array.isArray(rawTypes) || rawTypes.length === 0) {
+      return { content: [{ type: "text", text: formatNodesList() }] };
+    }
+    const defs: NodeDef[] = [];
+    for (const item of rawTypes) {
+      const t = String(item);
+      const def = NODE_MAP.get(t);
+      if (!def) {
+        const cand = suggest(t, ALL_NODES.map((n) => n.type));
+        return errResult(
+          `ERROR [E_NODE_TYPE] 未知のノード種類 "${t}" です。${cand ? `直し方: "${cand}" の打ち間違いですか？` : ""}`,
+        );
+      }
+      defs.push(def);
+    }
+    return { content: [{ type: "text", text: formatNodeDetail(defs) }] };
+  }
+
+  if (name === "px_validate") {
+    const file = typeof args.file === "string" ? args.file : undefined;
+    const inlineText = typeof args.text === "string" ? args.text : undefined;
+    if (!file && inlineText === undefined) {
+      return errResult("ERROR [E_CLI] px_validate: file または text のどちらかを指定してください。");
+    }
+    let text: string;
+    if (inlineText !== undefined) {
+      text = inlineText;
+    } else {
+      if (!existsSync(file!)) {
+        return errResult(`ERROR [E_IO] ${file}: ファイルが見つかりません。`);
+      }
+      text = readFileSync(file!, "utf8");
+    }
+    const compiled = compileGraphText(text, {
+      ...(file ? { loadImage: makeImageLoader(file), loadStyle: makeStyleLoader(file), loadGraph: makeGraphLoader(file), basePath: resolve(file) } : {}),
+    });
+    const payload = {
+      ok: Boolean(compiled.graph),
+      file: file ?? null,
+      canvas: compiled.graph?.canvas ?? null,
+      nodeCount: compiled.graph?.nodes.size ?? 0,
+      issues: compiled.issues,
+    };
+    return {
+      content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+      ...(compiled.graph ? {} : { isError: true }),
+    };
+  }
+
+  if (name === "px_render") {
+    const file = typeof args.file === "string" ? args.file : "";
+    if (!file) return errResult("ERROR [E_CLI] px_render: file を指定してください。");
+    if (!existsSync(file)) return errResult(`ERROR [E_IO] ${file}: ファイルが見つかりません。`);
+
+    const nodeId = typeof args.node === "string" && args.node.length > 0 ? args.node : undefined;
+    const overrides = toOverridesMap(args.set);
+    const clip = typeof args.clip === "string" && args.clip.length > 0 ? args.clip : undefined;
+    const direction = typeof args.direction === "string" && isDirection4(args.direction) ? args.direction : undefined;
+    const variant = typeof args.variant === "string" && args.variant.length > 0 ? args.variant : undefined;
+    const locale = typeof args.locale === "string" && args.locale.length > 0 ? args.locale : undefined;
+    const lookRaw = typeof args.look === "string" ? args.look : undefined;
+    let lookOverride: LookPreset | undefined;
+    if (lookRaw !== undefined) {
+      if (!isLookPreset(lookRaw)) {
+        return errResult(`ERROR [E_CLI] px_render: 未対応の look "${lookRaw}" です（指定可能: ${LOOK_PRESETS.join(", ")}）。`);
+      }
+      lookOverride = lookRaw;
+    }
+    const showValue = Boolean(args.showValue);
+    const showAnchor = Boolean(args.showAnchor);
+    const themeOpt = args.theme === "light" || args.theme === "both" ? args.theme : "dark";
+    const outDir = typeof args.outDir === "string" && args.outDir.length > 0 ? resolve(args.outDir) : undefined;
+
+    const text = readFileSync(file, "utf8");
+    const compiled = compileGraphText(text, {
+      loadImage: makeImageLoader(file),
+      loadStyle: makeStyleLoader(file),
+      loadGraph: makeGraphLoader(file),
+      basePath: resolve(file),
+      ...(overrides.size > 0 ? { overrides } : {}),
+      ...(clip ? { clip } : {}),
+      ...(direction ? { direction } : {}),
+      ...(variant ? { variant } : {}),
+      ...(locale ? { locale } : {}),
+      ...(lookOverride ? { lookOverride } : {}),
+    });
+    if (!compiled.graph) {
+      return errResult(JSON.stringify({ ok: false, file, issues: compiled.issues }, null, 2));
+    }
+    if (nodeId && !compiled.graph.nodes.has(nodeId)) {
+      const cand = suggest(nodeId, compiled.graph.nodes.keys());
+      return errResult(
+        `ERROR [E_NODE_REF] ノード "${nodeId}" が見つかりません。${cand ? `直し方: "${cand}" の打ち間違いですか？` : ""}`,
+      );
+    }
+
+    const res = renderGraph(compiled.graph, nodeId);
+    const sc = scoreRender(compiled.graph, res, compiled.issues);
+    const baseName = stripExt(file);
+    const themes: SheetTheme[] = themeOpt === "both" ? ["dark", "light"] : [themeOpt];
+    const content: McpContent[] = [];
+
+    if (outDir) mkdirSync(outDir, { recursive: true });
+    for (const th of themes) {
+      const sheet = buildContactSheet(res.frames, compiled.graph.canvas, {
+        theme: th,
+        showAnchor,
+        showValue,
+        allColorsHex: res.diagnostics.allColorsHex,
+        title: nodeId ? `${baseName} [${nodeId}]` : `${baseName}${clip ? `:${clip}` : ""}${variant ? ` (${variant})` : ""}`,
+      });
+      const png = encodePng(sheet.width, sheet.height, sheet.rgba);
+      if (outDir) {
+        const fname = th === "dark" ? `${baseName}.contact.png` : `${baseName}.contact.light.png`;
+        writeFileSync(join(outDir, fname), png);
+      }
+      content.push({
+        type: "image",
+        mimeType: "image/png",
+        data: Buffer.from(png).toString("base64"),
+      });
+    }
+
+    content.push({
+      type: "text",
+      text: JSON.stringify(
+        {
+          ok: true,
+          file,
+          node: nodeId ?? null,
+          clip: clip ?? null,
+          direction: direction ?? compiled.graph.activeDirection ?? null,
+          variant: variant ?? null,
+          look: lookOverride ?? compiled.graph.look ?? "none",
+          canvas: compiled.graph.canvas,
+          diagnostics: res.diagnostics,
+          score: sc,
+          compileIssues: compiled.issues,
+          ...(res.events && res.events.length > 0 ? { events: res.events } : {}),
+          ...(outDir ? { outDir } : {}),
+        },
+        null,
+        2,
+      ),
+    });
+    return { content };
+  }
+
+  if (name === "px_score") {
+    const file = typeof args.file === "string" ? args.file : "";
+    if (!file) return errResult("ERROR [E_CLI] px_score: file を指定してください。");
+    if (!existsSync(file)) return errResult(`ERROR [E_IO] ${file}: ファイルが見つかりません。`);
+    const clip = typeof args.clip === "string" && args.clip.length > 0 ? args.clip : undefined;
+    const direction = typeof args.direction === "string" && isDirection4(args.direction) ? args.direction : undefined;
+    const variant = typeof args.variant === "string" && args.variant.length > 0 ? args.variant : undefined;
+    const compiled = compileGraphText(readFileSync(file, "utf8"), {
+      loadImage: makeImageLoader(file),
+      loadStyle: makeStyleLoader(file),
+      loadGraph: makeGraphLoader(file),
+      basePath: resolve(file),
+      ...(clip ? { clip } : {}),
+      ...(direction ? { direction } : {}),
+      ...(variant ? { variant } : {}),
+    });
+    if (!compiled.graph) {
+      return errResult(JSON.stringify({ ok: false, file, issues: compiled.issues }, null, 2));
+    }
+    const res = renderGraph(compiled.graph);
+    const sc = scoreRender(compiled.graph, res, compiled.issues);
+    return {
+      content: [{ type: "text", text: JSON.stringify({ file, clip: clip ?? null, variant: variant ?? null, ...sc }, null, 2) }],
+    };
+  }
+
+  if (name === "px_set") {
+    const file = typeof args.file === "string" ? args.file : "";
+    const changesObj = args.changes;
+    if (!file || !changesObj || typeof changesObj !== "object" || Array.isArray(changesObj)) {
+      return errResult("ERROR [E_CLI] px_set: file と changes オブジェクトを指定してください。");
+    }
+    if (!existsSync(file)) return errResult(`ERROR [E_IO] ${file}: ファイルが見つかりません。`);
+    const entries = Object.entries(changesObj as Record<string, unknown>);
+    if (entries.length === 0) return errResult("ERROR [E_CLI] px_set: changes が空です。");
+
+    const original = readFileSync(file, "utf8");
+    const initial = compileGraphText(original, {
+      loadImage: makeImageLoader(file),
+      loadStyle: makeStyleLoader(file),
+      loadGraph: makeGraphLoader(file),
+      basePath: resolve(file),
+    });
+    if (!initial.graph) {
+      return errResult(JSON.stringify({ ok: false, file, issues: initial.issues }, null, 2));
+    }
+
+    let updated = original;
+    const parsedRoot = JSON.parse(original) as Record<string, unknown>;
+    const applied: Record<string, JsonValue> = {};
+
+    for (const [key, rawVal] of entries) {
+      const val = parseSetValue(rawVal);
+      if (key.startsWith("canvas.")) {
+        const sub = key.slice("canvas.".length);
+        updated = patchJsonPath(updated, ["canvas", sub], val);
+        applied[key] = val;
+      } else if (initial.graph.params.has(key)) {
+        const rawParams = parsedRoot.params as Record<string, unknown>;
+        const isLong = typeof rawParams?.[key] === "object" && rawParams[key] !== null && !Array.isArray(rawParams[key]);
+        updated = patchJsonPath(updated, isLong ? ["params", key, "value"] : ["params", key], val);
+        applied[key] = val;
+      } else {
+        const cand = suggest(key, [
+          ...initial.graph.params.keys(),
+          "canvas.size",
+          "canvas.frames",
+          "canvas.fps",
+          "canvas.loop",
+          "canvas.tile",
+        ]);
+        return errResult(
+          `ERROR [E_PARAM] パラメータ "${key}" は存在しません。${cand ? `直し方: "${cand}" の打ち間違いですか？` : ""}`,
+        );
+      }
+    }
+
+    const recheck = compileGraphText(updated, {
+      loadImage: makeImageLoader(file),
+      loadStyle: makeStyleLoader(file),
+      loadGraph: makeGraphLoader(file),
+      basePath: resolve(file),
+    });
+    if (!recheck.graph) {
+      return errResult(
+        JSON.stringify({ ok: false, message: "書き換え後の検証に失敗したためファイルは未変更です。", issues: recheck.issues }, null, 2),
+      );
+    }
+
+    writeFileSync(file, updated, "utf8");
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ ok: true, file, applied, issues: recheck.issues }, null, 2),
+        },
+      ],
+    };
+  }
+
+  if (name === "px_diff") {
+    const before = typeof args.before === "string" ? args.before : "";
+    const after = typeof args.after === "string" && args.after.length > 0 ? args.after : before;
+    const overrides = toOverridesMap(args.set);
+    if (!before) return errResult("ERROR [E_CLI] px_diff: before ファイルを指定してください。");
+    if (!existsSync(before)) return errResult(`ERROR [E_IO] ${before}: ファイルが見つかりません。`);
+    if (!existsSync(after)) return errResult(`ERROR [E_IO] ${after}: ファイルが見つかりません。`);
+    if (after === before && overrides.size === 0) {
+      return errResult("ERROR [E_CLI] px_diff: after ファイルか set 上書きのいずれかを指定してください。");
+    }
+
+    const c1 = compileGraphText(readFileSync(before, "utf8"), {
+      loadImage: makeImageLoader(before),
+      loadStyle: makeStyleLoader(before),
+      loadGraph: makeGraphLoader(before),
+      basePath: resolve(before),
+    });
+    if (!c1.graph) return errResult(JSON.stringify({ ok: false, file: before, issues: c1.issues }, null, 2));
+
+    const c2 = compileGraphText(readFileSync(after, "utf8"), {
+      loadImage: makeImageLoader(after),
+      loadStyle: makeStyleLoader(after),
+      loadGraph: makeGraphLoader(after),
+      basePath: resolve(after),
+      ...(overrides.size > 0 ? { overrides } : {}),
+    });
+    if (!c2.graph) return errResult(JSON.stringify({ ok: false, file: after, issues: c2.issues }, null, 2));
+
+    const r1 = renderGraph(c1.graph);
+    const r2 = renderGraph(c2.graph);
+    const diff = buildDiffSheet(r1.frames, r2.frames, `DIFF ${stripExt(before)}`);
+    const png = encodePng(diff.sheet.width, diff.sheet.height, diff.sheet.rgba);
+
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              before,
+              after,
+              overrides: Object.fromEntries(overrides),
+              changedFrames: diff.changedFrames,
+              changedPixels: diff.changedPixels,
+              totalPixels: diff.totalPixels,
+              changedRatio: Number((diff.changedPixels / Math.max(1, diff.totalPixels)).toFixed(4)),
+            },
+            null,
+            2,
+          ),
+        },
+      ],
+    };
+  }
+
+  if (name === "px_check_world") {
+    const dir = typeof args.dir === "string" ? args.dir : "";
+    if (!dir) return errResult("ERROR [E_CLI] px_check_world: dir を指定してください。");
+    if (!existsSync(dir)) return errResult(`ERROR [E_IO] ${dir}: 対象フォルダが見つかりません。`);
+    const styleFile = typeof args.style === "string" && args.style.length > 0 ? args.style : undefined;
+    const theme: SheetTheme = args.theme === "light" ? "light" : "dark";
+
+    const { report, entries } = analyzeWorld(dir, { ...(styleFile ? { styleFile } : {}) });
+    if (entries.length === 0) {
+      return errResult(`ERROR [E_IO] ${dir}: 有効な *.px.json が見つかりません。`);
+    }
+    const lineup = buildWorldLineupSheet(entries, theme, `WORLD LINEUP (${entries.length} ASSETS)`);
+    const png = encodePng(lineup.width, lineup.height, lineup.rgba);
+
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
+        { type: "text", text: JSON.stringify(report, null, 2) },
+      ],
+    };
+  }
+
+  // Phase 13 MCP v2 追加 7 ツール
+  if (name === "px_sweep") {
+    const file = typeof args.file === "string" ? args.file : "";
+    const param = typeof args.param === "string" ? args.param : "";
+    const values = Array.isArray(args.values) ? args.values.map((v) => String(v)) : [];
+    if (!file || !param || values.length === 0) return errResult("ERROR [E_CLI] px_sweep: file / param / values を指定してください。");
+    if (!existsSync(file)) return errResult(`ERROR [E_IO] ${file}: ファイルが見つかりません。`);
+    const theme: SheetTheme = args.theme === "light" ? "light" : "dark";
+    const text = readFileSync(file, "utf8");
+    const rows: ComparisonRowEntry[] = [];
+    for (const v of values) {
+      const c = compileGraphText(text, {
+        loadImage: makeImageLoader(file),
+        loadStyle: makeStyleLoader(file),
+        loadGraph: makeGraphLoader(file),
+        basePath: resolve(file),
+        overrides: new Map([[param, v]]),
+      });
+      if (!c.graph) return errResult(JSON.stringify({ ok: false, param, value: v, issues: c.issues }, null, 2));
+      const r = renderGraph(c.graph);
+      rows.push({ label: `${param}=${v}`, frames: r.frames });
+    }
+    const sheet = buildComparisonSheet(rows, theme, `SWEEP ${stripExt(file)} (${param})`);
+    const png = encodePng(sheet.width, sheet.height, sheet.rgba);
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
+        { type: "text", text: JSON.stringify({ ok: true, file, param, values }, null, 2) },
+      ],
+    };
+  }
+
+  if (name === "px_recolor") {
+    const file = typeof args.file === "string" ? args.file : "";
+    if (!file || !existsSync(file)) return errResult(`ERROR [E_IO] px_recolor: ファイル "${file}" が見つかりません。`);
+    const original = readFileSync(file, "utf8");
+    const res = recolorGraphText(original, {
+      ...(typeof args.palette === "string" ? { palette: args.palette } : {}),
+      ...(typeof args.hue === "number" ? { hueShift: args.hue } : {}),
+      ...(typeof args.sat === "number" ? { satShift: args.sat } : {}),
+      ...(typeof args.light === "number" ? { lightShift: args.light } : {}),
+    });
+    const outFile = typeof args.outFile === "string" && args.outFile.length > 0 ? resolve(args.outFile) : undefined;
+    if (outFile) {
+      mkdirSync(dirname(outFile), { recursive: true });
+      writeFileSync(outFile, res.text, "utf8");
+    }
+    const c = compileGraphText(res.text, {
+      loadImage: makeImageLoader(file),
+      loadStyle: makeStyleLoader(file),
+      loadGraph: makeGraphLoader(file),
+      basePath: resolve(file),
+    });
+    if (!c.graph) return errResult(JSON.stringify({ ok: false, issues: c.issues }, null, 2));
+    const r = renderGraph(c.graph);
+    const sheet = buildContactSheet(r.frames, c.graph.canvas, { theme: "dark", allColorsHex: r.diagnostics.allColorsHex, title: `RECOLOR ${stripExt(file)}` });
+    const png = encodePng(sheet.width, sheet.height, sheet.rgba);
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
+        { type: "text", text: JSON.stringify({ ok: true, file, outFile: outFile ?? null, changedCount: res.changes.length }, null, 2) },
+      ],
+    };
+  }
+
+  if (name === "px_export") {
+    const file = typeof args.file === "string" ? args.file : "";
+    const fmt = typeof args.format === "string" ? (args.format as ExportFormat) : "sheet";
+    const outDir = typeof args.outDir === "string" ? resolve(args.outDir) : "";
+    if (!file || !existsSync(file) || !outDir) return errResult("ERROR [E_CLI] px_export: file / format / outDir を指定してください。");
+    if (!(EXPORT_FORMATS as readonly string[]).includes(fmt)) return errResult(`ERROR [E_CLI] px_export: 未対応フォーマット "${fmt}"`);
+    mkdirSync(outDir, { recursive: true });
+
+    const text = readFileSync(file, "utf8");
+    const rawJson = parseJson(text).value;
+    const baseOpts = { loadImage: makeImageLoader(file), loadStyle: makeStyleLoader(file), loadGraph: makeGraphLoader(file), basePath: resolve(file) };
+    const probe = compileGraphText(text, baseOpts);
+    if (!probe.graph) return errResult(JSON.stringify({ ok: false, issues: probe.issues }, null, 2));
+
+    const allClips = Boolean(args.allClips) && probe.graph.clips.size > 0;
+    const meta = detectPixelMetadata(probe.graph, rawJson);
+    const assetName = stripExt(file);
+    let sheet: ExportAssetSheet;
+
+    if (allClips) {
+      const frames: PixelBuffer[] = [];
+      const clips: ExportClipSpec[] = [];
+      const slotMap = new Map<string, { z: number; frames: PixelBuffer[] }>();
+      for (const [cName, cDef] of probe.graph.clips) {
+        const cc = compileGraphText(text, { ...baseOpts, clip: cName });
+        if (!cc.graph) return errResult(JSON.stringify({ ok: false, clip: cName, issues: cc.issues }, null, 2));
+        const rr = renderGraph(cc.graph);
+        const from = frames.length;
+        frames.push(...rr.frames);
+        clips.push({ name: cName, from, to: frames.length - 1, fps: cDef.fps, loop: cDef.loop });
+        for (const sl of rr.slots ?? []) {
+          let e = slotMap.get(sl.name);
+          if (!e) {
+            e = { z: sl.z, frames: [] };
+            slotMap.set(sl.name, e);
+          }
+          e.frames.push(...sl.frames);
+        }
+      }
+      const packed = packSheet(frames, 0, 0, 1);
+      sheet = {
+        name: assetName,
+        source: basename(file),
+        png: encodePng(packed.buffer.width, packed.buffer.height, packed.buffer.rgba),
+        width: packed.buffer.width,
+        height: packed.buffer.height,
+        frameWidth: probe.graph.canvas.width,
+        frameHeight: probe.graph.canvas.height,
+        scale: 1,
+        fps: probe.graph.canvas.fps,
+        loop: probe.graph.canvas.loop,
+        tile: probe.graph.canvas.tile,
+        anchorPx: probe.graph.canvas.anchor,
+        rects: packed.rects,
+        clips,
+        ...meta,
+        ...(slotMap.size > 0
+          ? { asepriteLayers: [...slotMap.entries()].sort(([, a], [, b]) => a.z - b.z).map(([sn, e]) => ({ name: sn, frames: e.frames })) }
+          : {}),
+      };
+    } else {
+      const r = renderGraph(probe.graph);
+      sheet = {
+        name: assetName,
+        source: basename(file),
+        png: encodePng(r.sheet.buffer.width, r.sheet.buffer.height, r.sheet.buffer.rgba),
+        ...(r.sheet.normal && r.sheet.normalBuffer ? { normalPng: encodePng(r.sheet.normalBuffer.width, r.sheet.normalBuffer.height, r.sheet.normalBuffer.rgba) } : {}),
+        ...(r.sheet.emissive && r.sheet.emissiveBuffer ? { emissivePng: encodePng(r.sheet.emissiveBuffer.width, r.sheet.emissiveBuffer.height, r.sheet.emissiveBuffer.rgba) } : {}),
+        ...(r.sheet.specular && r.sheet.specularBuffer ? { specularPng: encodePng(r.sheet.specularBuffer.width, r.sheet.specularBuffer.height, r.sheet.specularBuffer.rgba) } : {}),
+        width: r.sheet.buffer.width,
+        height: r.sheet.buffer.height,
+        frameWidth: probe.graph.canvas.width * r.sheet.scale,
+        frameHeight: probe.graph.canvas.height * r.sheet.scale,
+        scale: r.sheet.scale,
+        fps: probe.graph.canvas.fps,
+        loop: probe.graph.canvas.loop,
+        tile: probe.graph.canvas.tile,
+        anchorPx: probe.graph.canvas.anchor,
+        rects: r.sheet.rects,
+        ...meta,
+        ...(r.slots && r.slots.length > 0
+          ? { asepriteLayers: [...r.slots].sort((a, b) => a.z - b.z).map((s) => ({ name: s.name, frames: s.frames })) }
+          : {}),
+      };
+    }
+
+    const exported = writeEngineExport(sheet, outDir, fmt);
+    let codegenFile: string | undefined;
+    if (typeof args.codegen === "string" && (CODEGEN_TARGETS as readonly string[]).includes(args.codegen)) {
+      const target = args.codegen as CodegenTarget;
+      const code = generateCatalogCode(target, [exported.entry], { format: fmt });
+      codegenFile = defaultCodegenFileName(target);
+      writeFileSync(join(outDir, codegenFile), code, "utf8");
+    }
+    return {
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ ok: true, format: fmt, outDir, files: exported.files, ...(codegenFile ? { codegenFile } : {}) }, null, 2),
+        },
+      ],
+    };
+  }
+
+  if (name === "px_trace") {
+    const pngFile = typeof args.pngFile === "string" ? args.pngFile : "";
+    if (!pngFile || !existsSync(pngFile)) return errResult(`ERROR [E_IO] px_trace: PNG ファイル "${pngFile}" が見つかりません。`);
+    const graphText = tracePngToGraph(readFileSync(pngFile), {
+      ...(typeof args.frames === "number" ? { frames: args.frames } : {}),
+      ...(typeof args.fps === "number" ? { fps: args.fps } : {}),
+      ...(typeof args.maxColors === "number" ? { maxColors: args.maxColors } : {}),
+      ...(typeof args.tile === "boolean" ? { tile: args.tile } : {}),
+      name: basename(pngFile, ".png"),
+    });
+    const outFile = typeof args.outFile === "string" && args.outFile.length > 0 ? resolve(args.outFile) : undefined;
+    if (outFile) {
+      mkdirSync(dirname(outFile), { recursive: true });
+      writeFileSync(outFile, graphText, "utf8");
+    }
+    const c = compileGraphText(graphText);
+    if (!c.graph) return errResult(JSON.stringify({ ok: false, issues: c.issues }, null, 2));
+    const r = renderGraph(c.graph);
+    const sheet = buildContactSheet(r.frames, c.graph.canvas, { theme: "dark", allColorsHex: r.diagnostics.allColorsHex, title: `TRACE ${basename(pngFile)}` });
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(encodePng(sheet.width, sheet.height, sheet.rgba)).toString("base64") },
+        { type: "text", text: JSON.stringify({ ok: true, pngFile, outFile: outFile ?? null, canvas: c.graph.canvas, colors: r.diagnostics.totalColors }, null, 2) },
+      ],
+    };
+  }
+
+  if (name === "px_import_fx") {
+    const input = typeof args.input === "string" ? args.input : "";
+    if (!input || !existsSync(input)) return errResult(`ERROR [E_IO] px_import_fx: 入力 "${input}" が見つかりません。`);
+    let targetW: number | undefined;
+    let targetH: number | undefined;
+    if (typeof args.size === "string") {
+      const m = args.size.match(/^(\d+)x(\d+)$/i);
+      if (m) {
+        targetW = Number(m[1]);
+        targetH = Number(m[2]);
+      }
+    }
+    const outFile = typeof args.outFile === "string" && args.outFile.length > 0 ? resolve(args.outFile) : undefined;
+    const conv = convertFxToPxGraph(input, {
+      ...(targetW && targetH ? { size: [targetW, targetH] as [number, number] } : {}),
+      ...(typeof args.frames === "number" ? { frames: args.frames } : {}),
+      ...(typeof args.style === "string" && args.style ? { stylePath: args.style } : {}),
+      ...(outFile ? { outFile } : {}),
+    });
+    if (outFile) {
+      mkdirSync(dirname(outFile), { recursive: true });
+      writeFileSync(outFile, conv.graphText, "utf8");
+    }
+    const refPath = outFile ?? input;
+    const c = compileGraphText(conv.graphText, { loadStyle: makeStyleLoader(refPath) });
+    if (!c.graph) return errResult(JSON.stringify({ ok: false, issues: c.issues }, null, 2));
+    const r = renderGraph(c.graph);
+    const sheet = buildContactSheet(r.frames, c.graph.canvas, { theme: "dark", allColorsHex: r.diagnostics.allColorsHex, title: `IMPORT-FX ${basename(input)}` });
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(encodePng(sheet.width, sheet.height, sheet.rgba)).toString("base64") },
+        {
+          type: "text",
+          text: JSON.stringify(
+            { ok: true, input, outFile: outFile ?? null, width: conv.width, height: conv.height, frames: conv.frames, colors: conv.colors, mode: conv.mode },
+            null,
+            2,
+          ),
+        },
+      ],
+    };
+  }
+
+  if (name === "px_compose") {
+    const file = typeof args.file === "string" ? args.file : "";
+    if (!file || !existsSync(file)) return errResult(`ERROR [E_IO] px_compose: シーンファイル "${file}" が見つかりません。`);
+    const compiled = compileSceneText(readFileSync(file, "utf8"));
+    if (!compiled.scene) return errResult(JSON.stringify({ ok: false, issues: compiled.issues }, null, 2));
+    const presetOverride: SceneLightingPreset | undefined =
+      typeof args.preset === "string" && isSceneLightingPreset(args.preset) ? args.preset : undefined;
+    const lookOverride: LookPreset | undefined =
+      typeof args.look === "string" && isLookPreset(args.look) ? args.look : undefined;
+
+    const baseDir = dirname(resolve(file));
+    const loader: SceneAssetLoader = (req) => {
+      const full = isAbsolute(req.graph) ? req.graph : resolve(baseDir, req.graph);
+      if (!existsSync(full)) return { error: `missing ${full}` };
+      const overrides = req.set ? new Map(Object.entries(req.set)) : undefined;
+      const cc = compileGraphText(readFileSync(full, "utf8"), {
+        loadImage: makeImageLoader(full),
+        loadStyle: makeStyleLoader(full),
+        loadGraph: makeGraphLoader(full),
+        basePath: full,
+        ...(req.clip ? { clip: req.clip } : {}),
+        ...(req.variant ? { variant: req.variant } : {}),
+        ...(overrides && overrides.size > 0 ? { overrides } : {}),
+      });
+      if (!cc.graph) return { error: "compile failed" };
+      const rr = renderGraph(cc.graph);
+      return {
+        graphPath: full,
+        width: cc.graph.canvas.width,
+        height: cc.graph.canvas.height,
+        frames: cc.graph.canvas.frames,
+        fps: cc.graph.canvas.fps,
+        loop: cc.graph.canvas.loop,
+        anchor: cc.graph.canvas.anchor,
+        render: rr,
+      };
+    };
+
+    const res = composeScene(compiled.scene, loader, {
+      ...(presetOverride ? { lightingPresetOverride: presetOverride } : {}),
+      ...(lookOverride ? { lookOverride } : {}),
+    });
+    if (res.issues.some((i) => i.severity === "error")) return errResult(JSON.stringify({ ok: false, issues: res.issues }, null, 2));
+    const png = encodePng(res.width, res.height, res.frames[0]!.rgba);
+    if (typeof args.outDir === "string" && args.outDir.length > 0) {
+      const od = resolve(args.outDir);
+      mkdirSync(od, { recursive: true });
+      writeFileSync(join(od, `${stripExt(file)}.png`), png);
+    }
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
+        { type: "text", text: JSON.stringify({ ok: true, file, preset: presetOverride ?? compiled.scene.lighting.preset, stats: res.stats }, null, 2) },
+      ],
+    };
+  }
+
+  if (name === "px_optimize_tiles") {
+    const file = typeof args.file === "string" ? args.file : "";
+    if (!file || !existsSync(file)) return errResult(`ERROR [E_IO] px_optimize_tiles: ファイル "${file}" が見つかりません。`);
+    const loaded = loadInputAsBuffer(file);
+    if ("error" in loaded) return errResult(`ERROR [E_OPTIMIZE] ${loaded.error}`);
+    const cellSize = typeof args.cellSize === "number" ? args.cellSize : 8;
+    const allowFlip = args.allowFlip !== false;
+    const hw = typeof args.hardware === "string" && isRetroHardwareId(args.hardware) ? args.hardware : undefined;
+
+    const vram = optimizeVramTiles(loaded.buf, { cellSize, allowFlipX: allowFlip, allowFlipY: allowFlip });
+    const retro = hw ? validateRetroHardware(loaded.buf, hw) : undefined;
+    const sheet = buildVramContactSheet(loaded.buf, vram, retro, `VRAM ${loaded.name.toUpperCase()}`);
+    const png = encodePng(sheet.width, sheet.height, sheet.rgba);
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              ok: retro ? retro.ok : true,
+              name: loaded.name,
+              totalCells: vram.totalCells,
+              uniqueTiles: vram.uniqueCount,
+              savedTiles: vram.savedCount,
+              savedPercent: vram.savedPercent,
+              flipMatches: vram.flipMatches,
+              reconstructionErrors: vram.reconstructionErrors,
+              ...(retro ? { hardware: retro } : {}),
+            },
+            null,
+            2,
+          ),
+        },
+      ],
+    };
+  }
+
+  if (name === "px_critique") {
+    const file = typeof args.file === "string" ? args.file : "";
+    if (!file) return errResult("ERROR [E_CLI] px_critique: file を指定してください。");
+    if (!existsSync(file)) return errResult(`ERROR [E_IO] ${file}: ファイルが見つかりません。`);
+    const clip = typeof args.clip === "string" && args.clip.length > 0 ? args.clip : undefined;
+    const variant = typeof args.variant === "string" && args.variant.length > 0 ? args.variant : undefined;
+    const direction = typeof args.direction === "string" && isDirection4(args.direction) ? args.direction : undefined;
+
+    const absFile = resolve(file);
+    const compiled = compileGraphText(readFileSync(absFile, "utf8"), {
+      loadImage: makeImageLoader(absFile),
+      loadStyle: makeStyleLoader(absFile),
+      loadGraph: makeGraphLoader(absFile),
+      basePath: absFile,
+      ...(clip ? { clip } : {}),
+      ...(variant ? { variant } : {}),
+      ...(direction ? { direction } : {}),
+    });
+    if (!compiled.graph) {
+      return errResult(JSON.stringify({ ok: false, file, issues: compiled.issues }, null, 2));
+    }
+    const res = renderGraph(compiled.graph);
+    const report = critiqueRender(compiled.graph, res, compiled.issues);
+    const stem = [stripExt(absFile), clip, variant, direction].filter(Boolean).join("-");
+    const sheet = buildCritiqueContactSheet(compiled.graph, res.frames, report, stem);
+    const png = encodePng(sheet.width, sheet.height, sheet.rgba);
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
+        { type: "text", text: JSON.stringify({ ok: true, file: absFile, ...report }, null, 2) },
+      ],
+    };
+  }
+
+  if (name === "px_decompose") {
+    const imagePath = typeof args.image === "string" ? args.image : "";
+    if (!imagePath) return errResult("ERROR [E_CLI] px_decompose: image パスを指定してください。");
+    if (!existsSync(imagePath)) return errResult(`ERROR [E_IO] ${imagePath}: 画像ファイルが見つかりません。`);
+    const outFile = typeof args.outFile === "string" && args.outFile.length > 0 ? resolve(args.outFile) : undefined;
+    const maxRamps = typeof args.maxRamps === "number" ? Math.max(1, Math.min(6, Math.round(args.maxRamps))) : 4;
+    const tile = Boolean(args.tile);
+
+    const absImg = resolve(imagePath);
+    const decoded = decodePng(readFileSync(absImg));
+    const stem = basename(absImg).replace(/\.png$/i, "");
+    const dec = decomposeImageToGraph(decoded, { name: stem, maxRamps, tile });
+    if (outFile) {
+      mkdirSync(dirname(outFile), { recursive: true });
+      writeFileSync(outFile, dec.graphText, "utf8");
+    }
+    const sheet = buildDecomposeComparisonSheet(decoded, dec, stem);
+    const png = encodePng(sheet.width, sheet.height, sheet.rgba);
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              ok: true,
+              image: absImg,
+              ...(outFile ? { outFile } : {}),
+              stats: dec.stats,
+              paramNames: dec.paramNames,
+              rampNames: dec.rampNames,
+              graphText: dec.graphText,
+            },
+            null,
+            2,
+          ),
+        },
+      ],
+    };
+  }
+
+  if (name === "px_export_rom") {
+    const file = typeof args.file === "string" ? args.file : "";
+    const targetRaw = typeof args.target === "string" ? args.target : "";
+    if (!file) return errResult("ERROR [E_CLI] px_export_rom: file を指定してください。");
+    if (!isRomTarget(targetRaw)) {
+      return errResult(`ERROR [E_CLI] px_export_rom: 未対応の target "${targetRaw}" です（指定可能: ${VALID_ROM_TARGETS.join(", ")}）。`);
+    }
+    const loaded = loadInputAsBuffer(file);
+    if ("error" in loaded) return errResult(`ERROR [E_IO] ${file}: ${loaded.error}`);
+    const dedupe = args.dedupe !== false;
+    const rom = exportRomBinary(loaded.buf, { target: targetRaw, name: loaded.name, dedupe });
+    const outDir = typeof args.outDir === "string" && args.outDir.length > 0 ? resolve(args.outDir) : undefined;
+    const writtenFiles: string[] = [];
+    if (outDir) {
+      mkdirSync(outDir, { recursive: true });
+      for (const f of rom.files) {
+        const full = join(outDir, `${loaded.name}${f.suffix}`);
+        if (typeof f.data === "string") writeFileSync(full, f.data, "utf8");
+        else writeFileSync(full, f.data);
+        writtenFiles.push(full);
+      }
+    }
+    const sheet = buildRomContactSheet(loaded.buf, rom, loaded.name);
+    const png = encodePng(sheet.width, sheet.height, sheet.rgba);
+    return {
+      content: [
+        { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
+        {
+          type: "text",
+          text: JSON.stringify(
+            {
+              ok: true,
+              name: loaded.name,
+              target: rom.target,
+              tilesX: rom.tilesX,
+              tilesY: rom.tilesY,
+              totalTiles: rom.totalTiles,
+              uniqueTiles: rom.uniqueTiles,
+              bytesTotal: rom.bytesTotal,
+              summary: rom.summary,
+              ...(writtenFiles.length > 0 ? { files: writtenFiles } : {}),
+            },
+            null,
+            2,
+          ),
+        },
+      ],
+    };
+  }
+
+  if (name === "px_ingest") {
+    const rawInputs = Array.isArray(args.inputs) ? args.inputs.map((x) => String(x)) : [];
+    if (rawInputs.length === 0) {
+      return errResult("ERROR [E_CLI] px_ingest: inputs 配列に PNG パスを 1 件以上指定してください。");
+    }
+    const width = typeof args.width === "number" && args.width > 0 ? Math.round(args.width) : 0;
+    const height = typeof args.height === "number" && args.height > 0 ? Math.round(args.height) : 0;
+    const cellCols = typeof args.cellCols === "number" && args.cellCols >= 1 ? Math.round(args.cellCols) : 1;
+    const cellRows = typeof args.cellRows === "number" && args.cellRows >= 1 ? Math.round(args.cellRows) : 1;
+    const outFile = typeof args.outFile === "string" && args.outFile.trim() ? args.outFile.trim() : undefined;
+    const sampleMode =
+      typeof args.sampleMode === "string" && (PIXELIZE_SAMPLE_MODES as readonly string[]).includes(args.sampleMode)
+        ? (args.sampleMode as PixelizeSampleMode)
+        : "edgeAware";
+    const removeBg =
+      typeof args.removeBg === "string" && (PIXELIZE_BG_MODES as readonly string[]).includes(args.removeBg)
+        ? (args.removeBg as PixelizeBgMode)
+        : "auto";
+    const palettePreset = typeof args.palette === "string" && PALETTE_PRESETS[args.palette] ? args.palette : undefined;
+    const styleFile = typeof args.styleFile === "string" ? args.styleFile : undefined;
+    const maxColors = typeof args.maxColors === "number" && args.maxColors >= 2 ? Math.round(args.maxColors) : 0;
+    const dither =
+      typeof args.dither === "string" && (DITHER_MODES as readonly string[]).includes(args.dither)
+        ? (args.dither as DitherMode)
+        : "none";
+    const stabilize =
+      typeof args.stabilize === "string" && (PIXELIZE_STABILIZE_MODES as readonly string[]).includes(args.stabilize)
+        ? (args.stabilize as PixelizeStabilizeMode)
+        : undefined;
+    const mode = args.mode === "link" ? "link" : "embed";
+
+    try {
+      const res = runIngest({
+        inputs: rawInputs,
+        ...(outFile ? { outFile } : {}),
+        ...(width > 0 && height > 0 ? { size: [width, height] } : {}),
+        ...(cellCols > 1 || cellRows > 1 ? { grid: [cellCols, cellRows] } : {}),
+        sampleMode,
+        removeBg,
+        ...(palettePreset ? { palettePreset } : {}),
+        ...(styleFile ? { styleFile } : {}),
+        ...(maxColors > 0 ? { maxColors } : {}),
+        dither,
+        ...(stabilize ? { stabilize } : {}),
+        mode,
+        layersMode: Boolean(args.layers),
+        autoNormal: args.autoNormal !== false,
+        addOutline: Boolean(args.addOutline),
+      });
+      const rawDecoded = decodePng(readFileSync(resolve(rawInputs[0]!)));
+      const compiledCheck = compileGraphText(res.graphText, {
+        loadImage: makeImageLoader(res.outFile),
+      });
+      const firstFrames = compiledCheck.graph ? renderGraph(compiledCheck.graph).frames : [];
+      const sheet = buildIngestComparisonSheet(
+        rawDecoded,
+        { frames: firstFrames, paletteHexes: res.paletteHexes, stats: res.stats },
+        res.graphText,
+        stripExt(res.outFile),
+        res.outFile,
+      );
+      const png = encodePng(sheet.width, sheet.height, sheet.rgba);
+      return {
+        content: [
+          { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                ok: true,
+                outFile: res.outFile,
+                score: res.score,
+                grade: res.grade,
+                layerCount: res.layerCount,
+                paletteHexes: res.paletteHexes,
+                stats: res.stats,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    } catch (err) {
+      return errResult(`ERROR [E_INGEST] ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  if (name === "px_prompt_pack") {
+    const file = typeof args.file === "string" ? args.file : undefined;
+    const styleFile = typeof args.styleFile === "string" ? args.styleFile : undefined;
+    let refGraph = undefined;
+    let refPngB64: string | undefined;
+
+    if (file) {
+      if (!existsSync(file)) return errResult(`ERROR [E_IO] ${file}: ファイルが見つかりません。`);
+      const compiled = compileGraphText(readFileSync(file, "utf8"), {
+        basePath: resolve(file),
+        loadImage: makeImageLoader(file),
+        loadStyle: makeStyleLoader(file),
+        loadGraph: makeGraphLoader(file),
+      });
+      if (!compiled.graph) return errResult(`ERROR [E_COMPILE] ${file} のコンパイルに失敗しました。`);
+      refGraph = compiled.graph;
+      const rendered = renderGraph(refGraph);
+      const packed = packSheet(rendered.frames, 0, 0, 4);
+      refPngB64 = Buffer.from(encodePng(packed.buffer.width, packed.buffer.height, packed.buffer.rgba)).toString("base64");
+    }
+
+    let styleHexes: string[] | undefined;
+    if (styleFile) {
+      try {
+        styleHexes = extractStylePaletteHexes(styleFile);
+      } catch (err) {
+        return errResult(`ERROR [E_STYLE] ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    const width = typeof args.width === "number" && args.width >= 8 ? Math.round(args.width) : undefined;
+    const height = typeof args.height === "number" && args.height >= 8 ? Math.round(args.height) : undefined;
+    const kind =
+      typeof args.kind === "string" && (PROMPT_ASSET_KINDS as readonly string[]).includes(args.kind)
+        ? (args.kind as PromptAssetKind)
+        : undefined;
+
+    const pack = buildNanoBananaPromptPack({
+      ...(typeof args.subject === "string" ? { subject: args.subject } : {}),
+      ...(kind ? { kind } : {}),
+      ...(width && height ? { size: [width, height] } : {}),
+      ...(typeof args.frames === "number" && args.frames >= 1 ? { frames: Math.round(args.frames) } : {}),
+      ...(typeof args.model === "string" ? { model: args.model } : {}),
+      ...(styleHexes ? { paletteHexes: styleHexes } : {}),
+      ...(typeof args.palette === "string" ? { palettePreset: args.palette } : {}),
+      background: args.background === "chroma" ? "chroma" : "transparent",
+      decomposeLayers: Boolean(args.decomposeLayers),
+      ...(refGraph ? { referenceGraph: refGraph } : {}),
+    });
+
+    const content: McpContent[] = [];
+    if (refPngB64) content.push({ type: "image", mimeType: "image/png", data: refPngB64 });
+    content.push({ type: "text", text: JSON.stringify({ ok: true, ...pack }, null, 2) });
+    return { content };
+  }
+
+  if (name === "px_scene_inspect") {
+    const file = typeof args.file === "string" ? args.file : "";
+    if (!file) return errResult("ERROR [E_CLI] px_scene_inspect: file を指定してください。");
+    if (!existsSync(file)) return errResult(`ERROR [E_IO] ${file}: ファイルが見つかりません。`);
+    const absScene = resolve(file);
+    const compiled = compileSceneText(readFileSync(absScene, "utf8"));
+    if (!compiled.scene) {
+      return errResult(`ERROR [E_SCENE] ${JSON.stringify(compiled.issues)}`);
+    }
+    const sc = compiled.scene;
+    const summary = {
+      ok: true,
+      file: absScene,
+      canvas: sc.canvas,
+      parallaxCount: sc.parallax ? 1 : 0,
+      foregroundCount: sc.foreground?.length ?? 0,
+      tilemapsCount: sc.tilemaps.length,
+      entities: sc.entities.map((e, idx) => ({ index: idx, id: e.id, graph: e.graph, x: e.x, y: e.y })),
+      lighting: {
+        preset: sc.lighting?.preset ?? "day",
+        lightsCount: sc.lighting?.lights.length ?? 0,
+        contactShadows: Boolean(sc.lighting?.contactShadows),
+        castShadows: Boolean(sc.lighting?.castShadows),
+        paletteLock: sc.lighting?.paletteLock ?? null,
+      },
+      atmosphere: {
+        godrays: Boolean(sc.atmosphere?.godrays),
+        parallaxFog: Boolean(sc.atmosphere?.parallaxFog),
+        waterReflection: Boolean(sc.waterReflection),
+      },
+      weather: sc.weather ? { mode: sc.weather.mode, lightning: Boolean(sc.weather.lightning) } : null,
+      chromatic: sc.chromatic ?? null,
+      issues: compiled.issues,
+    };
+
+    const content: McpContent[] = [];
+    if (args.renderPreview !== false) {
+      const baseDir = dirname(absScene);
+      const loader: SceneAssetLoader = (req) => {
+        const full = isAbsolute(req.graph) ? req.graph : resolve(baseDir, req.graph);
+        if (!existsSync(full)) return { error: `missing ${full}` };
+        const overrides = req.set ? new Map(Object.entries(req.set)) : undefined;
+        const cc = compileGraphText(readFileSync(full, "utf8"), {
+          loadImage: makeImageLoader(full),
+          loadStyle: makeStyleLoader(full),
+          loadGraph: makeGraphLoader(full),
+          basePath: full,
+          ...(req.clip ? { clip: req.clip } : {}),
+          ...(req.variant ? { variant: req.variant } : {}),
+          ...(overrides && overrides.size > 0 ? { overrides } : {}),
+        });
+        if (!cc.graph) return { error: "compile failed" };
+        const rr = renderGraph(cc.graph);
+        return {
+          graphPath: full,
+          width: cc.graph.canvas.width,
+          height: cc.graph.canvas.height,
+          frames: cc.graph.canvas.frames,
+          fps: cc.graph.canvas.fps,
+          loop: cc.graph.canvas.loop,
+          anchor: cc.graph.canvas.anchor,
+          render: rr,
+        };
+      };
+      const preset = typeof args.preset === "string" && isSceneLightingPreset(args.preset) ? (args.preset as SceneLightingPreset) : undefined;
+      const paletteLock = typeof args.paletteLock === "string" && PALETTE_PRESETS[args.paletteLock] ? args.paletteLock : undefined;
+      const composed = composeScene(sc, loader, {
+        ...(preset ? { lightingPresetOverride: preset } : {}),
+        ...(paletteLock ? { paletteLockOverride: paletteLock } : {}),
+      });
+      if (composed.frames.length > 0) {
+        const f0 = composed.frames[0]!;
+        const png = encodePng(f0.width, f0.height, f0.rgba);
+        content.push({ type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") });
+      }
+    }
+    content.push({ type: "text", text: JSON.stringify(summary, null, 2) });
+    return { content };
+  }
+
+  return errResult(`未知のツール "${name}" です。`);
+}
+
+function readResource(uri: string): { contents: Array<{ uri: string; mimeType: string; text: string }> } | null {
+  if (uri === "pxgraph://nodes") {
+    return { contents: [{ uri, mimeType: "text/markdown", text: formatNodesMarkdown() }] };
+  }
+  if (uri === "pxgraph://skill") {
+    const p = findRepoAsset("skills/pxgraph/SKILL.md");
+    if (!p) return null;
+    return { contents: [{ uri, mimeType: "text/markdown", text: readFileSync(p, "utf8") }] };
+  }
+  if (uri === "pxgraph://format") {
+    const p = findRepoAsset("skills/pxgraph/format.md");
+    if (!p) return null;
+    return { contents: [{ uri, mimeType: "text/markdown", text: readFileSync(p, "utf8") }] };
+  }
+  return null;
+}
+
+/** 単一の MCP JSON-RPC 2.0 リクエストを処理する（テストや stdio ループから共通利用）。 */
+export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse | null {
+  const hasId = req.id !== undefined;
+  const id = req.id ?? null;
+
+  // 通知（id なし）にはレスポンスを返さない
+  if (!hasId || req.method.startsWith("notifications/")) {
+    return null;
+  }
+
+  if (req.method === "initialize") {
+    const clientVersion =
+      typeof req.params?.protocolVersion === "string" ? req.params.protocolVersion : "2024-11-05";
+    return {
+      jsonrpc: "2.0",
+      id,
+      result: {
+        protocolVersion: clientVersion,
+        capabilities: {
+          tools: {},
+          resources: {},
+        },
+        serverInfo: SERVER_INFO,
+      },
+    };
+  }
+
+  if (req.method === "ping") {
+    return { jsonrpc: "2.0", id, result: {} };
+  }
+
+  if (req.method === "tools/list") {
+    return { jsonrpc: "2.0", id, result: { tools: TOOL_DEFINITIONS } };
+  }
+
+  if (req.method === "tools/call") {
+    const toolName = typeof req.params?.name === "string" ? req.params.name : "";
+    const toolArgs =
+      req.params?.arguments && typeof req.params.arguments === "object" && !Array.isArray(req.params.arguments)
+        ? (req.params.arguments as Record<string, unknown>)
+        : {};
+    if (!toolName) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32602, message: "tools/call には name が必要です。" },
+      };
+    }
+    try {
+      const result = callTool(toolName, toolArgs);
+      return { jsonrpc: "2.0", id, result };
+    } catch (err) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        result: errResult(`内部エラー: ${err instanceof Error ? err.message : String(err)}`),
+      };
+    }
+  }
+
+  if (req.method === "resources/list") {
+    return { jsonrpc: "2.0", id, result: { resources: RESOURCE_DEFINITIONS } };
+  }
+
+  if (req.method === "resources/read") {
+    const uri = typeof req.params?.uri === "string" ? req.params.uri : "";
+    const data = readResource(uri);
+    if (!data) {
+      return {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32602, message: `リソース "${uri}" が見つかりません。` },
+      };
+    }
+    return { jsonrpc: "2.0", id, result: data };
+  }
+
+  return {
+    jsonrpc: "2.0",
+    id,
+    error: { code: -32601, message: `未対応のメソッド "${req.method}" です。` },
+  };
+}
+
+/**
+ * `pxgraph mcp` — Stdio MCP サーバーを起動する。
+ * 改行区切り JSON-RPC（MCP 標準 stdio）と Content-Length ヘッダ形式の両方を自動判別して応答する。
+ */
+export async function cmdMcp(): Promise<number> {
+  return await new Promise<number>((resolveExit) => {
+    let buffer = Buffer.alloc(0);
+
+    const writeMessage = (resp: JsonRpcResponse, framed: boolean) => {
+      const body = JSON.stringify(resp);
+      if (framed) {
+        const byteLen = Buffer.byteLength(body, "utf8");
+        process.stdout.write(`Content-Length: ${byteLen}\r\n\r\n${body}`);
+      } else {
+        process.stdout.write(body + "\n");
+      }
+    };
+
+    const dispatchRaw = (rawJson: string, framed: boolean) => {
+      const trimmed = rawJson.trim();
+      if (!trimmed) return;
+      let parsed: JsonRpcRequest;
+      try {
+        parsed = JSON.parse(trimmed) as JsonRpcRequest;
+      } catch (err) {
+        writeMessage(
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32700, message: `JSON パースエラー: ${err instanceof Error ? err.message : String(err)}` },
+          },
+          framed,
+        );
+        return;
+      }
+      const resp = handleMcpRequest(parsed);
+      if (resp) writeMessage(resp, framed);
+    };
+
+    const drain = () => {
+      for (;;) {
+        // 先頭の空白・改行をスキップ
+        let start = 0;
+        while (start < buffer.length && (buffer[start] === 0x0a || buffer[start] === 0x0d || buffer[start] === 0x20 || buffer[start] === 0x09)) {
+          start++;
+        }
+        if (start > 0) buffer = buffer.subarray(start);
+        if (buffer.length === 0) break;
+
+        // Content-Length ヘッダ方式の判定
+        const prefix = buffer.subarray(0, Math.min(32, buffer.length)).toString("ascii");
+        if (prefix.toLowerCase().startsWith("content-length:")) {
+          const sepIdx = buffer.indexOf("\r\n\r\n");
+          if (sepIdx === -1) break;
+          const headerText = buffer.subarray(0, sepIdx).toString("ascii");
+          const m = headerText.match(/content-length:\s*(\d+)/i);
+          if (!m) {
+            buffer = buffer.subarray(sepIdx + 4);
+            continue;
+          }
+          const len = Number(m[1]);
+          const bodyStart = sepIdx + 4;
+          if (buffer.length < bodyStart + len) break;
+          const bodyStr = buffer.subarray(bodyStart, bodyStart + len).toString("utf8");
+          buffer = buffer.subarray(bodyStart + len);
+          dispatchRaw(bodyStr, true);
+          continue;
+        }
+
+        // 改行区切り JSON-RPC（MCP 2024-11-05 標準）
+        const nlIdx = buffer.indexOf(0x0a);
+        if (nlIdx === -1) break;
+        const line = buffer.subarray(0, nlIdx).toString("utf8");
+        buffer = buffer.subarray(nlIdx + 1);
+        dispatchRaw(line, false);
+      }
+    };
+
+    process.stdin.on("data", (chunk: Buffer | string) => {
+      const b = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+      buffer = Buffer.concat([buffer, b]);
+      drain();
+    });
+
+    process.stdin.on("end", () => {
+      // 末尾改行なしメッセージも処理
+      if (buffer.length > 0) {
+        const rem = buffer.toString("utf8").trim();
+        if (rem.startsWith("{")) dispatchRaw(rem, false);
+      }
+      resolveExit(0);
+    });
+
+    process.stdin.on("error", () => resolveExit(0));
+  });
+}

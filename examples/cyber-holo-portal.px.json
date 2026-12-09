@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "description": "64x64 8F サイバー・ホログラム次元ゲート（Phase 26: xform.displace 渦巻き＆衝撃波レンズ屈折 + pixel.chromatic ホログラム走査線＆RGB色収差 + pattern.ornament 発光回路クリップ彫刻 + vfx.rune 六芒星コア + pixel.bloom + pixel.rimlight）",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 8,
+    "fps": 10,
+    "loop": true,
+    "tile": false,
+    "anchor": [32, 60]
+  },
+  "params": {
+    "holoColor": { "type": "color", "value": "#40e0ff", "label": "ホログラム・次元光色" },
+    "accentColor": { "type": "color", "value": "#d854ff", "label": "次元渦・逆光色" },
+    "frameColor": { "type": "color", "value": "#54627e", "label": "ゲート装甲色" }
+  },
+  "palette": {
+    "shadowAnchor": "#101226",
+    "lightAnchor": "#f2fcff",
+    "ink": "#0e0c1e",
+    "frame": "bridgeRamp($frameColor, 4, @shadowAnchor, @lightAnchor, 0.20, 0.80)",
+    "holo": "oklchRamp($holoColor, 4, -16, 10, 0.34, 0.98)",
+    "accent": "oklchRamp($accentColor, 4, -18, 12, 0.32, 0.96)"
+  },
+  "variants": {
+    "neonPink": {
+      "holoColor": "#ff4eb8",
+      "accentColor": "#44e2ff",
+      "frameColor": "#484464"
+    },
+    "matrix": {
+      "holoColor": "#44f288",
+      "accentColor": "#b4ff54",
+      "frameColor": "#445c58"
+    }
+  },
+  "nodes": {
+    "portalDisc": {
+      "type": "draw.ellipse",
+      "x": 12,
+      "y": 11,
+      "w": 40,
+      "h": 40,
+      "color": "@shadowAnchor",
+      "height": 140
+    },
+    "vortexRune": {
+      "type": "vfx.rune",
+      "style": "hex",
+      "cx": 32,
+      "cy": 31,
+      "radius": 17,
+      "points": 6,
+      "spin": 1,
+      "innerSpin": -1,
+      "squashY": 1.0,
+      "pulse": 0.22,
+      "ramp": "@accent",
+      "emissive": 225,
+      "seed": 7
+    },
+    "riftBase": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "portalDisc" },
+        { "in": "vortexRune" }
+      ]
+    },
+    "riftVortex": {
+      "type": "xform.displace",
+      "in": "riftBase",
+      "mode": "vortex",
+      "cx": 32,
+      "cy": 31,
+      "strength": "3.6 + 1.4 * sin(t * TAU)",
+      "radius": 19,
+      "speed": 1,
+      "preserveAlpha": true
+    },
+    "riftShock": {
+      "type": "xform.displace",
+      "in": "riftVortex",
+      "mode": "shockwave",
+      "cx": 32,
+      "cy": 31,
+      "strength": 2.4,
+      "radius": 19,
+      "ringWidth": 5,
+      "progress": "t",
+      "speed": 1,
+      "preserveAlpha": true
+    },
+    "holoCrystal": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "polygon", "points": [[32, 18], [40, 31], [32, 44], [24, 31]] },
+        { "kind": "ring", "op": "union", "pos": [32, 31], "r": 12, "r2": 1.6 }
+      ],
+      "ramp": "@holo",
+      "profile": "ridge",
+      "bevelPx": 2.5,
+      "height": 210,
+      "writeNormal": true
+    },
+    "holoShaded": {
+      "type": "pixel.shade",
+      "in": "holoCrystal",
+      "light": [-0.5, -0.7],
+      "materials": { "@holo": "gem" },
+      "snapLightsToPalette": true
+    },
+    "holoFx": {
+      "type": "pixel.chromatic",
+      "in": "holoShaded",
+      "mode": "hologram",
+      "amount": 1.5,
+      "strength": 0.85,
+      "scanlines": 0.45,
+      "tint": "$holoColor",
+      "glitchBands": 6,
+      "speed": 1,
+      "preserveAlpha": true,
+      "snapToPalette": true,
+      "dither": "none",
+      "emissive": 235,
+      "seed": 5
+    },
+    "gateFrame": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "ring", "pos": [32, 31], "r": 23, "r2": 4.2 },
+        { "kind": "roundedBox", "op": "union", "pos": [32, 54], "size": [34, 8], "r2": 2.2 },
+        { "kind": "roundedBox", "op": "union", "pos": [32, 7], "size": [14, 5], "r2": 1.5 },
+        { "kind": "roundedBox", "op": "union", "pos": [8, 31], "size": [5, 14], "r2": 1.5 },
+        { "kind": "roundedBox", "op": "union", "pos": [56, 31], "size": [5, 14], "r2": 1.5 }
+      ],
+      "ramp": "@frame",
+      "profile": "bevel",
+      "bevelPx": 2.5,
+      "height": 225,
+      "writeNormal": true
+    },
+    "circuitRelief": {
+      "type": "pattern.ornament",
+      "style": "circuit",
+      "symmetry": "xy",
+      "scale": 11,
+      "thickness": 1.15,
+      "density": 0.68,
+      "border": false,
+      "ramp": "@holo",
+      "emissive": 210,
+      "height": 236,
+      "writeNormal": true,
+      "seed": 9
+    },
+    "gateWithCircuit": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "gateFrame" },
+        { "in": "circuitRelief", "mode": "clip" }
+      ]
+    },
+    "gateShaded": {
+      "type": "pixel.shade",
+      "in": "gateWithCircuit",
+      "light": [-0.55, -0.72],
+      "ao": 0.42,
+      "dither": "blueNoise",
+      "materials": { "@frame": "chrome", "@holo": "gem" },
+      "bounceDir": [0, 0.8],
+      "bounceColor": "@holo[1]",
+      "bounceStrength": 0.26,
+      "snapLightsToPalette": true
+    },
+    "gateCreased": {
+      "type": "pixel.crease",
+      "in": "gateShaded",
+      "mode": "selective",
+      "shadowSideOnly": true,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "assembled": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "riftShock" },
+        { "in": "holoFx" },
+        { "in": "gateCreased" }
+      ]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "assembled",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "rimmed": {
+      "type": "pixel.rimlight",
+      "in": "outlined",
+      "light": [0.85, -0.52],
+      "color": "@accent[2]",
+      "strength": 0.78,
+      "rimWidth": 1,
+      "spread": 0.42,
+      "skipOutline": true,
+      "softenOutline": true,
+      "emissive": 110,
+      "snapToPalette": true
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "rimmed",
+      "source": "emissive",
+      "radius": 2,
+      "intensity": 0.6,
+      "starLength": 0,
+      "tint": "@holo[2]",
+      "insideOnly": true,
+      "dither": "none",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleanedDoubles": {
+      "type": "pixel.cleanup",
+      "in": "bloomed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cleanedDoubles",
+      "removeOrphans": true,
+      "cleanDoubles": false
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

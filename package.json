@@ -1,0 +1,25 @@
+{
+  "name": "pxgraph-workspace",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs && node scripts/typecheck.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
+    "test": "node scripts/build.mjs && node scripts/typecheck.mjs && vitest run",
+    "pxgraph": "node scripts/build.mjs --if-stale && node packages/cli/dist/pxgraph.js",
+    "docs:nodes": "node scripts/build.mjs --if-stale && node packages/cli/dist/pxgraph.js nodes --markdown > docs/NODES.md",
+    "skill:sync": "node scripts/sync-skill.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "esbuild": "^0.28.2",
+    "playwright": "1.65.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}

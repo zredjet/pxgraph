@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "description": "16x16 の木製宝箱アイコン（pattern.wood マスク合成・金具・鍵穴のレシピ）",
+  "canvas": { "size": [16, 16], "frames": 1, "fps": 8, "loop": false, "tile": false },
+  "palette": {
+    "ink": "#181425",
+    "wood": ["#4a2a1e", "#7a442c", "#a8643e", "#d48d5a"],
+    "gold": ["#7a481b", "#c9852e", "#f7c74a", "#fff3a6"],
+    "seam": "#2c1816"
+  },
+  "params": {
+    "woodTint": { "type": "color", "value": "#a8643e", "label": "木材の色" }
+  },
+  "nodes": {
+    "woodRaw": {
+      "type": "pattern.wood",
+      "plankSize": 3,
+      "mortar": 1,
+      "direction": "h",
+      "grain": 0.4,
+      "joints": false,
+      "ramp": "ramp($woodTint, 4, -12, 12, 0.16, 0.68)",
+      "mortarColor": "@seam",
+      "offset": [0, 1],
+      "seed": 3
+    },
+    "boxMask": { "type": "draw.rect", "x": 2, "y": 4, "w": 12, "h": 10, "radius": 1, "color": "#ffffff" },
+    "woodBox": { "type": "composite.layers", "layers": ["woodRaw", { "in": "boxMask", "mode": "mask" }] },
+    "lidArch": { "type": "draw.rect", "x": 2, "y": 4, "w": 12, "h": 4, "radius": 1, "ramp": "@wood", "profile": "cylinderH", "height": 215 },
+    "lidGap": { "type": "draw.rect", "x": 2, "y": 8, "w": 12, "h": 1, "color": "@seam", "height": 40 },
+    "bandL": { "type": "draw.rect", "x": 4, "y": 4, "w": 2, "h": 10, "ramp": "@gold", "profile": "bevel", "bevelPx": 1, "height": 230 },
+    "bandR": { "type": "draw.rect", "x": 10, "y": 4, "w": 2, "h": 10, "ramp": "@gold", "profile": "bevel", "bevelPx": 1, "height": 230 },
+    "rimTop": { "type": "draw.rect", "x": 3, "y": 4, "w": 10, "h": 1, "ramp": "@gold", "profile": "flat", "height": 235 },
+    "lockPlate": { "type": "draw.rect", "x": 7, "y": 7, "w": 2, "h": 3, "ramp": "@gold", "profile": "bevel", "bevelPx": 1, "height": 245 },
+    "keyhole": { "type": "draw.grid", "x": 7, "y": 8, "rows": ["kk", ".k"], "legend": { "k": "@ink" } },
+    "merged": {
+      "type": "composite.layers",
+      "layers": ["woodBox", "lidArch", "lidGap", "bandL", "bandR", "rimTop", "lockPlate", "keyhole"]
+    },
+    "shaded": { "type": "pixel.shade", "in": "merged", "light": [-1, -1], "ambient": 0.54, "strength": 1.0 },
+    "lined": { "type": "pixel.outline", "in": "shaded", "mode": "selective", "connectivity": 4, "snapToPalette": true, "color": "@ink" },
+    "shine": { "type": "pixel.patch", "in": "lined", "pixels": [[4, 4, "@gold[3]"], [7, 7, "@gold[3]"]] },
+    "out": { "type": "output.sheet", "in": "shine" }
+  }
+}

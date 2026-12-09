@@ -1,0 +1,512 @@
+// `pxgraph build [pxgraph.config.json]` — プロジェクト設定による一括アセットビルド（Phase 4）。
+// 複数の export / pack ターゲットを一括実行し、--watch でファイル変更を検知して自動再ビルドする。
+
+import {
+  compileGraphText,
+  packSheet,
+  parseJson,
+  renderGraph,
+  type ImageLoader,
+  type JsonObject,
+  type JsonValue,
+  type PixelBuffer,
+} from "@pxgraph/core";
+import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import {
+  CODEGEN_TARGETS,
+  defaultCodegenFileName,
+  generateCatalogCode,
+  type CodegenTarget,
+} from "./codegen";
+import {
+  EXPORT_FORMATS,
+  buildManifestJson,
+  detectPixelMetadata,
+  findGodotProject,
+  writeEngineExport,
+  type ExportAssetSheet,
+  type ExportClipSpec,
+  type ExportFormat,
+  type ExportManifestEntry,
+} from "./export";
+import { formatIssues } from "./format";
+import { makeGraphLoader, makeStyleLoader } from "./loaders";
+import { expandGraphPaths, runPack } from "./pack";
+import { decodePng, encodePng } from "./png";
+
+interface BuildTarget {
+  name: string;
+  kind: "export" | "pack";
+  inputs: string[];
+  out: string;
+  format: ExportFormat;
+  atlas: string;
+  dedupe: boolean;
+  padding: number;
+  powerOfTwo: boolean;
+  maxSize: number;
+  allClips: boolean;
+  allVariants: boolean;
+  splitSlots: boolean;
+  exportParallax: boolean;
+  manifest?: string;
+  codegen: CodegenTarget | null;
+  codegenOut?: string;
+}
+
+interface BuildConfig {
+  configPath: string;
+  baseDir: string;
+  targets: BuildTarget[];
+}
+
+function isObj(v: JsonValue | undefined): v is JsonObject {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function makeImageLoader(graphPath: string): ImageLoader {
+  const baseDir = dirname(resolve(graphPath));
+  return (relPath: string) => {
+    const full = isAbsolute(relPath) ? relPath : resolve(baseDir, relPath);
+    if (!existsSync(full)) return { error: `ファイルが見つかりません（${full}）` };
+    try {
+      return decodePng(readFileSync(full));
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  };
+}
+
+function stripExt(filePath: string): string {
+  const base = basename(filePath);
+  if (base.endsWith(".px.json")) return base.slice(0, -".px.json".length);
+  if (base.endsWith(".json")) return base.slice(0, -".json".length);
+  return base;
+}
+
+function parseBuildConfig(configPath: string): BuildConfig {
+  const abs = resolve(configPath);
+  if (!existsSync(abs)) {
+    throw new Error(`設定ファイル "${configPath}" が見つかりません。pxgraph.config.json を作成してください。`);
+  }
+  const parsed = parseJson(readFileSync(abs, "utf8"));
+  if (!parsed.value || !isObj(parsed.value)) {
+    throw new Error(`${configPath}: JSON オブジェクトで書いてください。`);
+  }
+  const root = parsed.value;
+  if (root.version !== 1) {
+    throw new Error(`${configPath}: "version": 1 が必要です。`);
+  }
+  if (!Array.isArray(root.targets) || root.targets.length === 0) {
+    throw new Error(`${configPath}: targets に 1 つ以上のビルドターゲットを書いてください。`);
+  }
+  const baseDir = dirname(abs);
+  const targets: BuildTarget[] = root.targets.map((raw, idx) => {
+    if (!isObj(raw)) throw new Error(`targets[${idx}] はオブジェクトで書きます。`);
+    const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim() : `target-${idx + 1}`;
+    const kind = raw.kind === "pack" || raw.kind === "export" ? raw.kind : "export";
+    if (!Array.isArray(raw.inputs) || raw.inputs.length === 0 || !raw.inputs.every((x): x is string => typeof x === "string")) {
+      throw new Error(`targets[${idx}].inputs にはパスの配列を書いてください。`);
+    }
+    if (typeof raw.out !== "string" || !raw.out.trim()) {
+      throw new Error(`targets[${idx}].out に出力フォルダを書いてください。`);
+    }
+    const fmt = typeof raw.format === "string" && (EXPORT_FORMATS as readonly string[]).includes(raw.format)
+      ? (raw.format as ExportFormat)
+      : kind === "pack"
+        ? "texturepacker"
+        : "sheet";
+    const cg =
+      typeof raw.codegen === "string" && (CODEGEN_TARGETS as readonly string[]).includes(raw.codegen)
+        ? (raw.codegen as CodegenTarget)
+        : null;
+    return {
+      name,
+      kind,
+      inputs: raw.inputs.map((p) => resolve(baseDir, p)),
+      out: resolve(baseDir, raw.out),
+      format: fmt,
+      atlas: typeof raw.atlas === "string" && raw.atlas.trim() ? raw.atlas.trim() : name,
+      dedupe: raw.dedupe === true,
+      padding: typeof raw.padding === "number" ? Math.max(0, Math.round(raw.padding)) : 1,
+      powerOfTwo: raw.powerOfTwo === true,
+      maxSize: typeof raw.maxSize === "number" ? Math.max(64, Math.min(4096, Math.round(raw.maxSize))) : 2048,
+      allClips: raw.allClips === true,
+      allVariants: raw.allVariants === true,
+      splitSlots: raw.splitSlots === true,
+      exportParallax: raw.exportParallax === true,
+      manifest: typeof raw.manifest === "string" ? raw.manifest : undefined,
+      codegen: cg,
+      codegenOut: typeof raw.codegenOut === "string" ? raw.codegenOut : undefined,
+    };
+  });
+
+  return { configPath: abs, baseDir, targets };
+}
+
+function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean): { count: number; warnings: number } {
+  const files = expandGraphPaths(target.inputs);
+  const entries: ExportManifestEntry[] = [];
+  let warnings = 0;
+
+  for (const filePath of files) {
+    const text = readFileSync(filePath, "utf8");
+    const rawJson = parseJson(text).value;
+    const loader = makeImageLoader(filePath);
+    const styleLoader = makeStyleLoader(filePath);
+    const graphLoader = makeGraphLoader(filePath);
+    const absPath = resolve(filePath);
+    const baseName = stripExt(filePath);
+    const relSource = relative(baseDir, filePath).replace(/\\/g, "/");
+
+    const probe = compileGraphText(text, { loadImage: loader, loadStyle: styleLoader, loadGraph: graphLoader, basePath: absPath });
+    if (!probe.graph) throw new Error(`${filePath} の検証失敗:\n${formatIssues(probe.issues)}`);
+    const meta = detectPixelMetadata(probe.graph, rawJson);
+
+    const variantList: Array<string | undefined> =
+      target.allVariants && probe.graph.variants.size > 0 ? [...probe.graph.variants.keys()] : [undefined];
+
+    for (const vName of variantList) {
+      const assetName = vName ? `${baseName}_${vName}` : baseName;
+
+      if (target.allClips && probe.graph.clips.size > 0) {
+        const allFrames: PixelBuffer[] = [];
+        const allNormals: PixelBuffer[] = [];
+        const allEmissives: PixelBuffer[] = [];
+        const allSpeculars: PixelBuffer[] = [];
+        const clips: ExportClipSpec[] = [];
+        let hasNormal = false;
+        let hasEmissive = false;
+        let hasSpecular = false;
+        let scale = 1;
+        let padPx = 0;
+
+        for (const [cName, cDef] of probe.graph.clips) {
+          const c = compileGraphText(text, {
+            loadImage: loader,
+            loadStyle: styleLoader,
+            loadGraph: graphLoader,
+            basePath: absPath,
+            clip: cName,
+            ...(vName ? { variant: vName } : {}),
+          });
+          if (!c.graph) throw new Error(`${filePath} (${cName}) の検証失敗`);
+          const r = renderGraph(c.graph);
+          warnings += c.issues.filter((i) => i.severity === "warning").length + r.diagnostics.warnings.length;
+          scale = r.sheet.scale;
+          padPx = r.sheet.paddingPx;
+          const from = allFrames.length;
+          allFrames.push(...r.frames);
+          if (r.normalFrames) {
+            hasNormal = true;
+            allNormals.push(...r.normalFrames);
+          }
+          if (r.emissiveFrames) {
+            hasEmissive = true;
+            allEmissives.push(...r.emissiveFrames);
+          }
+          if (r.specularFrames) {
+            hasSpecular = true;
+            allSpeculars.push(...r.specularFrames);
+          }
+          clips.push({ name: cName, from, to: allFrames.length - 1, fps: cDef.fps, loop: cDef.loop });
+        }
+
+        const packed = packSheet(allFrames, 0, padPx, scale);
+        const png = encodePng(packed.buffer.width, packed.buffer.height, packed.buffer.rgba);
+        const normalPng =
+          hasNormal && allNormals.length === allFrames.length
+            ? (() => {
+                const pn = packSheet(allNormals, 0, padPx, scale);
+                return encodePng(pn.buffer.width, pn.buffer.height, pn.buffer.rgba);
+              })()
+            : undefined;
+        const emissivePng =
+          hasEmissive && allEmissives.length === allFrames.length
+            ? (() => {
+                const pe = packSheet(allEmissives, 0, padPx, scale);
+                return encodePng(pe.buffer.width, pe.buffer.height, pe.buffer.rgba);
+              })()
+            : undefined;
+        const specularPng =
+          hasSpecular && allSpeculars.length === allFrames.length
+            ? (() => {
+                const ps = packSheet(allSpeculars, 0, padPx, scale);
+                return encodePng(ps.buffer.width, ps.buffer.height, ps.buffer.rgba);
+              })()
+            : undefined;
+
+        const sheet: ExportAssetSheet = {
+          name: assetName,
+          source: relSource,
+          png,
+          ...(normalPng ? { normalPng } : {}),
+          ...(emissivePng ? { emissivePng } : {}),
+          ...(specularPng ? { specularPng } : {}),
+          width: packed.buffer.width,
+          height: packed.buffer.height,
+          frameWidth: probe.graph.canvas.width * scale,
+          frameHeight: probe.graph.canvas.height * scale,
+          scale,
+          fps: probe.graph.canvas.fps,
+          loop: probe.graph.canvas.loop,
+          tile: probe.graph.canvas.tile,
+          anchorPx: probe.graph.canvas.anchor,
+          rects: packed.rects,
+          clips,
+          ...meta,
+        };
+        const res = writeEngineExport(sheet, target.out, target.format);
+        entries.push(res.entry);
+      } else {
+        const c = vName ? compileGraphText(text, { loadImage: loader, loadStyle: styleLoader, loadGraph: graphLoader, basePath: absPath, variant: vName }) : probe;
+        if (!c.graph) throw new Error(`${filePath} の検証失敗`);
+        const r = renderGraph(c.graph);
+        warnings += c.issues.filter((i) => i.severity === "warning").length + r.diagnostics.warnings.length;
+        const png = encodePng(r.sheet.buffer.width, r.sheet.buffer.height, r.sheet.buffer.rgba);
+        const normalPng =
+          r.sheet.normal && r.sheet.normalBuffer
+            ? encodePng(r.sheet.normalBuffer.width, r.sheet.normalBuffer.height, r.sheet.normalBuffer.rgba)
+            : undefined;
+        const emissivePng =
+          r.sheet.emissive && r.sheet.emissiveBuffer
+            ? encodePng(r.sheet.emissiveBuffer.width, r.sheet.emissiveBuffer.height, r.sheet.emissiveBuffer.rgba)
+            : undefined;
+        const specularPng =
+          r.sheet.specular && r.sheet.specularBuffer
+            ? encodePng(r.sheet.specularBuffer.width, r.sheet.specularBuffer.height, r.sheet.specularBuffer.rgba)
+            : undefined;
+        const sheet: ExportAssetSheet = {
+          name: assetName,
+          source: relSource,
+          png,
+          ...(normalPng ? { normalPng } : {}),
+          ...(emissivePng ? { emissivePng } : {}),
+          ...(specularPng ? { specularPng } : {}),
+          width: r.sheet.buffer.width,
+          height: r.sheet.buffer.height,
+          frameWidth: c.graph.canvas.width * r.sheet.scale,
+          frameHeight: c.graph.canvas.height * r.sheet.scale,
+          scale: r.sheet.scale,
+          fps: c.graph.canvas.fps,
+          loop: c.graph.canvas.loop,
+          tile: c.graph.canvas.tile,
+          anchorPx: c.graph.canvas.anchor,
+          rects: r.sheet.rects,
+          ...meta,
+        };
+        const res = writeEngineExport(sheet, target.out, target.format);
+        entries.push(res.entry);
+
+        // Phase 10: モジュラースロット分割書き出し（pxgraph.config.json の splitSlots: true）
+        if (target.splitSlots && r.slots && r.slots.length > 0) {
+          const slotsDir = join(target.out, "slots");
+          mkdirSync(slotsDir, { recursive: true });
+          const slotList: Array<{
+            name: string;
+            z: number;
+            sheet: string;
+            normal?: string;
+            emissive?: string;
+            specular?: string;
+          }> = [];
+          for (const sl of r.slots) {
+            const packedS = packSheet(sl.frames, r.sheet.columns, r.sheet.paddingPx, r.sheet.scale);
+            const sFile = `${assetName}_${sl.name}.sheet.png`;
+            writeFileSync(join(slotsDir, sFile), encodePng(packedS.buffer.width, packedS.buffer.height, packedS.buffer.rgba));
+            const item: (typeof slotList)[number] = { name: sl.name, z: sl.z, sheet: `slots/${sFile}` };
+            if (sl.normalFrames) {
+              const pn = packSheet(sl.normalFrames, r.sheet.columns, r.sheet.paddingPx, r.sheet.scale);
+              const nFile = `${assetName}_${sl.name}.normal.png`;
+              writeFileSync(join(slotsDir, nFile), encodePng(pn.buffer.width, pn.buffer.height, pn.buffer.rgba));
+              item.normal = `slots/${nFile}`;
+            }
+            if (sl.emissiveFrames) {
+              const pe = packSheet(sl.emissiveFrames, r.sheet.columns, r.sheet.paddingPx, r.sheet.scale);
+              const eFile = `${assetName}_${sl.name}.emissive.png`;
+              writeFileSync(join(slotsDir, eFile), encodePng(pe.buffer.width, pe.buffer.height, pe.buffer.rgba));
+              item.emissive = `slots/${eFile}`;
+            }
+            if (sl.specularFrames) {
+              const ps = packSheet(sl.specularFrames, r.sheet.columns, r.sheet.paddingPx, r.sheet.scale);
+              const spFile = `${assetName}_${sl.name}.specular.png`;
+              writeFileSync(join(slotsDir, spFile), encodePng(ps.buffer.width, ps.buffer.height, ps.buffer.rgba));
+              item.specular = `slots/${spFile}`;
+            }
+            slotList.push(item);
+          }
+          writeFileSync(
+            join(target.out, `${assetName}.slots.json`),
+            JSON.stringify(
+              {
+                name: assetName,
+                size: [c.graph.canvas.width, c.graph.canvas.height],
+                frames: c.graph.canvas.frames,
+                fps: c.graph.canvas.fps,
+                anchor: c.graph.canvas.anchor,
+                slots: slotList,
+              },
+              null,
+              2,
+            ) + "\n",
+            "utf8",
+          );
+        }
+
+        // Phase 10: パララックス多層レイヤー書き出し（pxgraph.config.json の exportParallax: true）
+        if (target.exportParallax && r.parallaxLayers && r.parallaxLayers.length > 0) {
+          const layersDir = join(target.out, "layers");
+          mkdirSync(layersDir, { recursive: true });
+          const manifestLayers: Array<{ index: number; name: string; speed: number; file: string }> = [];
+          for (let li = 0; li < r.parallaxLayers.length; li++) {
+            const pl = r.parallaxLayers[li]!;
+            const packedL = packSheet(pl.frames, 0, 0, r.sheet.scale);
+            const fName = `${assetName}_${String(li).padStart(2, "0")}_${pl.name}.png`;
+            writeFileSync(join(layersDir, fName), encodePng(packedL.buffer.width, packedL.buffer.height, packedL.buffer.rgba));
+            manifestLayers.push({ index: li, name: pl.name, speed: pl.speed, file: `layers/${fName}` });
+          }
+          writeFileSync(
+            join(target.out, `${assetName}.parallax.json`),
+            JSON.stringify(
+              {
+                name: assetName,
+                size: [c.graph.canvas.width, c.graph.canvas.height],
+                frames: c.graph.canvas.frames,
+                fps: c.graph.canvas.fps,
+                layers: manifestLayers,
+              },
+              null,
+              2,
+            ) + "\n",
+            "utf8",
+          );
+        }
+      }
+    }
+  }
+
+  if (target.manifest) {
+    const mPath = resolve(target.out, target.manifest);
+    mkdirSync(dirname(mPath), { recursive: true });
+    writeFileSync(mPath, buildManifestJson(entries, target.format), "utf8");
+  }
+  if (target.codegen) {
+    const gd = findGodotProject(target.out);
+    const code = generateCatalogCode(target.codegen, entries, { format: target.format, resDir: gd?.resDir ?? null });
+    const outPath = target.codegenOut
+      ? resolve(target.out, target.codegenOut)
+      : join(target.out, defaultCodegenFileName(target.codegen));
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(outPath, code, "utf8");
+  }
+  if (strict && warnings > 0) {
+    throw new Error(`ターゲット "${target.name}" で警告 ${warnings} 件が発生しました（--strict）。`);
+  }
+  return { count: entries.length, warnings };
+}
+
+function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, strict: boolean): void {
+  const t0 = Date.now();
+  const active =
+    targetFilters.size > 0 ? config.targets.filter((t) => targetFilters.has(t.name)) : config.targets;
+  if (active.length === 0) {
+    throw new Error(`指定されたターゲット（${[...targetFilters].join(", ")}）が見つかりません。`);
+  }
+  for (const target of active) {
+    if (target.kind === "pack") {
+      const res = runPack({
+        inputs: target.inputs,
+        outDir: target.out,
+        atlasName: target.atlas,
+        format: target.format,
+        dedupe: target.dedupe,
+        padding: target.padding,
+        powerOfTwo: target.powerOfTwo,
+        maxSize: target.maxSize,
+        allClips: target.allClips,
+        allVariants: target.allVariants,
+        manifest: target.manifest,
+        codegen: target.codegen,
+        codegenOut: target.codegenOut,
+        baseDir: config.baseDir,
+      });
+      process.stdout.write(
+        `[pack:${target.name}] ${res.assetCount} 素材 -> ${basename(res.atlasPng)} (${res.width}x${res.height}, ${res.uniqueFrames}/${res.totalFrames}F)\n`,
+      );
+    } else {
+      const res = runExportTarget(target, config.baseDir, strict);
+      process.stdout.write(`[export:${target.name}] ${res.count} 素材 -> ${target.out} (${target.format})\n`);
+    }
+  }
+  process.stdout.write(`ビルド完了 (${Date.now() - t0}ms)\n`);
+}
+
+export async function cmdBuild(args: string[]): Promise<number> {
+  let configPath = "pxgraph.config.json";
+  const targetFilters = new Set<string>();
+  let strict = false;
+  let watchMode = false;
+
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]!;
+    if (a === "--target") {
+      const t = args[++i];
+      if (t) targetFilters.add(t);
+    } else if (a === "--strict") strict = true;
+    else if (a === "--watch") watchMode = true;
+    else if (!a.startsWith("-")) configPath = a;
+  }
+
+  let config: BuildConfig;
+  try {
+    config = parseBuildConfig(configPath);
+    executeBuild(config, targetFilters, strict);
+  } catch (err) {
+    process.stderr.write(`ERROR [E_BUILD] build: ${err instanceof Error ? err.message : String(err)}\n  直し方: pxgraph.config.json の内容と入力パスを確認する。\n`);
+    return 1;
+  }
+
+  if (!watchMode) return 0;
+
+  process.stdout.write("監視モード開始（Ctrl+C で終了）...\n");
+  const watchedDirs = new Set<string>([dirname(config.configPath)]);
+  for (const t of config.targets) {
+    for (const inp of t.inputs) {
+      watchedDirs.add(statSync(inp).isDirectory() ? inp : dirname(inp));
+    }
+  }
+  let timer: NodeJS.Timeout | undefined;
+  const trigger = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      try {
+        config = parseBuildConfig(configPath);
+        executeBuild(config, targetFilters, strict);
+      } catch (err) {
+        process.stderr.write(`ERROR [E_BUILD] ${err instanceof Error ? err.message : String(err)}\n`);
+      }
+    }, 80);
+  };
+  const watchers: FSWatcher[] = [];
+  for (const d of watchedDirs) {
+    try {
+      const w = watch(d, (_ev, name) => {
+        if (!name || name.endsWith(".px.json") || name.endsWith(".json") || name.endsWith(".png")) trigger();
+      });
+      watchers.push(w);
+    } catch {
+      // ignore
+    }
+  }
+  await new Promise<void>((done) => {
+    const stop = () => {
+      clearTimeout(timer);
+      for (const w of watchers) w.close();
+      done();
+    };
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+  });
+  return 0;
+}

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "ancient-tree",
+  "source": "assets/v2/ancient-tree.px.json",
+  "image": "ancient-tree.sheet.png",
+  "guid": "f5bb999f7722808e4e5c04bece72ca97",
+  "pixelsPerUnit": 32,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    48,
+    48
+  ],
+  "frameSize": [
+    48,
+    48
+  ],
+  "pivot": [
+    0.5,
+    0.125
+  ],
+  "fps": 8,
+  "loop": false,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_NormalMap",
+      "file": "ancient-tree.normal.png",
+      "guid": "4ce949576edd33053064be1ceaae758f"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "ancient-tree_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.125
+      }
+    }
+  ]
+}

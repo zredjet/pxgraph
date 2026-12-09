@@ -1,0 +1,278 @@
+{
+  "version": 1,
+  "description": "オーロラ天空聖域（Phase 28 シネマティック 2D シーン Engine v4 320x192 6F: draw.sky 極光パララックス天球＋draw.rock 浮遊島群＋draw.flora 発光キノコ聖域＋supernova-aura-paladin＋foreground 前景石柱シルエット 3 層奥行き＋atmosphere.godrays 斜め極光ゴッドレイ＋lighting.contactShadows 足元接地 AO 影＋指向性スポット＋weather fireflies＋waterReflection＋grade＋vignette＋chromatic＋4時間帯＆endesga32 パレットロック対応）",
+  "canvas": {
+    "size": [320, 192],
+    "frames": 6,
+    "fps": 8,
+    "loop": true
+  },
+  "tileSize": 16,
+  "background": "#0a1026",
+  "camera": {
+    "x": {
+      "keys": [
+        { "at": 0, "value": 0, "ease": "inOutQuad" },
+        { "at": 0.5, "value": 8, "ease": "inOutQuad" },
+        { "at": 1, "value": 0 }
+      ]
+    },
+    "y": 0
+  },
+  "parallax": {
+    "graph": "./sanctum-aurora-sky.px.json",
+    "y": 0,
+    "scrollSpeed": 0.4,
+    "repeatX": true
+  },
+  "foreground": [
+    {
+      "id": "fg_pillar_left",
+      "graph": "./sanctum-fg-pillar.px.json",
+      "x": -2,
+      "y": 0,
+      "scrollSpeed": 1.45,
+      "silhouetteColor": "#080c1e",
+      "silhouetteStrength": 0.56
+    },
+    {
+      "id": "fg_pillar_right",
+      "graph": "./sanctum-fg-pillar.px.json",
+      "x": 292,
+      "y": 0,
+      "scrollSpeed": 1.45,
+      "flipX": true,
+      "silhouetteColor": "#080c1e",
+      "silhouetteStrength": 0.56
+    }
+  ],
+  "tilesets": {
+    "water": {
+      "graph": "../verification/water-tile.px.json",
+      "mode": "single"
+    },
+    "sanctum": {
+      "graph": "../cliff-island-autotile.px.json",
+      "mode": "autotile47",
+      "solid": true
+    }
+  },
+  "tilemaps": [
+    {
+      "name": "sanctum_lake",
+      "offset": [0, 80],
+      "z": 0,
+      "legend": { "~": "water", ".": null },
+      "rows": [
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~",
+        "~~~~~~~~~~~~~~~~~~~~"
+      ]
+    },
+    {
+      "name": "sanctum_terrace",
+      "offset": [0, 80],
+      "z": 1,
+      "legend": { "#": "sanctum", ".": null },
+      "rows": [
+        "....................",
+        ".....##########.....",
+        "..################..",
+        "..################..",
+        "....................",
+        "....................",
+        "...................."
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "id": "floating_isle_west",
+      "graph": "./sanctum-floating-isle.px.json",
+      "x": 66,
+      "y": 54,
+      "anchor": "center",
+      "z": -2,
+      "ySort": false,
+      "castShadow": false
+    },
+    {
+      "id": "floating_isle_east",
+      "graph": "./sanctum-floating-isle.px.json",
+      "x": 234,
+      "y": 54,
+      "anchor": "center",
+      "flipX": true,
+      "frameOffset": 3,
+      "z": -2,
+      "ySort": false,
+      "castShadow": false
+    },
+    {
+      "id": "cathedral_arch",
+      "graph": "../cathedral-rose-sanctum.px.json",
+      "x": 160,
+      "y": 110,
+      "anchor": "bottom-center",
+      "z": -1,
+      "ySort": false
+    },
+    {
+      "id": "mushroom_grove_west",
+      "graph": "./sanctum-mushroom-cluster.px.json",
+      "x": 74,
+      "y": 124,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "mushroom_grove_east",
+      "graph": "./sanctum-mushroom-cluster.px.json",
+      "x": 248,
+      "y": 124,
+      "anchor": "bottom-center",
+      "flipX": true
+    },
+    {
+      "id": "crystal_shrine_west",
+      "graph": "../crystal-shrine.px.json",
+      "x": 114,
+      "y": 118,
+      "anchor": "bottom-center"
+    },
+    {
+      "id": "crystal_shrine_east",
+      "graph": "../crystal-shrine.px.json",
+      "x": 212,
+      "y": 118,
+      "anchor": "bottom-center",
+      "flipX": true
+    },
+    {
+      "id": "supernova_paladin",
+      "graph": "../supernova-aura-paladin.px.json",
+      "x": 164,
+      "y": 128,
+      "anchor": "bottom-center"
+    }
+  ],
+  "atmosphere": {
+    "fogColor": "#15264a",
+    "fogAmount": 0.24,
+    "fogStartY": 44,
+    "fogEndY": 126,
+    "cloudShadow": 0.14,
+    "cloudScale": 52,
+    "cloudSpeedX": 1,
+    "cloudSpeedY": 0,
+    "parallaxFog": 0.22,
+    "godrays": {
+      "strength": 0.44,
+      "count": 4,
+      "angle": 20,
+      "width": 24,
+      "speed": 1,
+      "seed": 5
+    }
+  },
+  "waterReflection": {
+    "y": 128,
+    "height": 64,
+    "squashY": 0.82,
+    "waveAmp": 1.6,
+    "wavelength": 9,
+    "cycles": 1,
+    "tint": "#0d2444",
+    "strength": 0.76,
+    "fade": 0.34,
+    "shimmer": 0.58
+  },
+  "weather": {
+    "mode": "fireflies",
+    "count": 30,
+    "wind": 0.25,
+    "speed": 1,
+    "color": "#a8ffba",
+    "opacity": 0.82,
+    "seed": 9
+  },
+  "grade": {
+    "preset": "moonlight",
+    "strength": 0.20,
+    "saturation": 1.08,
+    "contrast": 1.06
+  },
+  "vignette": {
+    "strength": 0.38,
+    "radius": 0.64,
+    "color": "#060918"
+  },
+  "chromatic": {
+    "mode": "radial",
+    "amount": 0.85,
+    "strength": 0.28
+  },
+  "lighting": {
+    "enabled": true,
+    "preset": "midnight",
+    "bloom": 0.64,
+    "bloomRadius": 2,
+    "castShadows": true,
+    "shadowOpacity": 0.42,
+    "shadowLength": 0.72,
+    "shadowColor": "#0a0e22",
+    "contactShadows": true,
+    "contactShadowOpacity": 0.56,
+    "contactShadowColor": "#080b1c",
+    "lights": [
+      {
+        "id": "paladin_supernova_light",
+        "x": 164,
+        "y": 104,
+        "z": 24,
+        "radius": 92,
+        "color": "#ffd468",
+        "intensity": 0.76,
+        "flicker": 0.1
+      },
+      {
+        "id": "cathedral_aurora_cone",
+        "x": 160,
+        "y": 64,
+        "z": 24,
+        "radius": 145,
+        "color": "#6cf6d8",
+        "intensity": 0.82,
+        "flicker": 0.08,
+        "angle": 90,
+        "cone": 52,
+        "softness": 0.48,
+        "volumetric": 0.52
+      },
+      {
+        "id": "mushroom_glow_west",
+        "x": 74,
+        "y": 108,
+        "z": 16,
+        "radius": 72,
+        "color": "#4ce4ff",
+        "intensity": 0.88,
+        "flicker": 0.12
+      },
+      {
+        "id": "mushroom_glow_east",
+        "x": 248,
+        "y": 108,
+        "z": 16,
+        "radius": 72,
+        "color": "#4ce4ff",
+        "intensity": 0.88,
+        "flicker": 0.12,
+        "phase": 0.5
+      }
+    ]
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "targets": [
+    {
+      "name": "web-atlas",
+      "kind": "pack",
+      "inputs": ["assets/src"],
+      "out": "assets/built",
+      "atlas": "game",
+      "format": "texturepacker",
+      "dedupe": true,
+      "allClips": true,
+      "padding": 1,
+      "manifest": "game.manifest.json",
+      "codegen": "ts",
+      "codegenOut": "game.catalog.ts"
+    },
+    {
+      "name": "v2-world",
+      "kind": "pack",
+      "inputs": ["assets/v2"],
+      "out": "assets/built-v2",
+      "atlas": "world",
+      "format": "texturepacker",
+      "dedupe": true,
+      "padding": 1,
+      "manifest": "world.manifest.json",
+      "codegen": "ts",
+      "codegenOut": "world.catalog.ts"
+    },
+    {
+      "name": "v2-modular",
+      "kind": "export",
+      "inputs": ["assets/v2/modular-hero.px.json", "assets/v2/parallax-horizon.px.json"],
+      "out": "assets/built-v2/extras",
+      "format": "sheet",
+      "allVariants": true,
+      "splitSlots": true,
+      "exportParallax": true
+    },
+    {
+      "name": "godot-export",
+      "kind": "export",
+      "inputs": ["assets/src"],
+      "out": "assets/godot",
+      "format": "godot",
+      "allClips": true,
+      "codegen": "gd",
+      "codegenOut": "px_catalog.gd"
+    },
+    {
+      "name": "aseprite-export",
+      "kind": "export",
+      "inputs": ["assets/src"],
+      "out": "assets/aseprite",
+      "format": "aseprite",
+      "allClips": true
+    },
+    {
+      "name": "unity-export",
+      "kind": "export",
+      "inputs": ["assets/src", "assets/v2"],
+      "out": "assets/unity",
+      "format": "unity",
+      "allClips": true,
+      "manifest": "unity.manifest.json",
+      "codegen": "cs",
+      "codegenOut": "PxCatalog.cs"
+    },
+    {
+      "name": "rpgmaker-export",
+      "kind": "export",
+      "inputs": ["assets/src/knight.px.json", "assets/v2/modular-hero.px.json"],
+      "out": "assets/rpgmaker",
+      "format": "rpgmaker",
+      "allClips": true
+    }
+  ]
+}

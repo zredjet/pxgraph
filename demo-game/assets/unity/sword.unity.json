@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "sword",
+  "source": "assets/src/sword.px.json",
+  "image": "sword.sheet.png",
+  "guid": "efb73b4dcc930d126e061a3725f7c497",
+  "pixelsPerUnit": 16,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    16,
+    16
+  ],
+  "frameSize": [
+    16,
+    16
+  ],
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "fps": 8,
+  "loop": false,
+  "tile": false,
+  "secondaryTextures": [],
+  "sprites": [
+    {
+      "name": "sword_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.5
+      }
+    }
+  ]
+}

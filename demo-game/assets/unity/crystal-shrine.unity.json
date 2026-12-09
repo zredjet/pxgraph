@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "crystal-shrine",
+  "source": "assets/v2/crystal-shrine.px.json",
+  "image": "crystal-shrine.sheet.png",
+  "guid": "9f33cca0f51298af3ab0598ae0b903d2",
+  "pixelsPerUnit": 32,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    288,
+    48
+  ],
+  "frameSize": [
+    48,
+    48
+  ],
+  "pivot": [
+    0.5,
+    0.3125
+  ],
+  "fps": 8,
+  "loop": true,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_NormalMap",
+      "file": "crystal-shrine.normal.png",
+      "guid": "4bdbb47d6c7de17c5793565beef67692"
+    },
+    {
+      "name": "_EmissionMap",
+      "file": "crystal-shrine.emissive.png",
+      "guid": "891e6d9f555cba62b58be8a5df209c47"
+    },
+    {
+      "name": "_MaskTex",
+      "file": "crystal-shrine.specular.png",
+      "guid": "f5dce38399e37543814fa848b9d2cc88"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "crystal-shrine_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.3125
+      }
+    },
+    {
+      "name": "crystal-shrine_01",
+      "rect": {
+        "x": 48,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.3125
+      }
+    },
+    {
+      "name": "crystal-shrine_02",
+      "rect": {
+        "x": 96,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.3125
+      }
+    },
+    {
+      "name": "crystal-shrine_03",
+      "rect": {
+        "x": 144,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.3125
+      }
+    },
+    {
+      "name": "crystal-shrine_04",
+      "rect": {
+        "x": 192,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.3125
+      }
+    },
+    {
+      "name": "crystal-shrine_05",
+      "rect": {
+        "x": 240,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.3125
+      }
+    }
+  ]
+}

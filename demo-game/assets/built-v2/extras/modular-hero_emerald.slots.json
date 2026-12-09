@@ -1,0 +1,47 @@
+{
+  "name": "modular-hero_emerald",
+  "size": [
+    36,
+    36
+  ],
+  "frames": 6,
+  "fps": 8,
+  "anchor": [
+    18,
+    32
+  ],
+  "slots": [
+    {
+      "name": "cape",
+      "z": 0,
+      "sheet": "slots/modular-hero_emerald_cape.sheet.png",
+      "normal": "slots/modular-hero_emerald_cape.normal.png",
+      "emissive": "slots/modular-hero_emerald_cape.emissive.png",
+      "specular": "slots/modular-hero_emerald_cape.specular.png"
+    },
+    {
+      "name": "body",
+      "z": 1,
+      "sheet": "slots/modular-hero_emerald_body.sheet.png",
+      "normal": "slots/modular-hero_emerald_body.normal.png",
+      "emissive": "slots/modular-hero_emerald_body.emissive.png",
+      "specular": "slots/modular-hero_emerald_body.specular.png"
+    },
+    {
+      "name": "armor",
+      "z": 2,
+      "sheet": "slots/modular-hero_emerald_armor.sheet.png",
+      "normal": "slots/modular-hero_emerald_armor.normal.png",
+      "emissive": "slots/modular-hero_emerald_armor.emissive.png",
+      "specular": "slots/modular-hero_emerald_armor.specular.png"
+    },
+    {
+      "name": "weapon",
+      "z": 3,
+      "sheet": "slots/modular-hero_emerald_weapon.sheet.png",
+      "normal": "slots/modular-hero_emerald_weapon.normal.png",
+      "emissive": "slots/modular-hero_emerald_weapon.emissive.png",
+      "specular": "slots/modular-hero_emerald_weapon.specular.png"
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "description": "24x24 浮遊するおばけ RPG モンスターの 6 フレームループアニメ（ふわふわ浮遊・揺れる裾・可愛い表情・接地影・GIF出力）",
+  "canvas": {
+    "size": [24, 24],
+    "frames": 6,
+    "fps": 8,
+    "loop": true,
+    "tile": false,
+    "anchor": [12, 21]
+  },
+  "palette": {
+    "ink": "#241c3d",
+    "ghost": [
+      "mix(darken(hue($bodyColor, 20), 0.36), #474d82, 0.45)",
+      "mix(darken(hue($bodyColor, 14), 0.16), #8694cc, 0.32)",
+      "$bodyColor",
+      "mix($bodyColor, #ffffff, 0.75)"
+    ],
+    "cheek": "$cheekColor",
+    "mouth": "#e47290"
+  },
+  "params": {
+    "bodyColor": { "type": "color", "value": "#e6eef9", "label": "おばけの体色" },
+    "cheekColor": { "type": "color", "value": "#ff9eb8", "label": "ほっぺの色" },
+    "floatAmp": { "type": "int", "value": 3, "min": 0, "max": 4, "label": "浮遊の上下幅" }
+  },
+  "vars": {
+    "lift": "round((1 - cos(t * TAU)) * 0.5 * $floatAmp)",
+    "baseY": "5 - $lift",
+    "armLag": "round(sin(t * TAU) * 1)",
+    "tailL": "round(sin(t * TAU) * 1)",
+    "tailC": "round(sin((t - 0.3333) * TAU) * 1)",
+    "tailR": "round(sin((t - 0.6667) * TAU) * 1)"
+  },
+  "nodes": {
+    "body": {
+      "type": "draw.ellipse",
+      "x": 6,
+      "y": "$baseY",
+      "w": 12,
+      "h": 10,
+      "taperTop": 0.16,
+      "flatBottom": 0.5,
+      "ramp": "@ghost",
+      "profile": "dome",
+      "height": 230
+    },
+    "tailLeft": {
+      "type": "draw.ellipse",
+      "x": 6,
+      "y": "$baseY + 8",
+      "w": 3,
+      "h": "4 + $tailL",
+      "taperTop": -0.45,
+      "ramp": "@ghost",
+      "profile": "dome",
+      "height": 180
+    },
+    "tailMid": {
+      "type": "draw.ellipse",
+      "x": 10,
+      "y": "$baseY + 8",
+      "w": 4,
+      "h": "5 + $tailC",
+      "taperTop": -0.45,
+      "ramp": "@ghost",
+      "profile": "dome",
+      "height": 160
+    },
+    "tailRight": {
+      "type": "draw.ellipse",
+      "x": 15,
+      "y": "$baseY + 8",
+      "w": 3,
+      "h": "4 + $tailR",
+      "taperTop": -0.45,
+      "ramp": "@ghost",
+      "profile": "dome",
+      "height": 115
+    },
+    "armL": {
+      "type": "draw.ellipse",
+      "x": 4,
+      "y": "$baseY + 5 + $armLag",
+      "w": 4,
+      "h": 3,
+      "ramp": "@ghost",
+      "profile": "dome",
+      "height": 188
+    },
+    "armR": {
+      "type": "draw.ellipse",
+      "x": 16,
+      "y": "$baseY + 5 + $armLag",
+      "w": 4,
+      "h": 3,
+      "ramp": "@ghost",
+      "profile": "dome",
+      "height": 145
+    },
+    "eyes": {
+      "type": "draw.grid",
+      "x": 9,
+      "y": "$baseY + 3",
+      "rows": ["gk..gk", "kk..kk", "kk..kk"],
+      "legend": { "k": "@ink", "g": "@ghost[1]" }
+    },
+    "cheeks": {
+      "type": "draw.grid",
+      "x": 8,
+      "y": "$baseY + 6",
+      "rows": ["p......p"],
+      "legend": { "p": "@cheek" }
+    },
+    "mouthSmall": {
+      "type": "draw.grid",
+      "x": 11,
+      "y": "$baseY + 6",
+      "rows": ["kk"],
+      "legend": { "k": "@ink" },
+      "visible": { "keys": [[0, true, "step"], [0.3, false, "step"], [0.7, true, "step"]] }
+    },
+    "mouthOpen": {
+      "type": "draw.grid",
+      "x": 11,
+      "y": "$baseY + 6",
+      "rows": ["kk", "mm"],
+      "legend": { "k": "@ink", "m": "@mouth" },
+      "visible": { "keys": [[0, false, "step"], [0.3, true, "step"], [0.7, false, "step"]] }
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": [
+        "armL",
+        "armR",
+        { "in": "tailLeft", "mode": "maxHeight" },
+        { "in": "tailMid", "mode": "maxHeight" },
+        { "in": "tailRight", "mode": "maxHeight" },
+        { "in": "body", "mode": "maxHeight" },
+        "eyes",
+        "cheeks",
+        "mouthSmall",
+        "mouthOpen"
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-1, -1],
+      "ambient": 0.62,
+      "strength": 0.85,
+      "castShadow": false
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "snapToPalette": true,
+      "color": "@ink"
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "lined",
+      "mode": "ground",
+      "color": "#08061480",
+      "groundY": 21,
+      "widthScale": 0.68,
+      "heightPx": 3
+    },
+    "out": { "type": "output.sheet", "in": "shadowed" },
+    "gif": { "type": "output.gif", "in": "shadowed", "scale": 4, "loop": true }
+  }
+}

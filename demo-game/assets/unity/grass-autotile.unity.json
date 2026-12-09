@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "grass-autotile",
+  "source": "assets/src/grass-autotile.px.json",
+  "image": "grass-autotile.sheet.png",
+  "guid": "b92f7c6ed4f28916e1cc1b22b7b3c0b4",
+  "pixelsPerUnit": 16,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    192,
+    64
+  ],
+  "frameSize": [
+    192,
+    64
+  ],
+  "pivot": [
+    0.5,
+    0.0156
+  ],
+  "fps": 8,
+  "loop": false,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_NormalMap",
+      "file": "grass-autotile.normal.png",
+      "guid": "07944ba656026111af68c1988480207d"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "grass-autotile_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 192,
+        "height": 64
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0156
+      }
+    }
+  ],
+  "autotile": {
+    "layout": "blob47",
+    "tileSize": 16,
+    "columns": 12,
+    "rows": 4
+  }
+}

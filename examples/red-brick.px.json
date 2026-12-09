@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "description": "16x16 シームレス赤レンガ壁タイル（pattern.brick の見本）",
+  "canvas": { "size": [16, 16], "frames": 1, "fps": 8, "loop": false, "tile": true },
+  "palette": {
+    "mortar": "#2a202c",
+    "brick": ["#6b3033", "#9a4743", "#c46854", "#e39574"]
+  },
+  "params": {
+    "seed": { "type": "int", "value": 7, "min": 1, "max": 999, "label": "乱数シード" }
+  },
+  "nodes": {
+    "bricks": {
+      "type": "pattern.brick",
+      "brickW": 8,
+      "brickH": 4,
+      "mortar": 1,
+      "stagger": 0.5,
+      "bevel": 1,
+      "jitter": 0.25,
+      "roughness": 0.15,
+      "ramp": "@brick",
+      "mortarColor": "@mortar",
+      "offset": [2, 2],
+      "seed": "$seed"
+    },
+    "shaded": { "type": "pixel.shade", "in": "bricks", "light": [-1, -1], "ambient": 0.58, "strength": 0.75 },
+    "out": { "type": "output.sheet", "in": "shaded" }
+  }
+}

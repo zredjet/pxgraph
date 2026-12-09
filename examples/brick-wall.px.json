@@ -1,0 +1,232 @@
+{
+  "version": 1,
+  "description": "16x16 シームレス石レンガの壁タイル（ダンジョン石壁）",
+  "canvas": {
+    "size": [16, 16],
+    "frames": 1,
+    "fps": 8,
+    "loop": false,
+    "tile": true
+  },
+  "params": {
+    "stoneColor": { "type": "color", "value": "#737d90", "label": "石の基本色" },
+    "mortarColor": { "type": "color", "value": "#191624", "label": "目地の色" },
+    "grainDensity": { "type": "number", "value": 0.15, "min": 0, "max": 0.5, "label": "石肌の凹凸密度" },
+    "seed": { "type": "int", "value": 11, "min": 1, "max": 999, "label": "乱数シード" }
+  },
+  "palette": {
+    "mortar": "$mortarColor",
+    "mortarShade": "lighten($mortarColor, 0.06)",
+    "stone": [
+      "darken(hue($stoneColor, 16), 0.44)",
+      "darken(hue($stoneColor, 8), 0.22)",
+      "$stoneColor",
+      "mix(lighten($stoneColor, 0.21), #e8e4d8, 0.16)",
+      "mix(lighten($stoneColor, 0.38), #f4f0e4, 0.24)"
+    ],
+    "stoneAlt": [
+      "darken(hue($stoneColor, 16), 0.44)",
+      "darken(mix($stoneColor, #7b7569, 0.26), 0.30)",
+      "darken(mix($stoneColor, #827c70, 0.28), 0.11)",
+      "lighten(mix($stoneColor, #969083, 0.24), 0.10)",
+      "mix(lighten($stoneColor, 0.21), #e8e4d8, 0.16)"
+    ]
+  },
+  "nodes": {
+    "mortarFill": {
+      "type": "draw.rect",
+      "x": 0,
+      "y": 0,
+      "w": 16,
+      "h": 16,
+      "color": "@mortar"
+    },
+    "mortarTexture": {
+      "type": "pattern.noise",
+      "mode": "speckle",
+      "scale": 1,
+      "density": 0.20,
+      "color": "@mortarShade",
+      "tile": true,
+      "seed": "$seed + 29"
+    },
+    "mortarBg": {
+      "type": "composite.layers",
+      "layers": ["mortarFill", "mortarTexture"]
+    },
+    "stoneA1": {
+      "type": "draw.rect",
+      "comment": "段A 大石1 (8x5, y=14..2 折り返し, 目地 x=5,14)",
+      "x": 6,
+      "y": 14,
+      "w": 8,
+      "h": 5,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 210,
+      "wrap": true
+    },
+    "stoneA2": {
+      "type": "draw.rect",
+      "comment": "段A 大石2 (6x5, x=15..4, y=14..2 折り返し)",
+      "x": 15,
+      "y": 14,
+      "w": 6,
+      "h": 5,
+      "ramp": "@stoneAlt",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 185,
+      "wrap": true
+    },
+    "stoneB1": {
+      "type": "draw.rect",
+      "comment": "段B 長石1 (9x4, y=4..7, 目地 x=1,11)",
+      "x": 2,
+      "y": 4,
+      "w": 9,
+      "h": 4,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 200,
+      "wrap": true
+    },
+    "stoneB2": {
+      "type": "draw.rect",
+      "comment": "段B 石2 (5x4, x=12..0 折り返し)",
+      "x": 12,
+      "y": 4,
+      "w": 5,
+      "h": 4,
+      "ramp": "@stoneAlt",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 180,
+      "wrap": true
+    },
+    "stoneC1": {
+      "type": "draw.rect",
+      "comment": "段C 石1 (5x4, y=9..12, 目地 x=3,9)",
+      "x": 4,
+      "y": 9,
+      "w": 5,
+      "h": 4,
+      "ramp": "@stoneAlt",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 190,
+      "wrap": true
+    },
+    "stoneC2": {
+      "type": "draw.rect",
+      "comment": "段C 長石2 (9x4, x=10..2 折り返し)",
+      "x": 10,
+      "y": 9,
+      "w": 9,
+      "h": 4,
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 215,
+      "wrap": true
+    },
+    "mainStones": {
+      "type": "composite.layers",
+      "layers": ["stoneA1", "stoneB1", "stoneC2"]
+    },
+    "altStones": {
+      "type": "composite.layers",
+      "layers": ["stoneA2", "stoneB2", "stoneC1"]
+    },
+    "pitsMainRaw": {
+      "type": "pattern.noise",
+      "mode": "speckle",
+      "scale": 1,
+      "density": "$grainDensity",
+      "ramp": "@stone",
+      "heightMin": 120,
+      "heightMax": 155,
+      "tile": true,
+      "seed": "$seed"
+    },
+    "pitsMain": {
+      "type": "composite.layers",
+      "layers": [
+        "pitsMainRaw",
+        { "in": "mainStones", "mode": "mask" }
+      ]
+    },
+    "pitsAltRaw": {
+      "type": "pattern.noise",
+      "mode": "speckle",
+      "scale": 1,
+      "density": "$grainDensity",
+      "ramp": "@stoneAlt",
+      "heightMin": 115,
+      "heightMax": 150,
+      "tile": true,
+      "seed": "$seed + 7"
+    },
+    "pitsAlt": {
+      "type": "composite.layers",
+      "layers": [
+        "pitsAltRaw",
+        { "in": "altStones", "mode": "mask" }
+      ]
+    },
+    "chipMask": {
+      "type": "pixel.patch",
+      "comment": "1目地につき最大1箇所だけ控えめに1px角欠けを入れ、石の輪郭を自然にする",
+      "pixels": [
+        [13, 2, "#ffffff"],
+        [2, 7, "#ffffff"],
+        [10, 4, "#ffffff"],
+        [8, 12, "#ffffff"],
+        [2, 12, "#ffffff"]
+      ]
+    },
+    "allStones": {
+      "type": "composite.layers",
+      "layers": [
+        "mainStones",
+        "pitsMain",
+        "altStones",
+        "pitsAlt",
+        { "in": "chipMask", "mode": "subtract" }
+      ]
+    },
+    "shadedStones": {
+      "type": "pixel.shade",
+      "in": "allStones",
+      "light": [-1, -1],
+      "ambient": 0.56,
+      "strength": 0.88,
+      "dither": "none",
+      "castShadow": true,
+      "wrap": "auto"
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": ["mortarBg", "shadedStones"]
+    },
+    "finish": {
+      "type": "pixel.patch",
+      "comment": "3x3 反復時に目立ちやすい暗点を抑え、自然な石面の陰影に整える",
+      "in": "merged",
+      "pixels": [
+        [8, 15, "@stone[2]"],
+        [7, 0, "@stone[2]"],
+        [11, 0, "@stone[1]"],
+        [6, 5, "@stone[2]"],
+        [14, 10, "@stone[1]"],
+        [15, 10, "@stone[1]"]
+      ]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "finish"
+    }
+  }
+}

@@ -1,0 +1,292 @@
+{
+  "version": 1,
+  "description": "96x64 6F 雪山連峰と花ツタの展望遺跡（Phase 22: draw.mountain 多層アルプス雪山連峰 + draw.vine カテナリー＆垂下＆壁登り花ツタ風揺れループ + pixel.stylize 石積みの手描き筆触崩し + draw.cloud + bridgeRamp 統一色彩 + pixel.grade バリアント）",
+  "canvas": {
+    "size": [96, 64],
+    "frames": 6,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [48, 58]
+  },
+  "params": {
+    "shadowAnchor": { "type": "color", "value": "#1c2248", "label": "共通影アンカー色" },
+    "lightAnchor": { "type": "color", "value": "#fff4d2", "label": "共通光源アンカー色" },
+    "skyColor": { "type": "color", "value": "#5498d8", "label": "高山の空色" },
+    "mountainColor": { "type": "color", "value": "#566a98", "label": "岩峰のベース色" },
+    "stoneColor": { "type": "color", "value": "#a8a4a2", "label": "展望遺跡の石色" },
+    "leafColor": { "type": "color", "value": "#489854", "label": "ツタ葉の緑色" },
+    "flowerColor": { "type": "color", "value": "#ff8cb8", "label": "ツタの小花色" },
+    "gradeShadow": { "type": "color", "value": "#1c224c", "label": "グレード暗部ティント" },
+    "gradeHighlight": { "type": "color", "value": "#fff2cc", "label": "グレード明部ティント" },
+    "gradeStrength": { "type": "number", "value": 0, "min": 0, "max": 1, "label": "ムードグレーディング強度" }
+  },
+  "palette": {
+    "ink": "#181834",
+    "sky": "bridgeRamp($skyColor, 4, $shadowAnchor, $lightAnchor, 0.36, 0.88)",
+    "cloud": "bridgeRamp(#cddcf0, 3, $shadowAnchor, $lightAnchor, 0.48, 0.96)",
+    "mountain": "bridgeRamp($mountainColor, 4, $shadowAnchor, $lightAnchor, 0.24, 0.78)",
+    "snow": "bridgeRamp(#dceaff, 3, $shadowAnchor, $lightAnchor, 0.56, 0.98)",
+    "stone": "bridgeRamp($stoneColor, 4, $shadowAnchor, $lightAnchor, 0.26, 0.86)",
+    "stem": "bridgeRamp(#5c6a42, 2, $shadowAnchor, $lightAnchor, 0.22, 0.50)",
+    "leaf": "bridgeRamp($leafColor, 4, $shadowAnchor, $lightAnchor, 0.22, 0.84)",
+    "blossom": "$flowerColor"
+  },
+  "variants": {
+    "alpenglow": {
+      "skyColor": "#d67a62",
+      "mountainColor": "#76547e",
+      "flowerColor": "#ffe074",
+      "gradeShadow": "#381c44",
+      "gradeHighlight": "#ffd482",
+      "gradeStrength": 0.56
+    },
+    "moonlit": {
+      "skyColor": "#284074",
+      "mountainColor": "#364676",
+      "flowerColor": "#7cf2ff",
+      "gradeShadow": "#10163a",
+      "gradeHighlight": "#b8deff",
+      "gradeStrength": 0.64
+    }
+  },
+  "nodes": {
+    "skyBg": {
+      "type": "draw.gradient",
+      "mode": "linear",
+      "from": [48, 0],
+      "to": [48, 54],
+      "ramp": "@sky",
+      "dither": "bayer4"
+    },
+    "highClouds": {
+      "type": "draw.cloud",
+      "in": "skyBg",
+      "style": "stratus",
+      "cx": 42,
+      "cy": 13,
+      "width": 56,
+      "height": 9,
+      "puffs": 6,
+      "flatBottom": 0.86,
+      "dither": "none",
+      "scroll": 1,
+      "ramp": "@cloud",
+      "seed": 8
+    },
+    "alpinePeaks": {
+      "type": "draw.mountain",
+      "in": "highClouds",
+      "style": "alpine",
+      "baseY": 55,
+      "peakHeight": 42,
+      "ridges": 2,
+      "peaks": 3,
+      "jaggedness": 0.52,
+      "snowLine": 0.56,
+      "light": [-0.75, -0.66],
+      "ramp": "@mountain",
+      "snowRamp": "@snow",
+      "dither": "blueNoise",
+      "scroll": 0,
+      "seed": 4
+    },
+    "valleyCloud": {
+      "type": "draw.cloud",
+      "in": "alpinePeaks",
+      "style": "stratus",
+      "cx": 48,
+      "cy": 48,
+      "width": 66,
+      "height": 9,
+      "puffs": 8,
+      "flatBottom": 0.88,
+      "dither": "blueNoise",
+      "scroll": 0,
+      "ramp": "@cloud",
+      "seed": 19
+    },
+    "ruinArchway": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "roundedBox", "pos": [10, 34], "size": [10, 48], "r2": 1 },
+        { "kind": "roundedBox", "op": "union", "pos": [13, 11], "size": [14, 5], "r2": 1 },
+        { "kind": "roundedBox", "op": "union", "pos": [86, 34], "size": [10, 48], "r2": 1 },
+        { "kind": "roundedBox", "op": "union", "pos": [83, 11], "size": [14, 5], "r2": 1 },
+        { "kind": "roundedBox", "op": "union", "pos": [48, 56], "size": [86, 8], "r2": 1 },
+        { "kind": "roundedBox", "op": "union", "pos": [30, 52], "size": [4, 6], "r2": 1 },
+        { "kind": "roundedBox", "op": "union", "pos": [48, 52], "size": [4, 6], "r2": 1 },
+        { "kind": "roundedBox", "op": "union", "pos": [66, 52], "size": [4, 6], "r2": 1 }
+      ],
+      "ramp": "@stone",
+      "profile": "bevel",
+      "bevelPx": 2,
+      "height": 215,
+      "writeNormal": true
+    },
+    "ruinShaded": {
+      "type": "pixel.shade",
+      "in": "ruinArchway",
+      "light": [-0.7, -0.72],
+      "material": "matte",
+      "dither": "blueNoise",
+      "ao": 0.45
+    },
+    "ruinPainterly": {
+      "type": "pixel.stylize",
+      "in": "ruinShaded",
+      "edgeRoughness": 0.42,
+      "toneBreakup": 0.48,
+      "clusterScale": 2.4,
+      "anisoSheen": 0,
+      "cleanOrphans": true,
+      "snapToPalette": true,
+      "seed": 12
+    },
+    "ruinOutlined": {
+      "type": "pixel.outline",
+      "in": "ruinPainterly",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "hangingGarland": {
+      "type": "draw.vine",
+      "mode": "hanging",
+      "from": [14, 11],
+      "to": [82, 11],
+      "sag": 7,
+      "strands": 1,
+      "thickness": 1,
+      "leafDensity": 0.68,
+      "leafSize": 2,
+      "flowerColor": "@blossom",
+      "flowerDensity": 0.34,
+      "flowerEmissive": 200,
+      "sway": 1.4,
+      "stemRamp": "@stem",
+      "leafRamp": "@leaf",
+      "seed": 5
+    },
+    "leftDrapeVines": {
+      "type": "draw.vine",
+      "in": "hangingGarland",
+      "mode": "drape",
+      "from": [10, 12],
+      "to": [24, 13],
+      "sag": 24,
+      "strands": 3,
+      "thickness": 1,
+      "leafDensity": 0.72,
+      "leafSize": 2,
+      "flowerColor": "@blossom",
+      "flowerDensity": 0.28,
+      "flowerEmissive": 180,
+      "sway": 1.6,
+      "stemRamp": "@stem",
+      "leafRamp": "@leaf",
+      "seed": 9
+    },
+    "rightClimbVine": {
+      "type": "draw.vine",
+      "in": "leftDrapeVines",
+      "mode": "climbing",
+      "from": [84, 54],
+      "to": [82, 14],
+      "sag": 5,
+      "strands": 2,
+      "thickness": 1,
+      "leafDensity": 0.7,
+      "leafSize": 2,
+      "flowerColor": "@blossom",
+      "flowerDensity": 0.3,
+      "flowerEmissive": 180,
+      "sway": 1.1,
+      "stemRamp": "@stem",
+      "leafRamp": "@leaf",
+      "seed": 14
+    },
+    "vinesOutlined": {
+      "type": "pixel.outline",
+      "in": "rightClimbVine",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "sceneComp": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "valleyCloud", "offset": [0, 0] },
+        { "in": "ruinOutlined", "offset": [0, 0] },
+        { "in": "vinesOutlined", "offset": [0, 0] }
+      ]
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "sceneComp",
+      "source": "emissive",
+      "radius": 2,
+      "intensity": 0.55,
+      "starLength": 0,
+      "insideOnly": true,
+      "dither": "blueNoise",
+      "snapToPalette": true
+    },
+    "graded": {
+      "type": "pixel.grade",
+      "in": "bloomed",
+      "preset": "custom",
+      "shadowTint": "$gradeShadow",
+      "highlightTint": "$gradeHighlight",
+      "tintStrength": 0.52,
+      "strength": "$gradeStrength",
+      "snapPalette": "none",
+      "preserveEmissive": true
+    },
+    "cardMask": {
+      "type": "draw.rect",
+      "x": 4,
+      "y": 4,
+      "w": 88,
+      "h": 56,
+      "radius": 10,
+      "color": "@ink"
+    },
+    "framedCard": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "graded", "offset": [0, 0] },
+        { "in": "cardMask", "mode": "mask", "offset": [0, 0] }
+      ]
+    },
+    "cardOutlined": {
+      "type": "pixel.outline",
+      "in": "framedCard",
+      "mode": "solid",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink"
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cardOutlined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 3
+    }
+  }
+}

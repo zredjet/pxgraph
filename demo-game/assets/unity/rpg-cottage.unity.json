@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "rpg-cottage",
+  "source": "assets/v2/rpg-cottage.px.json",
+  "image": "rpg-cottage.sheet.png",
+  "guid": "b305d3d0afc2108197002fa754dfcc50",
+  "pixelsPerUnit": 32,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    192,
+    48
+  ],
+  "frameSize": [
+    48,
+    48
+  ],
+  "pivot": [
+    0.5,
+    0.0833
+  ],
+  "fps": 6,
+  "loop": true,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_NormalMap",
+      "file": "rpg-cottage.normal.png",
+      "guid": "00a85e0a449ed75039aff3f7a32f591e"
+    },
+    {
+      "name": "_EmissionMap",
+      "file": "rpg-cottage.emissive.png",
+      "guid": "8f0b897c04f4cedb7fd3d1023ebcac78"
+    },
+    {
+      "name": "_MaskTex",
+      "file": "rpg-cottage.specular.png",
+      "guid": "de30982a8f4246fa0c379bf99a98a77e"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "rpg-cottage_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0833
+      }
+    },
+    {
+      "name": "rpg-cottage_01",
+      "rect": {
+        "x": 48,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0833
+      }
+    },
+    {
+      "name": "rpg-cottage_02",
+      "rect": {
+        "x": 96,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0833
+      }
+    },
+    {
+      "name": "rpg-cottage_03",
+      "rect": {
+        "x": 144,
+        "y": 0,
+        "width": 48,
+        "height": 48
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.0833
+      }
+    }
+  ]
+}

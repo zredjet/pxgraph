@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "engine": "RPG Maker MZ / MV",
+  "kind": "character",
+  "folder": "img/characters/",
+  "file": "$modular-hero.png",
+  "singleCharacterPrefix": true,
+  "grid": [
+    3,
+    4
+  ],
+  "sheetSize": [
+    108,
+    144
+  ],
+  "cellSize": [
+    36,
+    36
+  ],
+  "walkPattern": [
+    0,
+    1,
+    2,
+    1
+  ],
+  "rows": [
+    {
+      "row": 0,
+      "direction": "down",
+      "frames": [
+        1,
+        0,
+        4
+      ],
+      "flipX": false
+    },
+    {
+      "row": 1,
+      "direction": "left",
+      "frames": [
+        1,
+        0,
+        4
+      ],
+      "flipX": false
+    },
+    {
+      "row": 2,
+      "direction": "right",
+      "frames": [
+        1,
+        0,
+        4
+      ],
+      "flipX": false
+    },
+    {
+      "row": 3,
+      "direction": "up",
+      "frames": [
+        1,
+        0,
+        4
+      ],
+      "flipX": false
+    }
+  ],
+  "note": "ファイル先頭の '$' により RPG ツクール MZ/MV が 3x4 単体歩行キャラクターシートとして自動認識します。"
+}

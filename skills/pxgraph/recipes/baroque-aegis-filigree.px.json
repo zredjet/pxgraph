@@ -1,0 +1,269 @@
+{
+  "version": 1,
+  "description": "56x56 6F バロック金唐草彫刻のイージス大盾（Phase 26: pattern.ornament 8方向バロック金唐草レリーフ × composite.layers v2 clip 厳密クリップ＆3Dベベル法線彫刻 + pixel.shade v2 金属光沢 + pixel.bloom 宝玉星芒 + pixel.rimlight + xform.subpixel v2 浮遊呼吸）",
+  "canvas": {
+    "size": [56, 56],
+    "frames": 6,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [28, 52]
+  },
+  "params": {
+    "plateColor": { "type": "color", "value": "#2f4a82", "label": "盾地のエナメル色" },
+    "goldColor": { "type": "color", "value": "#e6b648", "label": "金唐草レリーフ色" },
+    "steelColor": { "type": "color", "value": "#8ea2c2", "label": "外枠鋼色" },
+    "gemColor": { "type": "color", "value": "#3ce0ff", "label": "中央宝玉の色" }
+  },
+  "palette": {
+    "shadowAnchor": "#14122c",
+    "lightAnchor": "#fff8e4",
+    "ink": "#120e24",
+    "plate": "bridgeRamp($plateColor, 4, @shadowAnchor, @lightAnchor, 0.18, 0.72)",
+    "gold": "bridgeRamp($goldColor, 4, @shadowAnchor, @lightAnchor, 0.30, 0.97)",
+    "steel": "bridgeRamp($steelColor, 4, @shadowAnchor, @lightAnchor, 0.24, 0.92)",
+    "gem": "oklchRamp($gemColor, 3, -14, 12, 0.42, 0.99)"
+  },
+  "variants": {
+    "crimson": {
+      "plateColor": "#8c223c",
+      "goldColor": "#f0c252",
+      "steelColor": "#9c94a8",
+      "gemColor": "#ff5478"
+    },
+    "obsidian": {
+      "plateColor": "#28283e",
+      "goldColor": "#c4d2ea",
+      "steelColor": "#626c88",
+      "gemColor": "#54f298"
+    }
+  },
+  "nodes": {
+    "shieldBase": {
+      "type": "draw.sdf",
+      "shapes": [
+        {
+          "kind": "polygon",
+          "points": [[28, 6], [46, 13], [44, 32], [28, 50], [12, 32], [10, 13]]
+        }
+      ],
+      "ramp": "@steel",
+      "profile": "bevel",
+      "bevelPx": 4,
+      "height": 182,
+      "writeNormal": true
+    },
+    "shieldInner": {
+      "type": "draw.sdf",
+      "shapes": [
+        {
+          "kind": "polygon",
+          "points": [[28, 10], [42, 16], [40, 31], [28, 45], [16, 31], [14, 16]]
+        }
+      ],
+      "ramp": "@plate",
+      "profile": "dome",
+      "bevelPx": 3,
+      "height": 196,
+      "writeNormal": true
+    },
+    "goldFiligree": {
+      "type": "pattern.ornament",
+      "style": "filigree",
+      "symmetry": "radial8",
+      "x": 10,
+      "y": 9,
+      "w": 36,
+      "h": 36,
+      "scale": 12,
+      "thickness": 1.35,
+      "density": 0.78,
+      "border": false,
+      "ramp": "@gold",
+      "height": 224,
+      "writeNormal": true,
+      "seed": 3
+    },
+    "shieldRimGold": {
+      "type": "draw.sdf",
+      "shapes": [
+        {
+          "kind": "polygon",
+          "points": [[28, 6], [46, 13], [44, 32], [28, 50], [12, 32], [10, 13]]
+        },
+        {
+          "kind": "polygon",
+          "op": "subtract",
+          "points": [[28, 9], [43, 15], [41, 31], [28, 46], [15, 31], [13, 15]]
+        }
+      ],
+      "ramp": "@gold",
+      "profile": "ridge",
+      "bevelPx": 2,
+      "height": 230,
+      "writeNormal": true
+    },
+    "bossSetting": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "circle", "pos": [28, 26], "r": 6.4 },
+        { "kind": "polygon", "op": "union", "points": [[28, 16], [31, 23], [28, 36], [25, 23]] },
+        { "kind": "polygon", "op": "union", "points": [[19, 26], [28, 23], [37, 26], [28, 29]] }
+      ],
+      "ramp": "@gold",
+      "profile": "ridge",
+      "bevelPx": 2,
+      "height": 240,
+      "writeNormal": true
+    },
+    "clippedFiligree": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "shieldInner" },
+        { "in": "goldFiligree", "mode": "clip" }
+      ]
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "shieldBase" },
+        { "in": "clippedFiligree" },
+        { "in": "shieldRimGold" },
+        { "in": "bossSetting" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": ["-0.58 + 0.16 * sin(t * TAU)", "-0.74"],
+      "ao": 0.44,
+      "dither": "blueNoise",
+      "materials": {
+        "@plate": "velvet",
+        "@gold": "metal",
+        "@steel": "chrome"
+      },
+      "bounceDir": [0.7, 0.55],
+      "bounceColor": "@gem[1]",
+      "bounceStrength": 0.24,
+      "snapLightsToPalette": true
+    },
+    "creased": {
+      "type": "pixel.crease",
+      "in": "shaded",
+      "mode": "selective",
+      "shadowSideOnly": true,
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "centerGem": {
+      "type": "draw.sdf",
+      "shapes": [
+        { "kind": "polygon", "points": [[28, 21], [32, 26], [28, 31], [24, 26]] }
+      ],
+      "ramp": "@gem",
+      "profile": "ridge",
+      "bevelPx": 2,
+      "height": 250,
+      "writeNormal": true
+    },
+    "gemShaded": {
+      "type": "pixel.shade",
+      "in": "centerGem",
+      "light": [-0.55, -0.75],
+      "materials": { "@gem": "gem" },
+      "snapLightsToPalette": true
+    },
+    "gemSpark": {
+      "type": "draw.ellipse",
+      "x": 27,
+      "y": 24,
+      "w": 3,
+      "h": 3,
+      "color": "@gem[2]"
+    },
+    "gemGlow": {
+      "type": "pixel.glow",
+      "in": "gemSpark",
+      "color": "@gem[1]",
+      "radius": 2
+    },
+    "withGem": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "creased" },
+        { "in": "gemShaded" },
+        { "in": "gemGlow" }
+      ]
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "withGem",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "rimmed": {
+      "type": "pixel.rimlight",
+      "in": "outlined",
+      "light": [0.85, -0.52],
+      "color": "@gem[2]",
+      "strength": 0.78,
+      "rimWidth": 1,
+      "spread": 0.42,
+      "skipOutline": true,
+      "softenOutline": true,
+      "emissive": 115,
+      "snapToPalette": true
+    },
+    "subpixelFloat": {
+      "type": "xform.subpixel",
+      "in": "rimmed",
+      "mode": "lumaBand",
+      "dy": "sin(t * TAU) * 0.44",
+      "threshold": 0.2,
+      "shiftSteps": 1,
+      "preserveOutline": true
+    },
+    "bloomed": {
+      "type": "pixel.bloom",
+      "in": "subpixelFloat",
+      "source": "emissive",
+      "radius": 3,
+      "intensity": "0.62 + 0.16 * sin(t * TAU)",
+      "starLength": "round(4 + 1.6 * sin(t * TAU))",
+      "starAngle": 0,
+      "tint": "@gem[2]",
+      "insideOnly": true,
+      "dither": "none",
+      "snapToPalette": true,
+      "cleanOrphans": true
+    },
+    "cleanedDoubles": {
+      "type": "pixel.cleanup",
+      "in": "bloomed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cleanedDoubles",
+      "removeOrphans": true,
+      "cleanDoubles": false
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

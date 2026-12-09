@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "pipeline": "Unity URP 2D",
+  "name": "modular-hero",
+  "source": "assets/v2/modular-hero.px.json",
+  "image": "modular-hero.sheet.png",
+  "guid": "90aa0eacddffb2b85b8521007bbd8f89",
+  "pixelsPerUnit": 32,
+  "filterMode": "Point",
+  "compression": "None",
+  "sheetSize": [
+    216,
+    36
+  ],
+  "frameSize": [
+    36,
+    36
+  ],
+  "pivot": [
+    0.5,
+    0.1111
+  ],
+  "fps": 8,
+  "loop": true,
+  "tile": false,
+  "secondaryTextures": [
+    {
+      "name": "_NormalMap",
+      "file": "modular-hero.normal.png",
+      "guid": "0907d0b45d96b448aa7ce22bc798df0e"
+    },
+    {
+      "name": "_EmissionMap",
+      "file": "modular-hero.emissive.png",
+      "guid": "a835bc82a787438eeb615eddad6a52c3"
+    },
+    {
+      "name": "_MaskTex",
+      "file": "modular-hero.specular.png",
+      "guid": "dd3e1e4c62318b79dae8e4b5ad5fb12e"
+    }
+  ],
+  "sprites": [
+    {
+      "name": "modular-hero_00",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 36,
+        "height": 36
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1111
+      }
+    },
+    {
+      "name": "modular-hero_01",
+      "rect": {
+        "x": 36,
+        "y": 0,
+        "width": 36,
+        "height": 36
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1111
+      }
+    },
+    {
+      "name": "modular-hero_02",
+      "rect": {
+        "x": 72,
+        "y": 0,
+        "width": 36,
+        "height": 36
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1111
+      }
+    },
+    {
+      "name": "modular-hero_03",
+      "rect": {
+        "x": 108,
+        "y": 0,
+        "width": 36,
+        "height": 36
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1111
+      }
+    },
+    {
+      "name": "modular-hero_04",
+      "rect": {
+        "x": 144,
+        "y": 0,
+        "width": 36,
+        "height": 36
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1111
+      }
+    },
+    {
+      "name": "modular-hero_05",
+      "rect": {
+        "x": 180,
+        "y": 0,
+        "width": 36,
+        "height": 36
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 0.1111
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "name": "parallax-horizon_midnight",
+  "source": "assets/v2/parallax-horizon.px.json",
+  "image": "parallax-horizon_midnight.sheet.png",
+  "size": [
+    96,
+    48
+  ],
+  "sheetSize": [
+    384,
+    48
+  ],
+  "frames": 4,
+  "fps": 6,
+  "loop": true,
+  "tile": true,
+  "anchor": [
+    48,
+    47
+  ],
+  "scale": 1,
+  "rects": [
+    [
+      0,
+      0,
+      96,
+      48
+    ],
+    [
+      96,
+      0,
+      96,
+      48
+    ],
+    [
+      192,
+      0,
+      96,
+      48
+    ],
+    [
+      288,
+      0,
+      96,
+      48
+    ]
+  ]
+}

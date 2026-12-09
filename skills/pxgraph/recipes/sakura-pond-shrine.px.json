@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "description": "64x64 6F 桜大樹と睡蓮池の聖域（Phase 23: draw.tree v2 木漏れ日・桜花・3D法線・葉房そよぎループ + draw.water 岸辺白波フォーム＆水平水紋＆睡蓮 + vfx.weather petals 桜吹雪 + bridgeRamp 統一パレット）",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 6,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [32, 58]
+  },
+  "params": {
+    "shadowAnchor": { "type": "color", "value": "#1e1e42", "label": "共通影アンカー色" },
+    "lightAnchor": { "type": "color", "value": "#fff6dc", "label": "共通光源アンカー色" },
+    "skyColor": { "type": "color", "value": "#64a6e2", "label": "春の空色" },
+    "sakuraColor": { "type": "color", "value": "#f48ab4", "label": "桜樹冠の色" },
+    "blossomColor": { "type": "color", "value": "#ffe6f2", "label": "桜花ハイライト色" },
+    "grassColor": { "type": "color", "value": "#54a25c", "label": "苔岸の緑色" },
+    "waterColor": { "type": "color", "value": "#3894ce", "label": "神池の水色" },
+    "barkColor": { "type": "color", "value": "#6e4e44", "label": "古木の幹色" },
+    "gradeShadow": { "type": "color", "value": "#1c2048", "label": "グレード暗部ティント" },
+    "gradeHighlight": { "type": "color", "value": "#fff4d6", "label": "グレード明部ティント" },
+    "gradeStrength": { "type": "number", "value": 0, "min": 0, "max": 1, "label": "ムードグレーディング強度" }
+  },
+  "palette": {
+    "ink": "#18162e",
+    "sky": "bridgeRamp($skyColor, 3, $shadowAnchor, $lightAnchor, 0.44, 0.90)",
+    "grass": "bridgeRamp($grassColor, 3, $shadowAnchor, $lightAnchor, 0.26, 0.80)",
+    "water": "bridgeRamp($waterColor, 4, $shadowAnchor, $lightAnchor, 0.24, 0.86)",
+    "bark": "bridgeRamp($barkColor, 3, $shadowAnchor, $lightAnchor, 0.20, 0.62)",
+    "sakura": "bridgeRamp($sakuraColor, 4, $shadowAnchor, $lightAnchor, 0.36, 0.92)",
+    "stone": "bridgeRamp(#a8a8b4, 3, $shadowAnchor, $lightAnchor, 0.30, 0.86)",
+    "lily": "bridgeRamp(#4c9a58, 3, $shadowAnchor, $lightAnchor, 0.26, 0.78)",
+    "foam": "#f0f9ff",
+    "blossom": "$blossomColor"
+  },
+  "variants": {
+    "autumn": {
+      "skyColor": "#d6845e",
+      "sakuraColor": "#de4c38",
+      "blossomColor": "#ffd664",
+      "grassColor": "#869244",
+      "waterColor": "#467aa6",
+      "gradeShadow": "#341c3c",
+      "gradeHighlight": "#ffd884",
+      "gradeStrength": 0.42
+    },
+    "moonlit": {
+      "skyColor": "#283e74",
+      "sakuraColor": "#769ce8",
+      "blossomColor": "#ccf6ff",
+      "grassColor": "#2e6462",
+      "waterColor": "#245896",
+      "gradeShadow": "#10163a",
+      "gradeHighlight": "#b8e4ff",
+      "gradeStrength": 0.54
+    }
+  },
+  "nodes": {
+    "skyBg": {
+      "type": "draw.gradient",
+      "mode": "linear",
+      "from": [32, 0],
+      "to": [32, 34],
+      "ramp": "@sky",
+      "dither": "bayer4"
+    },
+    "meadowBank": {
+      "type": "draw.rect",
+      "x": 0,
+      "y": 28,
+      "w": 64,
+      "h": 36,
+      "ramp": "@grass",
+      "profile": "flat",
+      "height": 135
+    },
+    "bankHill": {
+      "type": "draw.ellipse",
+      "x": -8,
+      "y": 23,
+      "w": 46,
+      "h": 20,
+      "ramp": "@grass",
+      "profile": "dome",
+      "height": 155
+    },
+    "bankHillR": {
+      "type": "draw.ellipse",
+      "x": 34,
+      "y": 26,
+      "w": 38,
+      "h": 16,
+      "ramp": "@grass",
+      "profile": "dome",
+      "height": 148
+    },
+    "groundComp": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "meadowBank", "offset": [0, 0] },
+        { "in": "bankHill", "offset": [0, 0] },
+        { "in": "bankHillR", "offset": [0, 0] }
+      ]
+    },
+    "groundShaded": {
+      "type": "pixel.shade",
+      "in": "groundComp",
+      "light": [-0.65, -0.76],
+      "material": "matte",
+      "dither": "blueNoise"
+    },
+    "pondWater": {
+      "type": "draw.water",
+      "in": "groundShaded",
+      "mode": "pond",
+      "x": 7,
+      "y": 35,
+      "w": 50,
+      "h": 22,
+      "foamWidth": 1.8,
+      "waveSpeed": 1,
+      "waveScale": 1.1,
+      "glint": 0.72,
+      "lilies": 4,
+      "ramp": "@water",
+      "foamColor": "@foam",
+      "lilyRamp": "@lily",
+      "lotusColor": "@blossom",
+      "dither": "blueNoise",
+      "specular": 220,
+      "seed": 4
+    },
+    "shrineLantern": {
+      "type": "draw.arch",
+      "style": "pillar",
+      "x": 45,
+      "y": 21,
+      "w": 9,
+      "h": 16,
+      "archThickness": 3,
+      "spokes": 3,
+      "ramp": "@stone",
+      "preShade": true,
+      "writeNormal": true,
+      "seed": 3
+    },
+    "sakuraTree": {
+      "type": "draw.tree",
+      "cx": 24,
+      "baseY": 37,
+      "trunkW": 6,
+      "trunkH": 14,
+      "rootFlare": 0.75,
+      "canopyW": 36,
+      "canopyH": 24,
+      "clusters": 8,
+      "leafDetail": 0.5,
+      "dapple": 0.72,
+      "swayAmp": 0.85,
+      "blossomColor": "@blossom",
+      "blossomDensity": 0.62,
+      "blossomEmissive": 110,
+      "writeNormal": true,
+      "trunkRamp": "@bark",
+      "leafRamp": "@sakura",
+      "seed": 9
+    },
+    "treeShaded": {
+      "type": "pixel.shade",
+      "in": "sakuraTree",
+      "light": [-0.65, -0.76],
+      "materials": {
+        "@bark": "matte",
+        "@sakura": "cloth"
+      },
+      "dither": "blueNoise",
+      "ao": 0.42
+    },
+    "treeOutlined": {
+      "type": "pixel.outline",
+      "in": "treeShaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "lanternOutlined": {
+      "type": "pixel.outline",
+      "in": "shrineLantern",
+      "mode": "selective",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "sceneLayered": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "skyBg", "offset": [0, 0] },
+        { "in": "pondWater", "offset": [0, 0] },
+        { "in": "lanternOutlined", "offset": [0, 0] },
+        { "in": "treeOutlined", "offset": [0, 0] }
+      ]
+    },
+    "withPetals": {
+      "type": "vfx.weather",
+      "in": "sceneLayered",
+      "mode": "petals",
+      "count": 8,
+      "wind": 0.55,
+      "speed": 1,
+      "ramp": "@sakura",
+      "seed": 6
+    },
+    "graded": {
+      "type": "pixel.grade",
+      "in": "withPetals",
+      "preset": "custom",
+      "shadowTint": "$gradeShadow",
+      "highlightTint": "$gradeHighlight",
+      "tintStrength": 0.48,
+      "strength": "$gradeStrength",
+      "snapPalette": "none",
+      "preserveEmissive": true
+    },
+    "cardMask": {
+      "type": "draw.rect",
+      "x": 4,
+      "y": 4,
+      "w": 56,
+      "h": 56,
+      "radius": 10,
+      "color": "@ink"
+    },
+    "framedCard": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "graded", "offset": [0, 0] },
+        { "in": "cardMask", "mode": "mask", "offset": [0, 0] }
+      ]
+    },
+    "cardOutlined": {
+      "type": "pixel.outline",
+      "in": "framedCard",
+      "mode": "solid",
+      "connectivity": 4,
+      "placement": "outside",
+      "color": "@ink"
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "cardOutlined",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "cleaned",
+      "normal": true,
+      "emissive": true,
+      "specular": true
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "cleaned",
+      "scale": 4
+    }
+  }
+}

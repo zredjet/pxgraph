@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "description": "192x64 崖付き＆波打ち際 2 地形ブレンド 47 枚ブロブオートタイル（pxgraph.style.json 共有スタイル + pattern.autotile cliffHeight/shore + 4 バイオーム + 2D 法線マップ）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [192, 64],
+    "frames": 1,
+    "fps": 8,
+    "loop": false,
+    "tile": false,
+    "anchor": [96, 32]
+  },
+  "palette": {
+    "top": "ramp($topColor, 4)",
+    "cliffFace": "ramp($cliffColor, 4)",
+    "sea": "ramp($waterColor, 4)"
+  },
+  "params": {
+    "topColor": { "type": "color", "value": "#4ea848", "label": "天面（草/雪）の色" },
+    "cliffColor": { "type": "color", "value": "#7d5740", "label": "崖壁面の色" },
+    "waterColor": { "type": "color", "value": "#2f7ac7", "label": "水面・下地の色" },
+    "cliffHeight": { "type": "int", "value": 5, "min": 2, "max": 7, "label": "崖の高さ(px)" }
+  },
+  "variants": {
+    "meadow": { "topColor": "#4ea848", "cliffColor": "#7d5740", "waterColor": "#2f7ac7" },
+    "autumn": { "topColor": "#d97a2b", "cliffColor": "#6e4b3c", "waterColor": "#35689e" },
+    "frost": { "topColor": "#8ecae6", "cliffColor": "#5c6b82", "waterColor": "#264675" },
+    "volcano": { "topColor": "#635b6b", "cliffColor": "#453742", "waterColor": "#e8541e" }
+  },
+  "nodes": {
+    "tiles": {
+      "type": "pattern.autotile",
+      "layout": "blob47",
+      "tileSize": 16,
+      "borderPx": 2,
+      "topLipPx": 3,
+      "bevel": 2,
+      "roughness": 0.42,
+      "roundCorners": true,
+      "fillRamp": "@top",
+      "edgeRamp": "@top",
+      "cliffHeight": "$cliffHeight",
+      "cliffRamp": "@cliffFace",
+      "blendMode": "shore",
+      "underRamp": "@sea",
+      "foamColor": "@sea[3]",
+      "outlineColor": "@ink",
+      "seed": 7
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "tiles",
+      "strength": 1.05,
+      "ao": 0.45
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shaded",
+      "normal": true,
+      "normalStrength": 2.2
+    }
+  }
+}

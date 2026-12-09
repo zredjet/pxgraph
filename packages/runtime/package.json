@@ -1,0 +1,16 @@
+{
+  "name": "@pxgraph/runtime",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "Zero-dependency lightweight HD-2D WebGL2/Canvas2D browser runtime for pxgraph assets (4-channel lighting, modular slots/sockets, parallax, era looks).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./src/index.ts"
+    }
+  },
+  "sideEffects": false
+}

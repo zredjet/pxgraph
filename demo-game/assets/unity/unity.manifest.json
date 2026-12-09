@@ -1,0 +1,481 @@
+{
+  "version": 1,
+  "generator": "pxgraph",
+  "format": "unity",
+  "assets": [
+    {
+      "name": "ancient-tree",
+      "source": "assets/v2/ancient-tree.px.json",
+      "image": "ancient-tree.sheet.png",
+      "normalImage": "ancient-tree.normal.png",
+      "data": "ancient-tree.unity.json",
+      "size": [
+        48,
+        48
+      ],
+      "frameSize": [
+        48,
+        48
+      ],
+      "frames": 1,
+      "fps": 8,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        24,
+        42
+      ]
+    },
+    {
+      "name": "campfire-vfx",
+      "source": "assets/v2/campfire-vfx.px.json",
+      "image": "campfire-vfx.sheet.png",
+      "normalImage": "campfire-vfx.normal.png",
+      "emissiveImage": "campfire-vfx.emissive.png",
+      "data": "campfire-vfx.unity.json",
+      "size": [
+        192,
+        32
+      ],
+      "frameSize": [
+        32,
+        32
+      ],
+      "frames": 6,
+      "fps": 10,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        16,
+        26
+      ]
+    },
+    {
+      "name": "crystal-shrine",
+      "source": "assets/v2/crystal-shrine.px.json",
+      "image": "crystal-shrine.sheet.png",
+      "normalImage": "crystal-shrine.normal.png",
+      "emissiveImage": "crystal-shrine.emissive.png",
+      "specularImage": "crystal-shrine.specular.png",
+      "data": "crystal-shrine.unity.json",
+      "size": [
+        288,
+        48
+      ],
+      "frameSize": [
+        48,
+        48
+      ],
+      "frames": 6,
+      "fps": 8,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        24,
+        33
+      ]
+    },
+    {
+      "name": "fx-explosion",
+      "source": "assets/v2/fx-explosion.px.json",
+      "image": "fx-explosion.sheet.png",
+      "emissiveImage": "fx-explosion.emissive.png",
+      "data": "fx-explosion.unity.json",
+      "size": [
+        256,
+        32
+      ],
+      "frameSize": [
+        32,
+        32
+      ],
+      "frames": 8,
+      "fps": 12,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        16,
+        16
+      ]
+    },
+    {
+      "name": "fx-slash",
+      "source": "assets/v2/fx-slash.px.json",
+      "image": "fx-slash.sheet.png",
+      "emissiveImage": "fx-slash.emissive.png",
+      "data": "fx-slash.unity.json",
+      "size": [
+        192,
+        32
+      ],
+      "frameSize": [
+        32,
+        32
+      ],
+      "frames": 6,
+      "fps": 9,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        16,
+        16
+      ]
+    },
+    {
+      "name": "grass-autotile",
+      "source": "assets/src/grass-autotile.px.json",
+      "image": "grass-autotile.sheet.png",
+      "normalImage": "grass-autotile.normal.png",
+      "data": "grass-autotile.unity.json",
+      "size": [
+        192,
+        64
+      ],
+      "frameSize": [
+        192,
+        64
+      ],
+      "frames": 1,
+      "fps": 8,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        96,
+        63
+      ],
+      "autotile": {
+        "layout": "blob47",
+        "tileSize": 16,
+        "columns": 12,
+        "rows": 4
+      }
+    },
+    {
+      "name": "heart",
+      "source": "assets/src/heart.px.json",
+      "image": "heart.sheet.png",
+      "normalImage": "heart.normal.png",
+      "data": "heart.unity.json",
+      "size": [
+        96,
+        16
+      ],
+      "frameSize": [
+        16,
+        16
+      ],
+      "frames": 6,
+      "fps": 6,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        8,
+        8
+      ],
+      "clips": [
+        {
+          "name": "full",
+          "from": 0,
+          "to": 3,
+          "fps": 6,
+          "loop": true
+        },
+        {
+          "name": "half",
+          "from": 4,
+          "to": 4,
+          "fps": 6,
+          "loop": false
+        },
+        {
+          "name": "empty",
+          "from": 5,
+          "to": 5,
+          "fps": 6,
+          "loop": false
+        }
+      ]
+    },
+    {
+      "name": "iso-castle-block",
+      "source": "assets/v2/iso-castle-block.px.json",
+      "image": "iso-castle-block.sheet.png",
+      "normalImage": "iso-castle-block.normal.png",
+      "data": "iso-castle-block.unity.json",
+      "size": [
+        48,
+        48
+      ],
+      "frameSize": [
+        48,
+        48
+      ],
+      "frames": 1,
+      "fps": 8,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        24,
+        42
+      ]
+    },
+    {
+      "name": "knight",
+      "source": "assets/src/knight.px.json",
+      "image": "knight.sheet.png",
+      "normalImage": "knight.normal.png",
+      "data": "knight.unity.json",
+      "size": [
+        696,
+        24
+      ],
+      "frameSize": [
+        24,
+        24
+      ],
+      "frames": 29,
+      "fps": 6,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        12,
+        21
+      ],
+      "clips": [
+        {
+          "name": "idle_down",
+          "from": 0,
+          "to": 3,
+          "fps": 6,
+          "loop": true
+        },
+        {
+          "name": "walk_down",
+          "from": 4,
+          "to": 9,
+          "fps": 10,
+          "loop": true
+        },
+        {
+          "name": "walk_side",
+          "from": 10,
+          "to": 15,
+          "fps": 10,
+          "loop": true
+        },
+        {
+          "name": "walk_up",
+          "from": 16,
+          "to": 21,
+          "fps": 10,
+          "loop": true
+        },
+        {
+          "name": "attack_down",
+          "from": 22,
+          "to": 25,
+          "fps": 12,
+          "loop": false
+        },
+        {
+          "name": "hit_down",
+          "from": 26,
+          "to": 28,
+          "fps": 12,
+          "loop": false
+        }
+      ]
+    },
+    {
+      "name": "modular-hero",
+      "source": "assets/v2/modular-hero.px.json",
+      "image": "modular-hero.sheet.png",
+      "normalImage": "modular-hero.normal.png",
+      "emissiveImage": "modular-hero.emissive.png",
+      "specularImage": "modular-hero.specular.png",
+      "data": "modular-hero.unity.json",
+      "size": [
+        216,
+        36
+      ],
+      "frameSize": [
+        36,
+        36
+      ],
+      "frames": 6,
+      "fps": 8,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        18,
+        32
+      ]
+    },
+    {
+      "name": "parallax-horizon",
+      "source": "assets/v2/parallax-horizon.px.json",
+      "image": "parallax-horizon.sheet.png",
+      "data": "parallax-horizon.unity.json",
+      "size": [
+        384,
+        48
+      ],
+      "frameSize": [
+        96,
+        48
+      ],
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "tile": true,
+      "anchor": [
+        48,
+        47
+      ]
+    },
+    {
+      "name": "rpg-cottage",
+      "source": "assets/v2/rpg-cottage.px.json",
+      "image": "rpg-cottage.sheet.png",
+      "normalImage": "rpg-cottage.normal.png",
+      "emissiveImage": "rpg-cottage.emissive.png",
+      "specularImage": "rpg-cottage.specular.png",
+      "data": "rpg-cottage.unity.json",
+      "size": [
+        192,
+        48
+      ],
+      "frameSize": [
+        48,
+        48
+      ],
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        24,
+        44
+      ]
+    },
+    {
+      "name": "slime",
+      "source": "assets/src/slime.px.json",
+      "image": "slime.sheet.png",
+      "data": "slime.unity.json",
+      "size": [
+        144,
+        24
+      ],
+      "frameSize": [
+        24,
+        24
+      ],
+      "frames": 6,
+      "fps": 8,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        12,
+        21
+      ]
+    },
+    {
+      "name": "sword",
+      "source": "assets/src/sword.px.json",
+      "image": "sword.sheet.png",
+      "data": "sword.unity.json",
+      "size": [
+        16,
+        16
+      ],
+      "frameSize": [
+        16,
+        16
+      ],
+      "frames": 1,
+      "fps": 8,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        8,
+        8
+      ]
+    },
+    {
+      "name": "ui-panel",
+      "source": "assets/src/ui-panel.px.json",
+      "image": "ui-panel.sheet.png",
+      "normalImage": "ui-panel.normal.png",
+      "data": "ui-panel.unity.json",
+      "size": [
+        48,
+        32
+      ],
+      "frameSize": [
+        48,
+        32
+      ],
+      "frames": 1,
+      "fps": 8,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        24,
+        31
+      ],
+      "nineSlice": {
+        "slice": 6,
+        "borderPx": 3,
+        "width": 48,
+        "height": 32
+      }
+    },
+    {
+      "name": "water-tile",
+      "source": "assets/src/water-tile.px.json",
+      "image": "water-tile.sheet.png",
+      "data": "water-tile.unity.json",
+      "size": [
+        64,
+        16
+      ],
+      "frameSize": [
+        16,
+        16
+      ],
+      "frames": 4,
+      "fps": 6,
+      "loop": true,
+      "tile": true,
+      "anchor": [
+        8,
+        15
+      ]
+    },
+    {
+      "name": "waterfall-cliff",
+      "source": "assets/v2/waterfall-cliff.px.json",
+      "image": "waterfall-cliff.sheet.png",
+      "normalImage": "waterfall-cliff.normal.png",
+      "specularImage": "waterfall-cliff.specular.png",
+      "data": "waterfall-cliff.unity.json",
+      "size": [
+        288,
+        48
+      ],
+      "frameSize": [
+        48,
+        48
+      ],
+      "frames": 6,
+      "fps": 10,
+      "loop": true,
+      "tile": false,
+      "anchor": [
+        24,
+        45
+      ]
+    }
+  ]
+}

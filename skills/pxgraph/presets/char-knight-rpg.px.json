@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "description": "24x24 マルチクリップ・多方向 RPG 騎士（parts + clips + variants + 2D 法線マップ）",
+  "canvas": {
+    "size": [24, 24],
+    "frames": 4,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [12, 21]
+  },
+  "palette": {
+    "ink": "#181425",
+    "armor": "ramp($armorColor, 4, 16, -12, 0.24, 0.88)",
+    "accent": "ramp($accentColor, 4, 14, -14, 0.22, 0.84)",
+    "skin": "ramp(#e8b796, 3, 12, -10, 0.42, 0.86)",
+    "wood": "ramp(#8a5534, 3, 10, -10, 0.22, 0.68)",
+    "blade": "ramp($bladeColor, 4, 14, -10, 0.30, 0.92)"
+  },
+  "params": {
+    "armorColor": { "type": "color", "value": "#8b9bb4", "label": "鎧の色" },
+    "accentColor": { "type": "color", "value": "#3b5dc9", "label": "羽飾り・マント色" },
+    "bladeColor": { "type": "color", "value": "#c0cbdc", "label": "剣身の色" },
+    "visorColor": { "type": "color", "value": "#181425", "label": "バイザー・瞳の色" },
+    "hasCape": { "type": "bool", "value": true, "label": "マントあり" },
+    "hasShield": { "type": "bool", "value": true, "label": "盾あり" },
+    "state": { "type": "int", "value": 0, "min": 0, "max": 3, "label": "動作状態 (0:待機 1:歩行 2:攻撃 3:被弾)" },
+    "dir": { "type": "int", "value": 0, "min": 0, "max": 2, "label": "向き (0:前 1:横 2:後ろ)" }
+  },
+  "vars": {
+    "walkWave": "sin(t * TAU)",
+    "bob": "if(eq($state, 1), round(abs($walkWave) * -1), if(eq($state, 0), round(sin(t * TAU) * 0.6), if(eq($state, 3), -1, 0)))",
+    "recoilX": "if(eq($state, 3), round(sin(t * PI) * -2), 0)",
+    "stepL": "if(eq($state, 1), round(max(0, $walkWave) * -2), 0)",
+    "stepR": "if(eq($state, 1), round(max(0, -$walkWave) * -2), 0)",
+    "atkReach": "if(eq($state, 2), round(sin(t * PI) * 5), 0)",
+    "hitFlash": "if(eq($state, 3), sin(t * PI) * 0.85, 0)"
+  },
+  "variants": {
+    "iron": { "armorColor": "#8b9bb4", "accentColor": "#3b5dc9", "bladeColor": "#c0cbdc", "visorColor": "#181425", "hasCape": true, "hasShield": true },
+    "paladin": { "armorColor": "#e6b84c", "accentColor": "#c93b4b", "bladeColor": "#fff1c8", "visorColor": "#262b44", "hasCape": true, "hasShield": true },
+    "darkKnight": { "armorColor": "#454a66", "accentColor": "#8c2d6e", "bladeColor": "#a892d4", "visorColor": "#ff3b5c", "hasCape": true, "hasShield": true },
+    "ranger": { "armorColor": "#538a5b", "accentColor": "#c78b3b", "bladeColor": "#d6e2ec", "visorColor": "#181425", "hasCape": false, "hasShield": false }
+  },
+  "clips": {
+    "idle_down": { "description": "正面待機（4F ループ）", "frames": 4, "fps": 6, "loop": true, "params": { "state": 0, "dir": 0 } },
+    "walk_down": { "description": "正面歩行（6F ループ）", "frames": 6, "fps": 10, "loop": true, "params": { "state": 1, "dir": 0 } },
+    "walk_side": { "description": "横向き歩行（6F ループ）", "frames": 6, "fps": 10, "loop": true, "params": { "state": 1, "dir": 1 } },
+    "walk_up": { "description": "後ろ向き歩行（6F ループ）", "frames": 6, "fps": 10, "loop": true, "params": { "state": 1, "dir": 2 } },
+    "attack_down": { "description": "正面剣攻撃（4F 単発）", "frames": 4, "fps": 12, "loop": false, "params": { "state": 2, "dir": 0 } },
+    "hit_down": { "description": "被弾ノックバック（3F 単発）", "frames": 3, "fps": 12, "loop": false, "params": { "state": 3, "dir": 0 } }
+  },
+  "parts": {
+    "helmetPlume": {
+      "label": "兜の羽飾り",
+      "comment": "向きと歩行揺れに連動する兜の羽飾り",
+      "inputs": ["base"],
+      "params": {
+        "x": { "type": "int", "value": 10 },
+        "y": { "type": "int", "value": 2 }
+      },
+      "nodes": {
+        "crest": {
+          "type": "draw.grid",
+          "x": "$x",
+          "y": "$y",
+          "rows": [
+            ".aa.",
+            "aaa.",
+            ".a.."
+          ],
+          "legend": { "a": "@accent" },
+          "profile": "dome",
+          "height": 238
+        },
+        "merged": {
+          "type": "composite.layers",
+          "layers": ["base", "crest"]
+        }
+      },
+      "out": "merged"
+    },
+    "knightFinish": {
+      "label": "騎士仕上げパイプライン",
+      "comment": "陰影・被弾フラッシュ・セルアウト・孤立除去・接地影をまとめて適用",
+      "inputs": ["in"],
+      "params": {
+        "flashAmount": { "type": "number", "value": 0 }
+      },
+      "nodes": {
+        "shaded": { "type": "pixel.shade", "in": "in", "light": [-1, -1], "ambient": 0.56, "strength": 1.15 },
+        "flashed": { "type": "pixel.paletteSwap", "in": "shaded", "flash": "$flashAmount", "flashColor": "#ffffff" },
+        "lined": { "type": "pixel.outline", "in": "flashed", "mode": "selective", "connectivity": 4, "color": "@ink", "snapToPalette": true },
+        "clean": { "type": "pixel.cleanup", "in": "lined", "removeOrphans": true },
+        "shadowed": { "type": "pixel.dropShadow", "in": "clean", "mode": "ground", "offset": [0, 1] }
+      },
+      "out": "shadowed"
+    }
+  },
+  "nodes": {
+    "capeBack": {
+      "type": "draw.rect",
+      "x": "7 + $recoilX",
+      "y": "11 + $bob",
+      "w": 10,
+      "h": 8,
+      "ramp": "@accent",
+      "profile": "cylinderH",
+      "height": 110
+    },
+    "capeSide": {
+      "type": "draw.polygon",
+      "points": [
+        ["7 + $recoilX", "11 + $bob"],
+        ["11 + $recoilX", "11 + $bob"],
+        ["10 + $recoilX", "18 + $bob"],
+        ["5 + $recoilX + round($walkWave)", "18 + $bob"]
+      ],
+      "ramp": "@accent",
+      "profile": "dome",
+      "height": 120
+    },
+    "capeUp": {
+      "type": "draw.rect",
+      "x": "7 + $recoilX",
+      "y": "11 + $bob",
+      "w": 10,
+      "h": 9,
+      "ramp": "@accent",
+      "profile": "cylinderH",
+      "height": 205
+    },
+    "bootL": {
+      "type": "draw.rect",
+      "x": "if(eq($dir, 1), 10 + $stepL, 8) + $recoilX",
+      "y": "18 + if(eq($dir, 1), 0, $stepL)",
+      "w": 3,
+      "h": 3,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 145
+    },
+    "bootR": {
+      "type": "draw.rect",
+      "x": "if(eq($dir, 1), 11 + $stepR, 13) + $recoilX",
+      "y": "18 + if(eq($dir, 1), 0, $stepR)",
+      "w": 3,
+      "h": 3,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 155
+    },
+    "torso": {
+      "type": "draw.rect",
+      "x": "if(eq($dir, 1), 9, 8) + $recoilX",
+      "y": "12 + $bob",
+      "w": "if(eq($dir, 1), 6, 8)",
+      "h": 6,
+      "ramp": "@armor",
+      "profile": "cylinderH",
+      "height": 185
+    },
+    "belt": {
+      "type": "draw.rect",
+      "x": "if(eq($dir, 1), 9, 8) + $recoilX",
+      "y": "16 + $bob",
+      "w": "if(eq($dir, 1), 6, 8)",
+      "h": 1,
+      "ramp": "@wood",
+      "profile": "flat",
+      "height": 195
+    },
+    "helmet": {
+      "type": "draw.ellipse",
+      "x": "7 + $recoilX",
+      "y": "5 + $bob",
+      "w": 10,
+      "h": 7,
+      "taperTop": 0.05,
+      "flatBottom": 0.35,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 225
+    },
+    "visorFront": {
+      "type": "draw.grid",
+      "x": "9 + $recoilX",
+      "y": "8 + $bob",
+      "visible": "eq($dir, 0)",
+      "rows": [
+        "vvvvvv",
+        "vsvvsv"
+      ],
+      "legend": { "v": "$visorColor", "s": "@skin[2]" },
+      "height": 232
+    },
+    "visorSide": {
+      "type": "draw.grid",
+      "x": "13 + $recoilX",
+      "y": "8 + $bob",
+      "visible": "eq($dir, 1)",
+      "rows": [
+        "vvvv",
+        "vvsv"
+      ],
+      "legend": { "v": "$visorColor", "s": "@skin[2]" },
+      "height": 232
+    },
+    "shield": {
+      "type": "draw.grid",
+      "x": "if(eq($dir, 1), 13, 4) + $recoilX",
+      "y": "12 + $bob",
+      "rows": [
+        "aaaa",
+        "abba",
+        "abba",
+        ".aa."
+      ],
+      "legend": { "a": "@armor", "b": "@accent" },
+      "profile": "dome",
+      "height": 235
+    },
+    "swordHold": {
+      "type": "draw.line",
+      "from": ["16 + $recoilX", "15 + $bob"],
+      "to": ["19 + $recoilX", "10 + $bob"],
+      "width": 2,
+      "ramp": "@blade",
+      "profile": "ridge",
+      "height": 215
+    },
+    "swordThrust": {
+      "type": "draw.line",
+      "from": ["15 + $recoilX", "14 + $bob"],
+      "to": ["15 + $recoilX + $atkReach", "19 + $bob"],
+      "width": 2,
+      "ramp": "@blade",
+      "profile": "ridge",
+      "height": 240
+    },
+    "slashArc": {
+      "type": "draw.bezier",
+      "p0": [8, 19],
+      "p1": [14, 22],
+      "p2": [20, 17],
+      "width": 1,
+      "color": "#ffffff",
+      "height": 245
+    },
+    "assembled": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "capeBack", "visible": "if($hasCape, eq($dir, 0), 0)" },
+        { "in": "capeSide", "visible": "if($hasCape, eq($dir, 1), 0)" },
+        "bootL",
+        "bootR",
+        { "in": "swordHold", "visible": "neq($state, 2)" },
+        "torso",
+        "belt",
+        "helmet",
+        "visorFront",
+        "visorSide",
+        { "in": "capeUp", "visible": "if($hasCape, eq($dir, 2), 0)" },
+        { "in": "shield", "visible": "if($hasShield, neq($dir, 2), 0)" },
+        { "in": "swordThrust", "visible": "eq($state, 2)" },
+        { "in": "slashArc", "visible": "if(eq($state, 2), gt($atkReach, 2), 0)" }
+      ]
+    },
+    "withPlume": {
+      "type": "part.helmetPlume",
+      "base": "assembled",
+      "x": "if(eq($dir, 1), 9, 10) + $recoilX",
+      "y": "3 + $bob"
+    },
+    "finished": {
+      "type": "part.knightFinish",
+      "in": "withPlume",
+      "flashAmount": "$hitFlash"
+    },
+    "out": { "type": "output.sheet", "in": "finished", "normal": true, "normalStrength": 2.4 },
+    "gif": { "type": "output.gif", "in": "finished", "scale": 4 }
+  }
+}

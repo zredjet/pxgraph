@@ -1,0 +1,211 @@
+{
+  "version": 1,
+  "description": "96x48 視差スクロール 4 層ファンタジー地平線背景（pxgraph.style.json 共有スタイル + parallax 4 層書き出し + 星瞬き 4F ループ + 4 時間帯バリアント + GIF）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [96, 48],
+    "frames": 4,
+    "fps": 6,
+    "loop": true,
+    "tile": true,
+    "anchor": [48, 47]
+  },
+  "palette": {
+    "skyGrad": "ramp($skyColor, 4)",
+    "mtn": "ramp($mountainColor, 4)",
+    "hill": "ramp($hillColor, 4)",
+    "fg": "ramp($fgColor, 4)"
+  },
+  "params": {
+    "skyColor": { "type": "color", "value": "#4b6ec4", "label": "空の基本色" },
+    "mountainColor": { "type": "color", "value": "#556896", "label": "遠景山の色" },
+    "hillColor": { "type": "color", "value": "#336b58", "label": "中景森の色" },
+    "fgColor": { "type": "color", "value": "#459148", "label": "近景草原の色" }
+  },
+  "variants": {
+    "twilight": { "skyColor": "#4b6ec4", "mountainColor": "#556896", "hillColor": "#336b58", "fgColor": "#459148" },
+    "sunset": { "skyColor": "#d96b43", "mountainColor": "#7a4966", "hillColor": "#52324f", "fgColor": "#423a36" },
+    "daylight": { "skyColor": "#5cb2e8", "mountainColor": "#6f8fb8", "hillColor": "#3d8556", "fgColor": "#59b34b" },
+    "midnight": { "skyColor": "#232a5c", "mountainColor": "#303a66", "hillColor": "#1f3d47", "fgColor": "#224a3c" }
+  },
+  "parallax": [
+    { "node": "layerSky", "name": "sky", "speed": 0.08 },
+    { "node": "layerMountains", "name": "mountains", "speed": 0.25 },
+    { "node": "layerMidground", "name": "midground", "speed": 0.55 },
+    { "node": "layerForeground", "name": "foreground", "speed": 1.0 }
+  ],
+  "nodes": {
+    "skyBg": {
+      "type": "draw.gradient",
+      "mode": "linear",
+      "from": [48, 0],
+      "to": [48, 42],
+      "ramp": "@skyGrad",
+      "dither": "bayer4"
+    },
+    "moon": {
+      "type": "draw.ellipse",
+      "x": 72,
+      "y": 5,
+      "w": 10,
+      "h": 10,
+      "color": "@glow[3]",
+      "profile": "dome",
+      "height": 240
+    },
+    "moonCut": {
+      "type": "draw.ellipse",
+      "x": 75,
+      "y": 4,
+      "w": 9,
+      "h": 9,
+      "color": "@skyGrad[0]"
+    },
+    "stars": {
+      "type": "vfx.particles",
+      "preset": "sparkle",
+      "origin": [40, 10],
+      "spread": [34, 7],
+      "count": 6,
+      "size": 1,
+      "shape": "plus",
+      "loop": "true",
+      "ramp": "@glow",
+      "seed": 17
+    },
+    "layerSky": {
+      "type": "composite.layers",
+      "layers": [
+        "skyBg",
+        "moon",
+        { "in": "moonCut", "mode": "subtract" },
+        { "in": "skyBg", "mode": "behind" },
+        "stars"
+      ]
+    },
+    "mtnShape": {
+      "type": "draw.polygon",
+      "points": [
+        [0, 30],
+        [14, 18],
+        [26, 26],
+        [44, 14],
+        [58, 25],
+        [74, 17],
+        [88, 26],
+        [96, 30],
+        [96, 48],
+        [0, 48]
+      ],
+      "ramp": "@mtn",
+      "profile": "ridge",
+      "height": 170
+    },
+    "layerMountains": {
+      "type": "pixel.shade",
+      "in": "mtnShape",
+      "ambient": 0.56,
+      "strength": 1.0,
+      "ao": 0.25
+    },
+    "hillShape": {
+      "type": "draw.polygon",
+      "points": [
+        [0, 34],
+        [18, 28],
+        [34, 33],
+        [54, 27],
+        [72, 33],
+        [86, 29],
+        [96, 34],
+        [96, 48],
+        [0, 48]
+      ],
+      "ramp": "@hill",
+      "profile": "dome",
+      "height": 185
+    },
+    "distantKeep": {
+      "type": "draw.grid",
+      "x": 46,
+      "y": 17,
+      "rows": [
+        ".....s.....",
+        "....sss....",
+        "....sss....",
+        ".s..sss..s.",
+        "sss.sgs.sss",
+        "sssssssssss",
+        "ssgsssssgss",
+        "sssssssssss",
+        "sssssssssss",
+        "sssssssssss"
+      ],
+      "legend": { "s": "@mtn[0]", "g": "@glow[2]" },
+      "height": 190
+    },
+    "midRaw": {
+      "type": "composite.layers",
+      "layers": ["distantKeep", "hillShape"]
+    },
+    "layerMidground": {
+      "type": "pixel.shade",
+      "in": "midRaw",
+      "ambient": 0.50,
+      "strength": 1.05,
+      "ao": 0.35
+    },
+    "fgHill": {
+      "type": "draw.polygon",
+      "points": [
+        [0, 40],
+        [16, 37],
+        [36, 41],
+        [60, 36],
+        [80, 40],
+        [96, 40],
+        [96, 48],
+        [0, 48]
+      ],
+      "ramp": "@fg",
+      "profile": "dome",
+      "height": 210
+    },
+    "fgFoliage": {
+      "type": "pattern.foliage",
+      "clusters": 28,
+      "leafSize": 2,
+      "style": "tuft",
+      "ramp": "@fg",
+      "tile": true,
+      "seed": 9
+    },
+    "fgRaw": {
+      "type": "composite.layers",
+      "layers": [
+        "fgHill",
+        { "in": "fgFoliage", "mode": "heightAdd" }
+      ]
+    },
+    "layerForeground": {
+      "type": "pixel.shade",
+      "in": "fgRaw",
+      "ambient": 0.50,
+      "strength": 1.15,
+      "ao": 0.40
+    },
+    "scene": {
+      "type": "composite.layers",
+      "layers": ["layerSky", "layerMountains", "layerMidground", "layerForeground"]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "scene"
+    },
+    "gif": {
+      "type": "output.gif",
+      "in": "scene",
+      "scale": 3
+    }
+  }
+}

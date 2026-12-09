@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "description": "40x40 魔道士（hero-base を extends 継承・三角帽子＋発光オーブ杖＋星詠みローブのみ差し替え・4クリップ共通モーション丸ごと継承）",
+  "extends": "./hero-base.px.json",
+  "motion": { "preset": "cast_spell", "intensity": 0.68 },
+  "params": {
+    "skinColor": "#f7d4bc",
+    "armorColor": "#4c4a9c",
+    "capeColor": "#7c46b8",
+    "accentColor": "#f0c248",
+    "weaponColor": "#d078ff"
+  },
+  "variants": {
+    "knight": null,
+    "royal": null,
+    "obsidian": null,
+    "arcane": { "armorColor": "#4c4a9c", "capeColor": "#7c46b8", "weaponColor": "#d078ff" },
+    "frost": { "armorColor": "#3a6ea8", "capeColor": "#4898c8", "weaponColor": "#8cf0ff" },
+    "solar": { "armorColor": "#a84438", "capeColor": "#d87032", "weaponColor": "#ffe468" }
+  },
+  "nodes": {
+    "chestPiece": {
+      "w": 11,
+      "h": 10,
+      "x": "round($rig_torso_x) - 5",
+      "y": "round($rig_torso_y) - 3",
+      "radius": 2
+    },
+    "headGear": {
+      "type": "draw.ellipse",
+      "x": "round($rig_head_x) - 7",
+      "y": "round($rig_head_y) - 5",
+      "w": 15,
+      "h": 4,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 236
+    },
+    "headCrest": {
+      "type": "draw.path",
+      "points": [
+        ["$rig_head_x - 4", "$rig_head_y - 4"],
+        ["$rig_head_x - 1", "$rig_head_y - 10"],
+        ["$rig_head_x + 4", "$rig_head_y - 11"],
+        ["$rig_head_x + 4", "$rig_head_y - 4"]
+      ],
+      "closed": true,
+      "ramp": "@armor",
+      "profile": "ridge",
+      "height": 240
+    },
+    "weaponGrip": {
+      "type": "draw.capsule",
+      "from": ["clamp($rig_handR_x, 6, 34)", "clamp($rig_handR_y + 3, 8, 34)"],
+      "to": ["clamp($rig_handR_x + 1 + round($motion_swing * 1.6), 6, 34)", "clamp($rig_handR_y - 8, 6, 32)"],
+      "rStart": 1.1,
+      "rEnd": 1.1,
+      "ramp": "@accent",
+      "height": 238
+    },
+    "weaponMain": {
+      "type": "draw.ellipse",
+      "x": "clamp(round($rig_handR_x + round($motion_swing * 1.6)) - 2, 4, 31)",
+      "y": "clamp(round($rig_handR_y) - 12, 3, 29)",
+      "w": 6,
+      "h": 6,
+      "ramp": "@weapon",
+      "profile": "dome",
+      "height": 252
+    },
+    "armorShaded": {
+      "material": "cloth",
+      "specular": 0.28
+    },
+    "heroShaded": {
+      "material": "cloth",
+      "specular": 0.28
+    }
+  }
+}

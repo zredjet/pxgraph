@@ -1,0 +1,77 @@
+{
+  "frames": {
+    "grass-autotile_00": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 192,
+        "h": 64
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 192,
+        "h": 64
+      },
+      "sourceSize": {
+        "w": 192,
+        "h": 64
+      },
+      "duration": 125
+    }
+  },
+  "meta": {
+    "app": "pxgraph",
+    "version": "1.0",
+    "image": "grass-autotile.sheet.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 192,
+      "h": 64
+    },
+    "scale": "1",
+    "frameTags": [
+      {
+        "name": "grass-autotile",
+        "from": 0,
+        "to": 0,
+        "direction": "forward",
+        "repeat": "1"
+      }
+    ],
+    "slices": [
+      {
+        "name": "grass-autotile",
+        "color": "#5fcde4ff",
+        "keys": [
+          {
+            "frame": 0,
+            "bounds": {
+              "x": 0,
+              "y": 0,
+              "w": 192,
+              "h": 64
+            },
+            "pivot": {
+              "x": 96,
+              "y": 63
+            }
+          }
+        ]
+      }
+    ],
+    "pxgraph": {
+      "source": "assets/src/grass-autotile.px.json",
+      "normalImage": "grass-autotile.normal.png",
+      "fps": 8,
+      "loop": false,
+      "tile": false,
+      "anchor": [
+        96,
+        63
+      ]
+    }
+  }
+}

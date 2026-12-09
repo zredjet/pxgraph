@@ -1,0 +1,1104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pxgraph Demo RPG v2 — HD-2D・モジュラー装備・fxgraph 連携実機デモ</title>
+<style>
+  :root {
+    --bg: #0a0e18;
+    --surface: #141b2b;
+    --subtle: #1c263b;
+    --border: #2c3b59;
+    --text: #e8eef8;
+    --muted: #93a4c3;
+    --accent: #5b8ef5;
+    --accent-soft: rgba(91, 142, 245, 0.22);
+    --gold: #f5c04f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 16px;
+    background: radial-gradient(circle at 50% 20%, #17233b 0%, var(--bg) 74%);
+    color: var(--text);
+    font: 12px/1.45 -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+  }
+  header {
+    width: 800px;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .badge-v2 {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(245, 192, 79, 0.18);
+    border: 1px solid rgba(245, 192, 79, 0.55);
+    color: var(--gold);
+  }
+  .meta-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--subtle);
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    padding: 2px 10px;
+  }
+  .stage-wrap {
+    position: relative;
+    padding: 6px;
+    background: #070a11;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.58);
+  }
+  canvas#game {
+    display: block;
+    width: 800px;
+    max-width: calc(100vw - 44px);
+    height: auto;
+    aspect-ratio: 320 / 192;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #142238;
+    border-radius: 6px;
+  }
+  .controls {
+    width: 800px;
+    max-width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .ctrl-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding-right: 8px;
+    border-right: 1px solid var(--border);
+  }
+  .ctrl-group:last-child { border-right: none; padding-right: 0; }
+  .ctrl-label {
+    font-size: 11px;
+    color: var(--muted);
+    margin-right: 2px;
+  }
+  button, select {
+    font: inherit;
+    font-size: 11px;
+    color: var(--text);
+    background: var(--subtle);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 8px;
+    cursor: pointer;
+  }
+  button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: #c2d7ff;
+    font-weight: 600;
+  }
+  .hint {
+    margin-left: auto;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .hint kbd {
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--subtle);
+    border: 1px solid var(--border);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    color: var(--text);
+  }
+  #status {
+    width: 800px;
+    max-width: 100%;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    padding: 0 4px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>pxgraph Demo RPG <span class="badge-v2">v2 HD-2D</span></h1>
+  <span class="meta-pill" id="atlas-pill">loading assets/built/game.png...</span>
+</header>
+
+<div class="stage-wrap">
+  <canvas id="game" width="320" height="192"></canvas>
+</div>
+
+<div class="controls">
+  <div class="ctrl-group">
+    <button type="button" id="btn-light" aria-pressed="false">2D法線ライティング (L)</button>
+    <select id="sel-time" aria-label="時間帯">
+      <option value="daylight">昼 (Daylight)</option>
+      <option value="sunset">夕暮 (Sunset)</option>
+      <option value="twilight" selected>黄昏 (Twilight)</option>
+      <option value="midnight">深夜 (Midnight)</option>
+    </select>
+    <select id="sel-look" aria-label="時代別ルック">
+      <option value="none" selected>原画 (Original)</option>
+      <option value="hd2d">HD-2D 照明</option>
+      <option value="snes">SNES (16-bit)</option>
+      <option value="fc">FC (8-bit)</option>
+      <option value="gb">GB (4色)</option>
+    </select>
+  </div>
+  <div class="ctrl-group">
+    <span class="ctrl-label">勇者装備:</span>
+    <select id="sel-armor" aria-label="鎧スロット">
+      <option value="paladin" selected>騎士鎧</option>
+      <option value="emerald">翠鎧</option>
+      <option value="shadow">影鎧</option>
+    </select>
+    <button type="button" id="btn-cape" aria-pressed="true">マント</button>
+    <button type="button" id="btn-weapon" aria-pressed="true">魔剣</button>
+  </div>
+  <div class="ctrl-group">
+    <button type="button" id="btn-attack">斬撃 (Space)</button>
+    <button type="button" id="btn-boom">爆発VFX (E)</button>
+    <button type="button" id="btn-hit">被弾 (H)</button>
+    <button type="button" id="btn-reset">リセット</button>
+  </div>
+  <span class="hint">
+    <kbd>WASD</kbd> 移動 · <kbd>Space</kbd> fxgraph斬撃 · <kbd>E</kbd> 爆発 · <kbd>L</kbd> HD-2Dライト
+  </span>
+</div>
+
+<div id="status">
+  <span id="status-left">読み込み中...</span>
+  <span id="status-right">clip: idle_down</span>
+</div>
+
+<script>
+(() => {
+  const W = 320;
+  const H = 192;
+  const TILE = 16;
+  const HORIZON_H = 48; // 上部 48px は 4 層パララックス地平線
+  const MAP_Y0 = 48;
+  const COLS = 20;
+  const ROWS = 9;
+
+  // 1 = 草原島, 0 = 水面（47枚ブロブオートタイルの外角・内角・入江を美しく見せる聖域島）
+  const ISLAND_MAP = [
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,0,0,1,1,1,1,1,1,1,1,0,0,1,1,1,1,0,0,0],
+    [0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0],
+    [0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0],
+    [0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0],
+    [0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0],
+    [0,0,1,1,1,1,1,1,0,0,1,1,1,1,1,1,1,0,0,0],
+    [0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+  ];
+
+  // 8方向ブロブ 47枚オートタイル表（pattern.autotile と同一順序）
+  const BIT_N = 1, BIT_NE = 2, BIT_E = 4, BIT_SE = 8, BIT_S = 16, BIT_SW = 32, BIT_W = 64, BIT_NW = 128;
+  const BLOB47_INDEX = new Map();
+  (() => {
+    const seen = new Set();
+    let idx = 0;
+    for (let raw = 0; raw < 256; raw++) {
+      const n = (raw & BIT_N) !== 0, e = (raw & BIT_E) !== 0, s = (raw & BIT_S) !== 0, w = (raw & BIT_W) !== 0;
+      let c = raw & (BIT_N | BIT_E | BIT_S | BIT_W);
+      if (n && e && (raw & BIT_NE)) c |= BIT_NE;
+      if (s && e && (raw & BIT_SE)) c |= BIT_SE;
+      if (s && w && (raw & BIT_SW)) c |= BIT_SW;
+      if (n && w && (raw & BIT_NW)) c |= BIT_NW;
+      if (!seen.has(c)) {
+        seen.add(c);
+        BLOB47_INDEX.set(c, idx++);
+      }
+    }
+  })();
+
+  function isLand(cx, cy) {
+    if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return false;
+    return ISLAND_MAP[cy][cx] === 1;
+  }
+
+  function isWorldLand(wx, wy) {
+    return isLand(Math.floor(wx / TILE), Math.floor((wy - MAP_Y0) / TILE));
+  }
+
+  function blobTileCoord(cx, cy) {
+    const n = isLand(cx, cy - 1), e = isLand(cx + 1, cy), s = isLand(cx, cy + 1), w = isLand(cx - 1, cy);
+    let m = 0;
+    if (n) m |= BIT_N;
+    if (e) m |= BIT_E;
+    if (s) m |= BIT_S;
+    if (w) m |= BIT_W;
+    if (n && e && isLand(cx + 1, cy - 1)) m |= BIT_NE;
+    if (s && e && isLand(cx + 1, cy + 1)) m |= BIT_SE;
+    if (s && w && isLand(cx - 1, cy + 1)) m |= BIT_SW;
+    if (n && w && isLand(cx - 1, cy - 1)) m |= BIT_NW;
+    const idx = BLOB47_INDEX.get(m) ?? 0;
+    return { col: idx % 12, row: Math.floor(idx / 12) };
+  }
+
+  const BAYER4 = [
+    0, 8, 2, 10,
+    12, 4, 14, 6,
+    3, 11, 1, 9,
+    15, 7, 13, 5,
+  ];
+  const GB_PALETTE = [
+    [15, 56, 15],
+    [48, 98, 48],
+    [139, 172, 15],
+    [155, 188, 15],
+  ];
+  const FC_PALETTE = [
+    [0,0,0],[252,252,252],[188,188,188],[124,124,124],[164,228,252],[60,188,252],[0,120,248],[0,0,188],
+    [184,184,248],[104,136,252],[152,120,248],[104,68,252],[248,120,248],[216,0,204],[228,0,88],[168,0,32],
+    [248,120,88],[248,56,0],[168,16,0],[252,224,168],[252,160,68],[228,92,16],[136,20,0],[248,216,120],
+    [248,184,0],[172,124,0],[80,48,0],[184,248,24],[0,184,0],[0,120,0],[88,216,84],[0,168,68],
+  ];
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = false;
+
+  function makeLayerCanvas() {
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingEnabled = false;
+    return { canvas: c, ctx: g };
+  }
+  const albedoLayer = makeLayerCanvas();
+  const normalLayer = makeLayerCanvas();
+  const emissiveLayer = makeLayerCanvas();
+  const specularLayer = makeLayerCanvas();
+  const actx = albedoLayer.ctx;
+  const nctx = normalLayer.ctx;
+  const ectx = emissiveLayer.ctx;
+  const sctx = specularLayer.ctx;
+
+  const statusLeft = document.getElementById("status-left");
+  const statusRight = document.getElementById("status-right");
+  const atlasPill = document.getElementById("atlas-pill");
+  const btnLight = document.getElementById("btn-light");
+  const btnAttack = document.getElementById("btn-attack");
+  const btnBoom = document.getElementById("btn-boom");
+  const btnHit = document.getElementById("btn-hit");
+  const btnReset = document.getElementById("btn-reset");
+  const btnCape = document.getElementById("btn-cape");
+  const btnWeapon = document.getElementById("btn-weapon");
+  const selTime = document.getElementById("sel-time");
+  const selLook = document.getElementById("sel-look");
+  const selArmor = document.getElementById("sel-armor");
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("画像読み込み失敗: " + src));
+      img.src = src;
+    });
+  }
+  function loadOptionalImage(src) {
+    return loadImage(src).catch(() => null);
+  }
+  async function loadOptionalJson(src) {
+    try {
+      const r = await fetch(src);
+      if (!r.ok) return null;
+      return await r.json();
+    } catch {
+      return null;
+    }
+  }
+
+  const keys = new Set();
+  const state = {
+    lighting: false,
+    timeOfDay: "twilight",
+    look: "none",
+    heroArmor: "paladin",
+    heroCape: true,
+    heroWeapon: true,
+    frozenMs: null,
+    timeMs: 0,
+    hp: 5,
+    swordCollected: false,
+    pointerLight: null,
+    vfx: [], // { kind: "fx-slash" | "fx-explosion", x, y, startedMs, fps, frames, flipX }
+    knight: {
+      x: 158,
+      y: 136,
+      facing: "down",
+      flipX: false,
+      clip: "idle_down",
+      actionTimer: 0,
+      invuln: 0,
+    },
+    slimes: [
+      { x: 242, y: 148, vx: 14, baseX: 242, range: 20, phase: 0 },
+      { x: 84, y: 150, vx: -12, baseX: 84, range: 18, phase: 1.7 },
+    ],
+    sword: { x: 182, y: 114 },
+  };
+
+  function resetGame() {
+    state.hp = 5;
+    state.swordCollected = false;
+    state.vfx = [];
+    state.knight = { x: 158, y: 136, facing: "down", flipX: false, clip: "idle_down", actionTimer: 0, invuln: 0 };
+    state.slimes = [
+      { x: 242, y: 148, vx: 14, baseX: 242, range: 20, phase: 0 },
+      { x: 84, y: 150, vx: -12, baseX: 84, range: 18, phase: 1.7 },
+    ];
+  }
+
+  function spawnVfx(kind, x, y, flipX = false) {
+    const frames = kind === "fx-explosion" ? 8 : 6;
+    const fps = kind === "fx-explosion" ? 12 : 14;
+    state.vfx.push({ kind, x, y, startedMs: state.frozenMs ?? state.timeMs, fps, frames, flipX });
+  }
+
+  function triggerAttack() {
+    if (state.knight.actionTimer <= 0) {
+      state.knight.clip = "attack_down";
+      state.knight.actionTimer = 0.36;
+      const sx = state.knight.x + (state.knight.flipX ? -12 : 12);
+      const sy = state.knight.y - 6;
+      spawnVfx("fx-slash", sx, sy, state.knight.flipX);
+      for (const s of state.slimes) {
+        const dx = s.x - state.knight.x;
+        const dy = s.y - state.knight.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 42) {
+          s.x += (dx / Math.max(1, dist)) * 18;
+          s.vx = -s.vx;
+          spawnVfx("fx-explosion", s.x, s.y - 4, false);
+        }
+      }
+    }
+  }
+
+  function triggerExplosion() {
+    const target = state.slimes[0];
+    const bx = target ? target.x : state.knight.x + 28;
+    const by = target ? target.y - 6 : state.knight.y - 8;
+    spawnVfx("fx-explosion", bx, by, false);
+  }
+
+  function triggerHit() {
+    state.knight.clip = "hit_down";
+    state.knight.actionTimer = 0.32;
+    state.knight.invuln = 0.8;
+    state.hp = Math.max(1, state.hp - 1);
+  }
+
+  function setLighting(on) {
+    state.lighting = Boolean(on);
+    btnLight.setAttribute("aria-pressed", state.lighting ? "true" : "false");
+  }
+
+  function setEraLook(look) {
+    state.look = look;
+    selLook.value = look;
+    if (look === "hd2d") {
+      setLighting(true);
+    }
+  }
+
+  function setTimeOfDay(tod) {
+    state.timeOfDay = tod;
+    selTime.value = tod;
+  }
+
+  window.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
+    keys.add(k);
+    if (k === " ") triggerAttack();
+    if (k === "e") triggerExplosion();
+    if (k === "h") triggerHit();
+    if (k === "l") setLighting(!state.lighting);
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+  btnLight.addEventListener("click", () => setLighting(!state.lighting));
+  btnAttack.addEventListener("click", triggerAttack);
+  btnBoom.addEventListener("click", triggerExplosion);
+  btnHit.addEventListener("click", triggerHit);
+  btnReset.addEventListener("click", resetGame);
+  btnCape.addEventListener("click", () => {
+    state.heroCape = !state.heroCape;
+    btnCape.setAttribute("aria-pressed", state.heroCape ? "true" : "false");
+  });
+  btnWeapon.addEventListener("click", () => {
+    state.heroWeapon = !state.heroWeapon;
+    btnWeapon.setAttribute("aria-pressed", state.heroWeapon ? "true" : "false");
+  });
+  selArmor.addEventListener("change", () => { state.heroArmor = selArmor.value; });
+  selTime.addEventListener("change", () => setTimeOfDay(selTime.value));
+  selLook.addEventListener("change", () => setEraLook(selLook.value));
+
+  canvas.addEventListener("pointermove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    state.pointerLight = {
+      x: ((e.clientX - rect.left) / rect.width) * W,
+      y: ((e.clientY - rect.top) / rect.height) * H,
+    };
+  });
+  canvas.addEventListener("pointerleave", () => { state.pointerLight = null; });
+
+  async function boot() {
+    // 1. コアアセット (Phase 4互換: assets/built/game.*)
+    const [atlasRes, manifestRes] = await Promise.all([
+      fetch("assets/built/game.atlas.json"),
+      fetch("assets/built/game.manifest.json"),
+    ]);
+    const atlas = await atlasRes.json();
+    const manifest = await manifestRes.json();
+    const [atlasImg, normalImg] = await Promise.all([
+      loadImage("assets/built/" + atlas.meta.image),
+      atlas.meta.normal_map ? loadImage("assets/built/" + atlas.meta.normal_map) : Promise.resolve(null),
+    ]);
+
+    // 2. Phase 5-10 HD-2D 拡張ワールド (assets/built-v2/world.* + モジュラースロット + 4層パララックス)
+    const [v2Atlas, v2Manifest] = await Promise.all([
+      loadOptionalJson("assets/built-v2/world.atlas.json"),
+      loadOptionalJson("assets/built-v2/world.manifest.json"),
+    ]);
+    let v2Imgs = null;
+    if (v2Atlas) {
+      const [img, nImg, eImg, sImg] = await Promise.all([
+        loadOptionalImage("assets/built-v2/" + v2Atlas.meta.image),
+        v2Atlas.meta.normal_map ? loadOptionalImage("assets/built-v2/" + v2Atlas.meta.normal_map) : Promise.resolve(null),
+        v2Atlas.meta.emissive_map ? loadOptionalImage("assets/built-v2/" + v2Atlas.meta.emissive_map) : Promise.resolve(null),
+        v2Atlas.meta.specular_map ? loadOptionalImage("assets/built-v2/" + v2Atlas.meta.specular_map) : Promise.resolve(null),
+      ]);
+      if (img) v2Imgs = { img, normal: nImg, emissive: eImg, specular: sImg };
+    }
+
+    // 4 時間帯 × 4 層パララックスレイヤー読み込み
+    const parallaxByTime = {};
+    const times = ["daylight", "sunset", "twilight", "midnight"];
+    await Promise.all(
+      times.map(async (tod) => {
+        const meta = await loadOptionalJson(`assets/built-v2/extras/parallax-horizon_${tod}.parallax.json`);
+        if (!meta) return;
+        const layers = await Promise.all(
+          meta.layers.map(async (l) => ({
+            ...l,
+            img: await loadOptionalImage(`assets/built-v2/extras/${l.file}`),
+          })),
+        );
+        parallaxByTime[tod] = { meta, layers };
+      }),
+    );
+
+    // モジュラー着せ替え勇者スロット読み込み (paladin / emerald / shadow)
+    const heroSlotsByVariant = {};
+    const heroVariants = ["paladin", "emerald", "shadow"];
+    await Promise.all(
+      heroVariants.map(async (v) => {
+        const meta = await loadOptionalJson(`assets/built-v2/extras/modular-hero_${v}.slots.json`);
+        if (!meta) return;
+        const slotMap = {};
+        await Promise.all(
+          meta.slots.map(async (sl) => {
+            const [sheet, normal, emissive, specular] = await Promise.all([
+              loadOptionalImage(`assets/built-v2/extras/${sl.sheet}`),
+              sl.normal ? loadOptionalImage(`assets/built-v2/extras/${sl.normal}`) : Promise.resolve(null),
+              sl.emissive ? loadOptionalImage(`assets/built-v2/extras/${sl.emissive}`) : Promise.resolve(null),
+              sl.specular ? loadOptionalImage(`assets/built-v2/extras/${sl.specular}`) : Promise.resolve(null),
+            ]);
+            slotMap[sl.name] = { z: sl.z, sheet, normal, emissive, specular };
+          }),
+        );
+        heroSlotsByVariant[v] = { meta, slots: slotMap };
+      }),
+    );
+
+    const manifestByName = new Map(manifest.assets.map((a) => [a.name, a]));
+    const frames = atlas.frames;
+    const anims = atlas.animations;
+
+    const v2ManifestByName = v2Manifest ? new Map(v2Manifest.assets.map((a) => [a.name, a])) : new Map();
+    const v2Frames = v2Atlas ? v2Atlas.frames : {};
+    const v2Anims = v2Atlas ? v2Atlas.animations : {};
+
+    const v2Count = v2Manifest ? v2Manifest.assets.length : 0;
+    atlasPill.textContent =
+      `${atlas.meta.image} (${manifest.assets.length} core) + world.png (${v2Count} HD-2D) · N/E/S: ON`;
+
+    function drawAtlasRegion(imgs, sx, sy, sw, sh, dx, dy, dw, dh, flipX) {
+      const ix = Math.round(dx), iy = Math.round(dy);
+      const drawOne = (targetCtx, img) => {
+        if (!img) return;
+        if (flipX) {
+          targetCtx.save();
+          targetCtx.translate(ix + dw, iy);
+          targetCtx.scale(-1, 1);
+          targetCtx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+          targetCtx.restore();
+        } else {
+          targetCtx.drawImage(img, sx, sy, sw, sh, ix, iy, dw, dh);
+        }
+      };
+      drawOne(actx, imgs.img);
+      drawOne(nctx, imgs.normal);
+      drawOne(ectx, imgs.emissive);
+      drawOne(sctx, imgs.specular);
+    }
+
+    const coreImgs = { img: atlasImg, normal: normalImg, emissive: null, specular: null };
+
+    function drawRegion(sx, sy, sw, sh, dx, dy, dw, dh, flipX) {
+      drawAtlasRegion(coreImgs, sx, sy, sw, sh, dx, dy, dw, dh, flipX);
+    }
+
+    function drawSpriteFrame(frameName, anchorX, anchorY, x, y, flipX) {
+      const entry = frames[frameName];
+      if (!entry) return;
+      const f = entry.frame;
+      drawRegion(f.x, f.y, f.w, f.h, x - anchorX, y - anchorY, f.w, f.h, flipX);
+    }
+
+    function drawV2Sprite(assetName, timeSec, x, y, flipX = false, forceFrameIdx = null) {
+      if (!v2Imgs) return;
+      const list = v2Anims[assetName];
+      const meta = v2ManifestByName.get(assetName);
+      if (!list || list.length === 0 || !meta) return;
+      const idx = forceFrameIdx !== null
+        ? Math.max(0, Math.min(list.length - 1, forceFrameIdx))
+        : Math.floor(timeSec * (meta.fps || 8)) % list.length;
+      const entry = v2Frames[list[idx]];
+      if (!entry) return;
+      const f = entry.frame;
+      drawAtlasRegion(v2Imgs, f.x, f.y, f.w, f.h, x - meta.anchor[0], y - meta.anchor[1], f.w, f.h, flipX);
+    }
+
+    function drawModularHero(timeSec, x, y) {
+      const bundle = heroSlotsByVariant[state.heroArmor] ?? heroSlotsByVariant.paladin;
+      if (!bundle) {
+        drawV2Sprite("modular-hero", timeSec, x, y, false);
+        return;
+      }
+      const { meta, slots } = bundle;
+      const fw = meta.size[0], fh = meta.size[1];
+      const fi = Math.floor(timeSec * (meta.fps || 8)) % meta.frames;
+      const sx = fi * fw;
+      const dx = x - meta.anchor[0];
+      const dy = y - meta.anchor[1];
+      const order = ["cape", "body", "armor", "weapon"];
+      for (const slotName of order) {
+        if (slotName === "cape" && !state.heroCape) continue;
+        if (slotName === "weapon" && !state.heroWeapon) continue;
+        const sl = slots[slotName];
+        if (!sl || !sl.sheet) continue;
+        drawAtlasRegion(
+          { img: sl.sheet, normal: sl.normal, emissive: sl.emissive, specular: sl.specular },
+          sx, 0, fw, fh, dx, dy, fw, fh, false,
+        );
+      }
+    }
+
+    function drawNineSlice(assetName, x, y, w, h) {
+      const entry = frames[assetName + "_00"];
+      const meta = manifestByName.get(assetName);
+      if (!entry) return;
+      const f = entry.frame;
+      const s = meta?.nineSlice?.slice ?? 10;
+      const cw = f.w - s * 2;
+      const ch = f.h - s * 2;
+      const dw = Math.max(0, w - s * 2);
+      const dh = Math.max(0, h - s * 2);
+      drawRegion(f.x, f.y, s, s, x, y, s, s, false);
+      drawRegion(f.x + f.w - s, f.y, s, s, x + w - s, y, s, s, false);
+      drawRegion(f.x, f.y + f.h - s, s, s, x, y + h - s, s, s, false);
+      drawRegion(f.x + f.w - s, f.y + f.h - s, s, s, x + w - s, y + h - s, s, s, false);
+      drawRegion(f.x + s, f.y, cw, s, x + s, y, dw, s, false);
+      drawRegion(f.x + s, f.y + f.h - s, cw, s, x + s, y + h - s, dw, s, false);
+      drawRegion(f.x, f.y + s, s, ch, x, y + s, s, dh, false);
+      drawRegion(f.x + f.w - s, f.y + s, s, ch, x + w - s, y + s, s, dh, false);
+      drawRegion(f.x + s, f.y + s, cw, ch, x + s, y + s, dw, dh, false);
+    }
+
+    function pickAnimFrame(animKey, timeSec, fps) {
+      const list = anims[animKey];
+      if (!list || list.length === 0) return null;
+      const idx = Math.floor(timeSec * fps) % list.length;
+      return list[idx];
+    }
+
+    function step(dt) {
+      const k = state.knight;
+      if (k.invuln > 0) k.invuln = Math.max(0, k.invuln - dt);
+      if (k.actionTimer > 0) {
+        k.actionTimer = Math.max(0, k.actionTimer - dt);
+      } else {
+        let vx = 0, vy = 0;
+        if (keys.has("a") || keys.has("arrowleft")) vx -= 1;
+        if (keys.has("d") || keys.has("arrowright")) vx += 1;
+        if (keys.has("w") || keys.has("arrowup")) vy -= 1;
+        if (keys.has("s") || keys.has("arrowdown")) vy += 1;
+        if (vx !== 0 || vy !== 0) {
+          const len = Math.hypot(vx, vy);
+          const nx = k.x + (vx / len) * 48 * dt;
+          const ny = k.y + (vy / len) * 48 * dt;
+          if (isWorldLand(nx, ny)) {
+            k.x = nx;
+            k.y = ny;
+          }
+          if (Math.abs(vx) >= Math.abs(vy)) {
+            k.clip = "walk_side";
+            k.flipX = vx < 0;
+          } else if (vy < 0) {
+            k.clip = "walk_up";
+            k.flipX = false;
+          } else {
+            k.clip = "walk_down";
+            k.flipX = false;
+          }
+        } else {
+          k.clip = "idle_down";
+          k.flipX = false;
+        }
+      }
+
+      for (const s of state.slimes) {
+        const nextX = s.x + s.vx * dt;
+        if (Math.abs(nextX - s.baseX) > s.range || !isWorldLand(nextX, s.y)) {
+          s.vx = -s.vx;
+        } else {
+          s.x = nextX;
+        }
+      }
+
+      if (!state.swordCollected && Math.hypot(k.x - state.sword.x, k.y - state.sword.y) < 14) {
+        state.swordCollected = true;
+      }
+
+      // 期限切れ VFX の掃除
+      const nowMs = state.timeMs;
+      state.vfx = state.vfx.filter((v) => ((nowMs - v.startedMs) / 1000) * v.fps < v.frames);
+    }
+
+    function applyEraPostFilter(imgData, look) {
+      if (look === "none" || look === "hd2d") return;
+      const d = imgData.data;
+      if (look === "snes") {
+        for (let i = 0; i < d.length; i += 4) {
+          d[i] = (d[i] >> 3) * 8 + (d[i] >> 6);
+          d[i + 1] = (d[i + 1] >> 3) * 8 + (d[i + 1] >> 6);
+          d[i + 2] = (d[i + 2] >> 3) * 8 + (d[i + 2] >> 6);
+        }
+      } else if (look === "gb") {
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const idx = (y * W + x) * 4;
+            const lum = (0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2]) / 255;
+            const b = (BAYER4[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.22;
+            const tone = Math.max(0, Math.min(3, Math.round((lum + b) * 3)));
+            const c = GB_PALETTE[tone];
+            d[idx] = c[0];
+            d[idx + 1] = c[1];
+            d[idx + 2] = c[2];
+          }
+        }
+      } else if (look === "fc") {
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const idx = (y * W + x) * 4;
+            const b = (BAYER4[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 18;
+            const r = Math.max(0, Math.min(255, d[idx] + b));
+            const g = Math.max(0, Math.min(255, d[idx + 1] + b));
+            const bl = Math.max(0, Math.min(255, d[idx + 2] + b));
+            let best = FC_PALETTE[0], bestD = Infinity;
+            for (let pi = 0; pi < FC_PALETTE.length; pi++) {
+              const p = FC_PALETTE[pi];
+              const dr = r - p[0], dg = g - p[1], db = bl - p[2];
+              const dist = dr * dr * 2 + dg * dg * 4 + db * db * 3;
+              if (dist < bestD) { bestD = dist; best = p; }
+            }
+            d[idx] = best[0];
+            d[idx + 1] = best[1];
+            d[idx + 2] = best[2];
+          }
+        }
+      }
+    }
+
+    function render(timeMs) {
+      const t = timeMs / 1000;
+      actx.clearRect(0, 0, W, H);
+      nctx.fillStyle = "rgb(128,128,255)";
+      nctx.fillRect(0, 0, W, H);
+      ectx.clearRect(0, 0, W, H);
+      sctx.clearRect(0, 0, W, H);
+
+      // 0. 4層パララックス地平線背景 (y = 0..47)
+      const pBundle = parallaxByTime[state.timeOfDay] ?? parallaxByTime.twilight;
+      if (pBundle) {
+        const pw = pBundle.meta.size[0];
+        const ph = pBundle.meta.size[1];
+        const fi = Math.floor(t * (pBundle.meta.fps || 6)) % pBundle.meta.frames;
+        const camX = (state.knight.x - 158) * 0.45 + t * 5.0;
+        for (const layer of pBundle.layers) {
+          if (!layer.img) continue;
+          const shift = ((Math.round(camX * layer.speed) % pw) + pw) % pw;
+          for (let dx = -shift; dx < W; dx += pw) {
+            actx.drawImage(layer.img, fi * pw, 0, pw, ph, dx, 0, pw, ph);
+          }
+        }
+      } else {
+        actx.fillStyle = "#1f2b54";
+        actx.fillRect(0, 0, W, HORIZON_H);
+      }
+
+      // 1. アニメ水面タイル敷き詰め (y = 48..191)
+      const waterMeta = manifestByName.get("water-tile");
+      const waterFrameName = pickAnimFrame("water-tile", t, waterMeta?.fps ?? 6);
+      const wf = frames[waterFrameName]?.frame;
+      if (wf) {
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            drawRegion(wf.x, wf.y, wf.w, wf.h, c * TILE, MAP_Y0 + r * TILE, TILE, TILE, false);
+          }
+        }
+      }
+
+      // 2. 47枚ブロブオートタイル草原島
+      const grassRect = frames["grass-autotile_00"]?.frame;
+      if (grassRect) {
+        for (let r = 0; r < ROWS; r++) {
+          for (let c = 0; c < COLS; c++) {
+            if (!isLand(c, r)) continue;
+            const { col, row } = blobTileCoord(c, r);
+            drawRegion(
+              grassRect.x + col * TILE,
+              grassRect.y + row * TILE,
+              TILE,
+              TILE,
+              c * TILE,
+              MAP_Y0 + r * TILE,
+              TILE,
+              TILE,
+              false,
+            );
+          }
+        }
+      }
+
+      // 3. Yソートで全ランドマーク・キャラ・モジュラー勇者・VFXを描画
+      const knightMeta = manifestByName.get("knight");
+      const slimeMeta = manifestByName.get("slime");
+      const swordMeta = manifestByName.get("sword");
+      const drawList = [];
+
+      // Phase 5-9 ランドマーク群（騎士初期位置 (158, 136) の周囲は広々空ける）
+      drawList.push({ y: 90, draw: () => drawV2Sprite("waterfall-cliff", t, 64, 90) });
+      drawList.push({ y: 96, draw: () => drawV2Sprite("rpg-cottage", t, 126, 96) });
+      drawList.push({ y: 98, draw: () => drawV2Sprite("crystal-shrine", t, 226, 98) });
+      drawList.push({ y: 106, draw: () => drawV2Sprite("iso-castle-block", t, 278, 106) });
+      drawList.push({ y: 144, draw: () => drawV2Sprite("campfire-vfx", t, 120, 144) });
+      drawList.push({ y: 152, draw: () => drawV2Sprite("ancient-tree", t, 42, 152) });
+
+      // Phase 9 モジュラー着せ替え勇者コンパニオン（4スロット動的重ね描き）
+      drawList.push({ y: 138, draw: () => drawModularHero(t, 200, 138) });
+
+      if (!state.swordCollected) {
+        const bob = Math.round(Math.sin(t * 4) * 1.5);
+        drawList.push({
+          y: state.sword.y,
+          draw: () => {
+            drawSpriteFrame("sword_00", swordMeta.anchor[0], swordMeta.anchor[1], state.sword.x, state.sword.y + bob, false);
+          },
+        });
+      }
+
+      for (const s of state.slimes) {
+        drawList.push({
+          y: s.y,
+          draw: () => {
+            const fname = pickAnimFrame("slime", t + s.phase, slimeMeta?.fps ?? 8);
+            drawSpriteFrame(fname, slimeMeta.anchor[0], slimeMeta.anchor[1], s.x, s.y, s.vx < 0);
+          },
+        });
+      }
+
+      const k = state.knight;
+      const kClip = knightMeta.clips.find((c) => c.name === k.clip) ?? knightMeta.clips[0];
+      drawList.push({
+        y: k.y,
+        draw: () => {
+          const fname = pickAnimFrame("knight:" + k.clip, t, kClip?.fps ?? 6);
+          drawSpriteFrame(fname, knightMeta.anchor[0], knightMeta.anchor[1], k.x, k.y, k.flipX);
+        },
+      });
+
+      drawList.sort((a, b) => a.y - b.y);
+      for (const item of drawList) item.draw();
+
+      // 3.5 fxgraph ブリッジ VFX（斬撃・爆発）を最前面に描画（Emissive チャンネルにも同時反映！）
+      for (const v of state.vfx) {
+        const fi = Math.floor(((timeMs - v.startedMs) / 1000) * v.fps);
+        if (fi >= 0 && fi < v.frames) {
+          drawV2Sprite(v.kind, t, v.x, v.y, v.flipX, fi);
+        }
+      }
+
+      // 4. 9-slice RPG HUD ウィンドウ（左上）＋ ハート3個
+      drawNineSlice("ui-panel", 6, 5, 76, 28);
+      const heartMeta = manifestByName.get("heart");
+      for (let i = 0; i < 3; i++) {
+        const seg = state.hp - i * 2;
+        const clipName = seg >= 2 ? "full" : seg === 1 ? "half" : "empty";
+        const hFrame = pickAnimFrame("heart:" + clipName, t + i * 0.12, heartMeta?.fps ?? 6);
+        drawSpriteFrame(hFrame, 0, 0, 14 + i * 19, 11, false);
+      }
+
+      // 5. HD-2D 4チャンネル（Albedo + Normal + Emissive Bloom + Specular）合成 + 時代別ルック適用
+      if (state.lighting && normalImg) {
+        const aData = actx.getImageData(0, 0, W, H);
+        const nData = nctx.getImageData(0, 0, W, H);
+        const eData = ectx.getImageData(0, 0, W, H);
+        const sData = sctx.getImageData(0, 0, W, H);
+        const out = ctx.createImageData(W, H);
+        const a = aData.data, n = nData.data, e = eData.data, sp = sData.data, o = out.data;
+
+        const ambMap = {
+          daylight: [0.68, 0.72, 0.78],
+          sunset: [0.52, 0.42, 0.48],
+          twilight: [0.34, 0.37, 0.56],
+          midnight: [0.22, 0.26, 0.44],
+        };
+        const amb = ambMap[state.timeOfDay] ?? ambMap.twilight;
+
+        // 3 光源: (1) ポインタ/騎士の松明, (2) 焚き火の揺らぐ炎, (3) クリスタル祭壇の魔力光
+        const torchX = state.pointerLight ? state.pointerLight.x : k.x + Math.cos(t * 2.1) * 14;
+        const torchY = state.pointerLight ? state.pointerLight.y : k.y - 14 + Math.sin(t * 2.1) * 8;
+        const flicker = 0.88 + 0.16 * Math.sin(t * 11.3);
+        const pulse = 0.85 + 0.2 * Math.sin(t * 3.5);
+        const lights = [
+          { x: torchX, y: torchY, z: 36, r: 1.25, g: 1.05, b: 0.78, falloff: 5400 },
+          { x: 120, y: 132, z: 26, r: 1.35 * flicker, g: 0.78 * flicker, b: 0.34 * flicker, falloff: 2600 },
+          { x: 226, y: 74, z: 30, r: 0.48 * pulse, g: 0.92 * pulse, b: 1.35 * pulse, falloff: 3600 },
+        ];
+
+        for (let py = 0; py < H; py++) {
+          const isSkyBand = py < HORIZON_H;
+          for (let px = 0; px < W; px++) {
+            const idx = (py * W + px) * 4;
+            if (isSkyBand) {
+              // 遠景パララックス空は環境光に軽く馴染ませるのみ
+              o[idx] = Math.min(255, Math.round(a[idx] * (0.65 + amb[0] * 0.45)));
+              o[idx + 1] = Math.min(255, Math.round(a[idx + 1] * (0.65 + amb[1] * 0.45)));
+              o[idx + 2] = Math.min(255, Math.round(a[idx + 2] * (0.65 + amb[2] * 0.45)));
+              o[idx + 3] = 255;
+              continue;
+            }
+
+            const nx = (n[idx] / 255) * 2 - 1;
+            const ny = (n[idx + 1] / 255) * 2 - 1;
+            const nz = Math.max(0.08, (n[idx + 2] / 255) * 2 - 1);
+            const specMask = (sp[idx + 3] > 0 ? sp[idx] / 255 : 0.12);
+
+            let lr = amb[0], lg = amb[1], lb = amb[2];
+            let specAddR = 0, specAddG = 0, specAddB = 0;
+
+            for (let li = 0; li < lights.length; li++) {
+              const L = lights[li];
+              const dx = L.x - px;
+              const dy = L.y - py;
+              const d2 = dx * dx + dy * dy;
+              const dist = Math.sqrt(d2 + L.z * L.z);
+              const ndotl = Math.max(0, (nx * dx + ny * dy + nz * L.z) / dist);
+              const atten = 1 / (1 + d2 / L.falloff);
+              const diff = ndotl * atten;
+              lr += L.r * diff;
+              lg += L.g * diff;
+              lb += L.b * diff;
+
+              // Blinn-Phong スペキュラハイライト（鎧・結晶・魔剣がキラッと光る）
+              if (specMask > 0.2 && ndotl > 0.1) {
+                const hx = dx / dist;
+                const hy = dy / dist;
+                const hz = (L.z / dist + 1) * 0.5;
+                const hLen = Math.hypot(hx, hy, hz) || 1;
+                const ndoth = Math.max(0, (nx * hx + ny * hy + nz * hz) / hLen);
+                const gl = Math.pow(ndoth, 10) * specMask * atten * 0.9;
+                specAddR += L.r * gl * 180;
+                specAddG += L.g * gl * 180;
+                specAddB += L.b * gl * 180;
+              }
+            }
+
+            // Emissive 自発光＋3x3 クロスブルーム
+            let emR = e[idx], emG = e[idx + 1], emB = e[idx + 2];
+            const emA = e[idx + 3] / 255;
+            let bloomR = 0, bloomG = 0, bloomB = 0;
+            if (px > 1 && px < W - 2 && py > HORIZON_H + 1 && py < H - 2) {
+              const offsets = [-4, 4, -W * 4, W * 4, -8, 8, -W * 8, W * 8];
+              for (let oi = 0; oi < offsets.length; oi++) {
+                const ni = idx + offsets[oi];
+                const ea = e[ni + 3];
+                if (ea > 0) {
+                  const wgt = oi < 4 ? 0.16 : 0.08;
+                  bloomR += e[ni] * wgt;
+                  bloomG += e[ni + 1] * wgt;
+                  bloomB += e[ni + 2] * wgt;
+                }
+              }
+            }
+
+            const baseR = a[idx] * lr + specAddR + bloomR;
+            const baseG = a[idx + 1] * lg + specAddG + bloomG;
+            const baseB = a[idx + 2] * lb + specAddB + bloomB;
+
+            // 自発光コア画素は暗く沈ませず鮮やかに輝かせる
+            o[idx] = Math.min(255, Math.round(baseR * (1 - emA * 0.55) + emR * 1.15));
+            o[idx + 1] = Math.min(255, Math.round(baseG * (1 - emA * 0.55) + emG * 1.15));
+            o[idx + 2] = Math.min(255, Math.round(baseB * (1 - emA * 0.55) + emB * 1.15));
+            o[idx + 3] = 255;
+          }
+        }
+        applyEraPostFilter(out, state.look);
+        ctx.putImageData(out, 0, 0);
+      } else if (state.look !== "none" && state.look !== "hd2d") {
+        const copy = actx.getImageData(0, 0, W, H);
+        applyEraPostFilter(copy, state.look);
+        ctx.putImageData(copy, 0, 0);
+      } else {
+        ctx.drawImage(albedoLayer.canvas, 0, 0);
+      }
+
+      statusLeft.textContent =
+        `HP: ${state.hp}/6 | LIGHT: ${state.lighting ? "HD-2D 4CH" : "FLAT"} | TIME: ${state.timeOfDay.toUpperCase()} | LOOK: ${state.look.toUpperCase()}`;
+      statusRight.textContent = `clip: knight:${k.clip} | hero:${state.heroArmor}${state.heroCape ? "+cape" : ""}${state.heroWeapon ? "+blade" : ""}`;
+    }
+
+    let lastTs = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      if (state.frozenMs === null) {
+        state.timeMs += dt * 1000;
+        step(dt);
+        render(state.timeMs);
+      }
+      requestAnimationFrame(loop);
+    }
+
+    render(0);
+    window.__PXGAME_API__ = {
+      setLighting(on) {
+        setLighting(on);
+        render(state.frozenMs ?? state.timeMs);
+      },
+      setTimeOfDay(tod) {
+        setTimeOfDay(tod);
+        render(state.frozenMs ?? state.timeMs);
+      },
+      setEraLook(look) {
+        setEraLook(look);
+        render(state.frozenMs ?? state.timeMs);
+      },
+      setHeroLoadout(opts) {
+        if (opts.armor) { state.heroArmor = opts.armor; selArmor.value = opts.armor; }
+        if (typeof opts.cape === "boolean") {
+          state.heroCape = opts.cape;
+          btnCape.setAttribute("aria-pressed", state.heroCape ? "true" : "false");
+        }
+        if (typeof opts.weapon === "boolean") {
+          state.heroWeapon = opts.weapon;
+          btnWeapon.setAttribute("aria-pressed", state.heroWeapon ? "true" : "false");
+        }
+        render(state.frozenMs ?? state.timeMs);
+      },
+      triggerSlashAt(frameMsOffset = 100) {
+        const baseMs = state.frozenMs ?? state.timeMs;
+        state.vfx = [
+          { kind: "fx-slash", x: state.knight.x + 14, y: state.knight.y - 6, startedMs: baseMs - frameMsOffset, fps: 14, frames: 6, flipX: false },
+          { kind: "fx-explosion", x: 242, y: 140, startedMs: baseMs - 180, fps: 12, frames: 8, flipX: false },
+        ];
+        render(baseMs);
+      },
+      freezeAt(ms) {
+        state.frozenMs = ms;
+        render(ms);
+      },
+      unfreeze() {
+        state.frozenMs = null;
+      },
+      getKnightArmorSampleCoord() {
+        return { x: Math.round(state.knight.x), y: Math.round(state.knight.y - 7) };
+      },
+      sampleInternalPixel(x, y) {
+        const d = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
+        return [d[0], d[1], d[2], d[3]];
+      },
+      getAtlasInfo() {
+        return {
+          image: atlas.meta.image,
+          normal: atlas.meta.normal_map ?? null,
+          width: atlas.meta.size.w,
+          height: atlas.meta.size.h,
+          assetCount: manifest.assets.length,
+          clipCount: Object.keys(anims).length,
+          v2AssetCount: v2Count,
+          v2HasEmissive: Boolean(v2Imgs?.emissive),
+          v2HasSpecular: Boolean(v2Imgs?.specular),
+          parallaxTimes: Object.keys(parallaxByTime),
+          heroVariants: Object.keys(heroSlotsByVariant),
+        };
+      },
+    };
+    window.__PXGAME_READY__ = true;
+    requestAnimationFrame(loop);
+  }
+
+  boot().catch((err) => {
+    statusLeft.textContent = "ERROR: " + String(err);
+  });
+})();
+</script>
+</body>
+</html>
