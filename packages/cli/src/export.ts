@@ -8,6 +8,7 @@ import {
   AUTOTILE_16_MASKS,
   AUTOTILE_47_MASKS,
   PixelBuffer,
+  assembleRpgMakerWindowSkin,
   convertToRpgFloorBlock,
   convertToRpgWallBlock,
   isRpgMakerTileSize,
@@ -57,6 +58,7 @@ export interface ExportAutotileSpec {
 export interface ExportNineSliceSpec {
   readonly slice: number;
   readonly borderPx: number;
+  readonly rimPx: number;
   readonly width: number;
   readonly height: number;
 }
@@ -102,6 +104,8 @@ export interface ExportAssetSheet {
   readonly rpgObject?: boolean;
   /** Phase 31: `!$` オブジェクト単一方向時の行割当方式（loop=全行アニメ / step4=MZ 扉・宝箱 4 段階開閉）。 */
   readonly rpgObjectAnimation?: RpgMakerObjectAnimation;
+  /** Phase 32: `draw.nineSlice` グラフから 192×192 の MZ `Window.png` を直接生成するか。 */
+  readonly rpgWindow?: boolean;
   /** Phase 30: スケール・パディング適用前の生論理フレーム（output.sheet.scale / padding から独立した変換用）。 */
   readonly rawFrames?: readonly PixelBuffer[];
 }
@@ -245,11 +249,17 @@ export function detectPixelMetadata(
     } else if (compiled.type === "draw.nineSlice") {
       const sliceVal = compiled.params.get("slice")?.(ctx);
       const borderVal = compiled.params.get("borderPx")?.(ctx);
+      const outlineVal = compiled.params.get("outlineColor")?.(ctx);
+      const innerVal = compiled.params.get("innerOutlineColor")?.(ctx);
       const slice = typeof sliceVal === "number" ? Math.round(sliceVal) : 5;
       const borderPx = typeof borderVal === "number" ? Math.round(borderVal) : 2;
+      const hasOutline = Array.isArray(outlineVal) || (typeof outlineVal === "string" && outlineVal.trim().length > 0);
+      const hasInnerOutline = Array.isArray(innerVal) || (typeof innerVal === "string" && innerVal.trim().length > 0);
+      const rimPx = borderPx + (hasOutline ? 1 : 0) + (hasInnerOutline ? 1 : 0);
       out.nineSlice = {
         slice,
         borderPx,
+        rimPx,
         width: graph.canvas.width,
         height: graph.canvas.height,
       };
@@ -958,6 +968,7 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
     Object.values(sheet.rpgMakerDirFrames).some((list) => list !== undefined && list.length > 0);
   const effectiveRpgObject = Boolean(sheet.rpgObject) || sheet.rpgObjectAnimation !== undefined;
   const isCharacter =
+    !sheet.rpgWindow &&
     !sheet.tile &&
     !sheet.autotile &&
     !sheet.nineSlice &&
@@ -966,6 +977,62 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
   const charPrefix = effectiveRpgObject ? "!$" : "$";
   const jsonName = `${sheet.name}.rpgmaker.json`;
   const warnings: string[] = [];
+
+  if (sheet.rpgWindow) {
+    if (effectiveRpgObject) {
+      warnings.push("rpgWindow 指定時は Window.png 変換を優先するため rpgObject 指定を無視しました。");
+    }
+    if (sheet.rects.length > 1) {
+      warnings.push(
+        `rpgWindow 変換では複数フレーム/クリップ（${sheet.rects.length} フレーム）の先頭フレーム（frame 0）のみを使用して Window.png を生成しました。`,
+      );
+    }
+    if (sheet.rpgScale !== undefined && (!Number.isInteger(sheet.rpgScale) || sheet.rpgScale < 1 || sheet.rpgScale > 8)) {
+      throw new Error(`rpgWindow 指定時の rpgScale (${sheet.rpgScale}) は 1〜8 の整数を指定してください。`);
+    }
+    const { buf: srcBuf, isRaw } = cropFirstFrame(sheet);
+    const metaMul = isRaw ? 1 : Math.max(1, sheet.scale);
+    const frameScale = sheet.rpgScale !== undefined ? sheet.rpgScale : undefined;
+    const winRes = assembleRpgMakerWindowSkin({
+      frameBuffer: srcBuf,
+      ...(sheet.nineSlice
+        ? {
+            frameSlice: sheet.nineSlice.slice * metaMul,
+            frameRimPx: Math.min(sheet.nineSlice.slice * metaMul, sheet.nineSlice.rimPx * metaMul),
+          }
+        : {}),
+      ...(frameScale !== undefined ? { frameScale } : {}),
+    });
+    warnings.push(...winRes.warnings);
+    const pngName = `${sheet.name}.png`;
+    const pngBytes = encodePng(winRes.buffer.width, winRes.buffer.height, winRes.buffer.rgba);
+    const doc = {
+      version: 1,
+      generator: "pxgraph",
+      engine: "RPG Maker MZ",
+      kind: "windowskin",
+      folder: "img/system/",
+      file: pngName,
+      size: [winRes.buffer.width, winRes.buffer.height],
+      theme: winRes.theme,
+      pixelScale: winRes.pixelScale,
+      normalTextContrast: winRes.normalTextContrast,
+      textColors: winRes.textColors,
+      ...(warnings.length > 0 ? { warnings } : {}),
+      note: `RPG ツクール MZ の img/system/Window.png 規格（192x192）へ変換しました。MZ プロジェクトで使用する際は img/system/Window.png へリネーム配置するか、\`pxgraph rpgmaker-window --name Window\` を使用してください。`,
+    };
+    return {
+      pngName,
+      pngBytes,
+      jsonName,
+      jsonText: JSON.stringify(doc, null, 2) + "\n",
+      width: winRes.buffer.width,
+      height: winRes.buffer.height,
+      cellSize: [winRes.buffer.width, winRes.buffer.height],
+      frames: 1,
+      warnings,
+    };
+  }
 
   if (effectiveRpgObject && !isCharacter) {
     warnings.push(
@@ -1482,20 +1549,34 @@ export function writeEngineExport(
     }
     const scaleRatioX = sheet.frameWidth > 0 ? bundle.cellSize[0] / sheet.frameWidth : 1;
     const scaleRatioY = sheet.frameHeight > 0 ? bundle.cellSize[1] / sheet.frameHeight : 1;
-    const entry: ExportManifestEntry = {
-      name: sheet.name,
-      source: sheet.source,
-      image: bundle.pngName,
-      data: bundle.jsonName,
-      size: [bundle.width, bundle.height],
-      frameSize: [bundle.cellSize[0], bundle.cellSize[1]],
-      frames: bundle.frames,
-      fps: sheet.fps,
-      loop: sheet.loop,
-      tile: sheet.tile || Boolean(sheet.autotile),
-      anchor: [Math.round(sheet.anchorPx[0] * scaleRatioX), Math.round(sheet.anchorPx[1] * scaleRatioY)],
-      ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
-    };
+    const entry: ExportManifestEntry = sheet.rpgWindow
+      ? {
+          name: sheet.name,
+          source: sheet.source,
+          image: bundle.pngName,
+          data: bundle.jsonName,
+          size: [bundle.width, bundle.height],
+          frameSize: [bundle.cellSize[0], bundle.cellSize[1]],
+          frames: 1,
+          fps: 1,
+          loop: false,
+          tile: false,
+          anchor: [0, 0],
+        }
+      : {
+          name: sheet.name,
+          source: sheet.source,
+          image: bundle.pngName,
+          data: bundle.jsonName,
+          size: [bundle.width, bundle.height],
+          frameSize: [bundle.cellSize[0], bundle.cellSize[1]],
+          frames: bundle.frames,
+          fps: sheet.fps,
+          loop: sheet.loop,
+          tile: sheet.tile || Boolean(sheet.autotile),
+          anchor: [Math.round(sheet.anchorPx[0] * scaleRatioX), Math.round(sheet.anchorPx[1] * scaleRatioY)],
+          ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
+        };
     return { files, entry, ...(bundle.warnings.length > 0 ? { warnings: bundle.warnings } : {}) };
   }
 

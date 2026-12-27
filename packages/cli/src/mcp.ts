@@ -285,6 +285,7 @@ const TOOL_DEFINITIONS = [
         rpgScale: { type: "number", description: "RPG ツクール明示整数拡大倍率（1〜16）" },
         rpgObject: { type: "boolean", description: "true で RPG ツクール '!$' オブジェクトキャラとして出力" },
         rpgObjectAnimation: { type: "string", enum: ["loop", "step4"], description: "rpgObject 時の単一方向アニメ方式（loop / step4）" },
+        rpgWindow: { type: "boolean", description: "true で draw.nineSlice 等から RPG ツクール MZ Window.png（192x192）を生成" },
       },
     },
   },
@@ -992,8 +993,24 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
       );
     }
     const rpgObject = args.rpgObject === true || rpgObjectAnimation !== undefined;
+    if (args.rpgWindow !== undefined && typeof args.rpgWindow !== "boolean") {
+      return errResult(
+        `ERROR [E_CLI] px_export.rpgWindow: 真偽値（true / false）で指定してください。\n  直し方: rpgWindow に true または false を渡す。`,
+      );
+    }
+    const rpgWindow = args.rpgWindow === true;
+    if (rpgWindow && fmt !== "rpgmaker") {
+      return errResult(
+        `ERROR [E_CLI] px_export: rpgWindow=true は format="rpgmaker" と併用してください。\n  直し方: format に "rpgmaker" を指定する。`,
+      );
+    }
+    if (rpgWindow && rpgScale !== undefined && rpgScale > 8) {
+      return errResult(
+        `ERROR [E_CLI] px_export.rpgScale: rpgWindow=true 時は 1〜8 の整数を指定してください（指定値: ${rpgScale}）。\n  直し方: rpgScale に 1〜8 の整数を指定する。`,
+      );
+    }
     let dir4Result: ReturnType<typeof renderRpgMaker4DirFrames> = null;
-    if (fmt === "rpgmaker" && !meta.autotile && !meta.nineSlice && !probe.graph.canvas.tile) {
+    if (fmt === "rpgmaker" && !rpgWindow && !meta.autotile && !meta.nineSlice && !probe.graph.canvas.tile) {
       try {
         dir4Result = renderRpgMaker4DirFrames(text, resolve(file), probe.graph);
       } catch (err) {
@@ -1048,6 +1065,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         ...(rpgScale !== undefined ? { rpgScale } : {}),
         ...(rpgObject ? { rpgObject: true } : {}),
         ...(rpgObjectAnimation ? { rpgObjectAnimation } : {}),
+        ...(rpgWindow ? { rpgWindow: true } : {}),
         ...(slotMap.size > 0
           ? { asepriteLayers: [...slotMap.entries()].sort(([, a], [, b]) => a.z - b.z).map(([sn, e]) => ({ name: sn, frames: e.frames })) }
           : {}),
@@ -1080,6 +1098,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         ...(rpgScale !== undefined ? { rpgScale } : {}),
         ...(rpgObject ? { rpgObject: true } : {}),
         ...(rpgObjectAnimation ? { rpgObjectAnimation } : {}),
+        ...(rpgWindow ? { rpgWindow: true } : {}),
         ...(r.slots && r.slots.length > 0
           ? { asepriteLayers: [...r.slots].sort((a, b) => a.z - b.z).map((s) => ({ name: s.name, frames: s.frames })) }
           : {}),

@@ -255,6 +255,7 @@ export const PX_CATALOG: Readonly<Record<PxAssetName, PxCatalogEntry>> = {
     "nineSlice": {
       "slice": 6,
       "borderPx": 3,
+      "rimPx": 5,
       "width": 48,
       "height": 32
     }

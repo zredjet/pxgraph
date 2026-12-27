@@ -1,0 +1,357 @@
+{
+  "version": 1,
+  "description": "32x32 RPG ツクール MZ サイドビュー戦闘勇者（左向き・全 18 SV モーション完全対応・3 バリアント・64px 2x 厳密整数拡大対応）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [32, 32],
+    "frames": 3,
+    "fps": 6,
+    "loop": true,
+    "tile": false,
+    "anchor": [16, 28]
+  },
+  "palette": {
+    "skin": "oklchRamp($skinColor, 3, -16, 10, 0.62, 0.94)",
+    "armor": "oklchRamp($armorColor, 4)",
+    "cape": "oklchRamp($capeColor, 4)",
+    "gold": "oklchRamp($goldColor, 4)",
+    "blade": "oklchRamp($bladeColor, 4)"
+  },
+  "params": {
+    "skinColor": { "type": "color", "value": "#f2c6a2", "label": "肌の色" },
+    "armorColor": { "type": "color", "value": "#5d7bb2", "label": "鎧の色" },
+    "capeColor": { "type": "color", "value": "#c8384a", "label": "マントの色" },
+    "goldColor": { "type": "color", "value": "#e2b24a", "label": "盾・装飾の色" },
+    "bladeColor": { "type": "color", "value": "#88dcfa", "label": "剣・魔法の色" },
+    "shiftX": { "type": "int", "value": 0, "min": -4, "max": 4, "label": "水平シフト" },
+    "crouch": { "type": "int", "value": 0, "min": 0, "max": 4, "label": "しゃがみ量" },
+    "strideAmp": { "type": "int", "value": 0, "min": 0, "max": 3, "label": "歩幅" },
+    "jumpAmp": { "type": "int", "value": 0, "min": 0, "max": 3, "label": "ジャンプ高" },
+    "swordMode": { "type": "int", "value": 0, "min": 0, "max": 5, "label": "剣ポーズ(0待機 1突き 2斬り 3掲げ 4防御 5下げ)" },
+    "shieldForward": { "type": "int", "value": 0, "min": 0, "max": 3, "label": "盾構え前進" },
+    "magicOn": { "type": "int", "value": 0, "min": 0, "max": 1, "label": "魔法エフェクト" },
+    "boltOn": { "type": "int", "value": 0, "min": 0, "max": 1, "label": "飛び道具" },
+    "itemOn": { "type": "int", "value": 0, "min": 0, "max": 1, "label": "アイテム掲げ" },
+    "statusOn": { "type": "int", "value": 0, "min": 0, "max": 1, "label": "状態異常ドット" },
+    "knockback": { "type": "int", "value": 0, "min": 0, "max": 1, "label": "被弾のけぞり" },
+    "collapsed": { "type": "int", "value": 0, "min": 0, "max": 1, "label": "戦闘不能(倒れ)" },
+    "faceRight": { "type": "bool", "value": false, "label": "右向き反転(逃走用)" }
+  },
+  "vars": {
+    "alive": "1 - $collapsed",
+    "bob": "round(-eq(frame, 1) * max(1, $jumpAmp))",
+    "kbDx": "$knockback * (1 + eq(frame, 1))",
+    "cx": "16 + $shiftX + $kbDx",
+    "bodyY": "$crouch + $bob",
+    "legStep": "(frame - 1) * $strideAmp",
+    "capeWave": "round(sin(t * TAU) * 1.4)",
+    "handX": "$cx - 4 - eq($swordMode, 1) * (1 + frame) - eq($swordMode, 2) * eq(frame, 1) * 2 + eq($swordMode, 3) * 1",
+    "handY": "17 + $bodyY - eq($swordMode, 3) * 3 + eq($swordMode, 5) * 2 - eq($swordMode, 2) * eq(frame, 0) * 3",
+    "tipX": "$handX - if(eq($swordMode, 1), 5, if(eq($swordMode, 2), if(eq(frame, 0), 2, if(eq(frame, 1), 7, 5)), if(eq($swordMode, 3), 1, if(eq($swordMode, 4), 2, 4))))",
+    "tipY": "$handY + if(eq($swordMode, 1), 0, if(eq($swordMode, 2), if(eq(frame, 0), -6, if(eq(frame, 1), -1, 4)), if(eq($swordMode, 3), -7, if(eq($swordMode, 4), -4, 3))))"
+  },
+  "clips": {
+    "walk": { "frames": 3, "fps": 8, "loop": true, "params": { "strideAmp": 2, "swordMode": 0 } },
+    "wait": { "frames": 3, "fps": 5, "loop": true, "params": { "strideAmp": 0, "swordMode": 0 } },
+    "chant": { "frames": 3, "fps": 6, "loop": true, "params": { "swordMode": 3, "magicOn": 1 } },
+    "guard": { "frames": 3, "fps": 5, "loop": true, "params": { "crouch": 1, "shieldForward": 2, "swordMode": 4 } },
+    "damage": { "frames": 3, "fps": 8, "loop": false, "params": { "shiftX": 2, "knockback": 1, "swordMode": 5 } },
+    "evade": { "frames": 3, "fps": 8, "loop": false, "params": { "shiftX": 3, "crouch": 1, "strideAmp": 1, "swordMode": 4 } },
+    "thrust": { "frames": 3, "fps": 10, "loop": false, "params": { "shiftX": 0, "strideAmp": 2, "swordMode": 1 } },
+    "swing": { "frames": 3, "fps": 10, "loop": false, "params": { "shiftX": -1, "strideAmp": 1, "swordMode": 2 } },
+    "missile": { "frames": 3, "fps": 10, "loop": false, "params": { "shiftX": -1, "swordMode": 1, "boltOn": 1 } },
+    "skill": { "frames": 3, "fps": 8, "loop": false, "params": { "shiftX": -1, "swordMode": 2, "magicOn": 1 } },
+    "spell": { "frames": 3, "fps": 8, "loop": false, "params": { "jumpAmp": 1, "swordMode": 3, "magicOn": 1 } },
+    "item": { "frames": 3, "fps": 6, "loop": false, "params": { "swordMode": 4, "itemOn": 1 } },
+    "escape": { "frames": 3, "fps": 10, "loop": true, "params": { "shiftX": 0, "strideAmp": 3, "swordMode": 5, "faceRight": true } },
+    "victory": { "frames": 3, "fps": 6, "loop": true, "params": { "jumpAmp": 2, "swordMode": 3 } },
+    "dying": { "frames": 3, "fps": 4, "loop": true, "params": { "crouch": 2, "swordMode": 5 } },
+    "abnormal": { "frames": 3, "fps": 5, "loop": true, "params": { "crouch": 2, "swordMode": 5, "statusOn": 1 } },
+    "sleep": { "frames": 3, "fps": 3, "loop": true, "params": { "crouch": 3, "swordMode": 5, "statusOn": 1 } },
+    "dead": { "frames": 3, "fps": 4, "loop": true, "params": { "collapsed": 1 } }
+  },
+  "variants": {
+    "knight": { "armorColor": "#5d7bb2", "capeColor": "#c8384a", "goldColor": "#e2b24a", "bladeColor": "#88dcfa" },
+    "paladin": { "armorColor": "#d6dbe8", "capeColor": "#3668c4", "goldColor": "#f4c84c", "bladeColor": "#fff088" },
+    "shadow": { "armorColor": "#463c5e", "capeColor": "#8c3288", "goldColor": "#a898c8", "bladeColor": "#f068b8" }
+  },
+  "nodes": {
+    "cape": {
+      "type": "draw.ribbon",
+      "from": ["$cx + 2", "14 + $bodyY"],
+      "to": ["min(28, $cx + 8 + $capeWave)", "min(27, 24 + $bodyY)"],
+      "widthStart": 3.2,
+      "widthEnd": 4.4,
+      "waveAmp": 1.1,
+      "waveFreq": 1.0,
+      "cycles": 1,
+      "sag": 1.2,
+      "style": "cloth",
+      "ramp": "@cape",
+      "height": 145
+    },
+    "legBack": {
+      "type": "draw.capsule",
+      "from": ["$cx + 1", "min(25, 22 + $bodyY)"],
+      "to": ["min(27, $cx + 2 - $legStep)", 27],
+      "rStart": 1.5,
+      "rEnd": 1.4,
+      "ramp": "@armor",
+      "height": 165
+    },
+    "legFront": {
+      "type": "draw.capsule",
+      "from": ["$cx - 1", "min(25, 22 + $bodyY)"],
+      "to": ["max(5, $cx - 2 + $legStep)", 27],
+      "rStart": 1.5,
+      "rEnd": 1.4,
+      "ramp": "@armor",
+      "height": 175
+    },
+    "torso": {
+      "type": "draw.ellipse",
+      "x": "$cx - 3",
+      "y": "14 + $bodyY",
+      "w": 7,
+      "h": 9,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 185
+    },
+    "chestTrim": {
+      "type": "draw.rect",
+      "x": "$cx - 2",
+      "y": "16 + $bodyY",
+      "w": 4,
+      "h": 2,
+      "color": "@gold[2]",
+      "height": 195
+    },
+    "helmPlume": {
+      "type": "draw.polygon",
+      "points": [
+        ["$cx + 1", "max(3, 6 + $bodyY)"],
+        ["min(28, $cx + 6)", "max(3, 5 + $bodyY + eq(frame, 1))"],
+        ["min(27, $cx + 5)", "9 + $bodyY"],
+        ["$cx + 1", "9 + $bodyY"]
+      ],
+      "ramp": "@cape",
+      "height": 180
+    },
+    "head": {
+      "type": "draw.ellipse",
+      "x": "$cx - 4",
+      "y": "max(4, 7 + $bodyY)",
+      "w": 8,
+      "h": 8,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 200
+    },
+    "face": {
+      "type": "draw.rect",
+      "x": "$cx - 4",
+      "y": "max(7, 10 + $bodyY)",
+      "w": 4,
+      "h": 3,
+      "color": "@skin[2]",
+      "height": 205
+    },
+    "eye": {
+      "type": "draw.rect",
+      "x": "$cx - 3",
+      "y": "max(8, 11 + $bodyY)",
+      "w": 1,
+      "h": 1,
+      "color": "@ink",
+      "height": 210
+    },
+    "helmBand": {
+      "type": "draw.rect",
+      "x": "$cx - 4",
+      "y": "max(6, 9 + $bodyY)",
+      "w": 7,
+      "h": 1,
+      "color": "@gold[3]",
+      "height": 210
+    },
+    "shield": {
+      "type": "draw.ellipse",
+      "x": "max(4, $cx - 6 - $shieldForward)",
+      "y": "15 + $bodyY - $shieldForward",
+      "w": 5,
+      "h": 7,
+      "ramp": "@gold",
+      "profile": "dome",
+      "height": 215
+    },
+    "swordBlade": {
+      "type": "draw.capsule",
+      "from": ["max(3, $handX)", "max(3, $handY)"],
+      "to": ["max(3, $tipX)", "max(3, min(27, $tipY))"],
+      "rStart": 1.1,
+      "rEnd": 0.9,
+      "ramp": "@blade",
+      "height": 220
+    },
+    "swordGuard": {
+      "type": "draw.rect",
+      "x": "max(3, $handX - 1)",
+      "y": "max(3, $handY - 1)",
+      "w": 3,
+      "h": 3,
+      "color": "@gold[2]",
+      "height": 225
+    },
+    "magicOrb": {
+      "type": "draw.ellipse",
+      "x": "max(3, $cx - 8)",
+      "y": "max(4, 9 + $bodyY - eq(frame, 1))",
+      "w": "5 * $magicOn",
+      "h": "5 * $magicOn",
+      "ramp": "@blade",
+      "height": 230
+    },
+    "energyBolt": {
+      "type": "draw.ellipse",
+      "x": "max(3, 10 - frame * 3)",
+      "y": "14 + $bodyY",
+      "w": "5 * $boltOn",
+      "h": "3 * $boltOn",
+      "ramp": "@blade",
+      "height": 232
+    },
+    "itemGem": {
+      "type": "draw.ellipse",
+      "x": "max(4, $cx - 7)",
+      "y": "max(4, 9 + $bodyY - eq(frame, 1))",
+      "w": "4 * $itemOn",
+      "h": "4 * $itemOn",
+      "ramp": "@gold",
+      "height": 230
+    },
+    "statusDot": {
+      "type": "draw.rect",
+      "x": "$cx - 4 + frame * 3",
+      "y": "max(3, 4 + $bodyY)",
+      "w": "2 * $statusOn",
+      "h": "2 * $statusOn",
+      "color": "@blade[3]",
+      "height": 235
+    },
+    "uprightComp": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "cape", "visible": "$alive" },
+        { "in": "legBack", "visible": "$alive" },
+        { "in": "legFront", "visible": "$alive" },
+        { "in": "torso", "visible": "$alive" },
+        { "in": "chestTrim", "visible": "$alive" },
+        { "in": "helmPlume", "visible": "$alive" },
+        { "in": "head", "visible": "$alive" },
+        { "in": "face", "visible": "$alive" },
+        { "in": "eye", "visible": "$alive" },
+        { "in": "helmBand", "visible": "$alive" },
+        { "in": "swordBlade", "visible": "$alive" },
+        { "in": "swordGuard", "visible": "$alive" },
+        { "in": "shield", "visible": "$alive" },
+        { "in": "magicOrb", "visible": "$alive * $magicOn" },
+        { "in": "energyBolt", "visible": "$alive * $boltOn" },
+        { "in": "itemGem", "visible": "$alive * $itemOn" },
+        { "in": "statusDot", "visible": "$alive * $statusOn" }
+      ]
+    },
+    "fallenCape": {
+      "type": "draw.ellipse",
+      "x": 14,
+      "y": 23,
+      "w": 12,
+      "h": 4,
+      "ramp": "@cape",
+      "height": 145
+    },
+    "fallenBody": {
+      "type": "draw.ellipse",
+      "x": 11,
+      "y": 22,
+      "w": 11,
+      "h": 5,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 180
+    },
+    "fallenHead": {
+      "type": "draw.ellipse",
+      "x": 6,
+      "y": 21,
+      "w": 6,
+      "h": 6,
+      "ramp": "@armor",
+      "profile": "dome",
+      "height": 195
+    },
+    "fallenSword": {
+      "type": "draw.capsule",
+      "from": [18, 25],
+      "to": [26, 26],
+      "rStart": 1.0,
+      "rEnd": 0.8,
+      "ramp": "@blade",
+      "height": 205
+    },
+    "fallenComp": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "fallenCape", "visible": "$collapsed" },
+        { "in": "fallenBody", "visible": "$collapsed" },
+        { "in": "fallenHead", "visible": "$collapsed" },
+        { "in": "fallenSword", "visible": "$collapsed" }
+      ]
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "uprightComp" },
+        { "in": "fallenComp" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "material": "metal",
+      "ambient": 0.56,
+      "ao": 0.36,
+      "specular": 0.32
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "color": "@ink",
+      "snapToPalette": true
+    },
+    "shadowed": {
+      "type": "pixel.dropShadow",
+      "in": "outlined",
+      "mode": "ground",
+      "groundY": 28
+    },
+    "cleaned": {
+      "type": "pixel.cleanup",
+      "in": "shadowed",
+      "removeOrphans": true,
+      "cleanDoubles": true
+    },
+    "oriented": {
+      "type": "xform.transform",
+      "in": "cleaned",
+      "flipX": "$faceRight"
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "oriented",
+      "normal": true,
+      "normalStrength": 2.0
+    }
+  }
+}
