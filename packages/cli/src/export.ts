@@ -8,18 +8,27 @@ import {
   AUTOTILE_16_MASKS,
   AUTOTILE_47_MASKS,
   PixelBuffer,
+  convertToRpgFloorBlock,
+  convertToRpgWallBlock,
+  isRpgMakerTileSize,
+  resolveRpgMakerScale,
+  scalePixelBufferNearest,
+  simulateRpgFloorAutotileMap,
+  simulateRpgWallAutotileMap,
   type CompiledGraph,
   type Direction4,
   type EvalContext,
   type EvaluatedEvent,
   type JsonValue,
   type Rgba,
+  type RpgMakerTileSize,
   type Vec2,
 } from "@pxgraph/core";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { encodeAsepriteBinary, type AsepriteExportLayer } from "./aseprite-bin";
+import { SheetCanvas, THEMES, type SheetTheme } from "./contact";
 import { decodePng, encodePng } from "./png";
 
 export const EXPORT_FORMATS = ["sheet", "texturepacker", "godot", "aseprite", "aseprite-bin", "unity", "rpgmaker"] as const;
@@ -34,11 +43,13 @@ export interface ExportClipSpec {
 }
 
 export interface ExportAutotileSpec {
-  readonly layout: "bitmask16" | "blob47";
+  readonly layout: "bitmask16" | "blob47" | "wall16";
   readonly tileSize: number;
   readonly columns: number;
   readonly rows: number;
   readonly masks: readonly number[];
+  readonly cliffHeight?: number;
+  readonly borderPx?: number;
 }
 
 export interface ExportNineSliceSpec {
@@ -79,6 +90,14 @@ export interface ExportAssetSheet {
   readonly events?: readonly EvaluatedEvent[];
   /** Phase 14: RPG ツクール 3x4 歩行シート用の実 4 方向フレーム（down/left/right/up）。 */
   readonly rpgMakerDirFrames?: Readonly<Partial<Record<Direction4, readonly PixelBuffer[]>>>;
+  /** Phase 30: RPG ツクール MZ 目標タイルサイズ（16/24/32/48、タイル時は既定 48）。 */
+  readonly rpgTileSize?: RpgMakerTileSize;
+  /** Phase 30: RPG ツクール書き出し時の明示整数拡大倍率（キャラ 32→64 等）。 */
+  readonly rpgScale?: number;
+  /** Phase 30: RPG ツクール 4 方向書き出し時に選択されたクリップ名。 */
+  readonly rpgClipUsed?: string;
+  /** Phase 30: スケール・パディング適用前の生論理フレーム（output.sheet.scale / padding から独立した変換用）。 */
+  readonly rawFrames?: readonly PixelBuffer[];
 }
 
 export interface ExportManifestEntry {
@@ -99,7 +118,7 @@ export interface ExportManifestEntry {
   readonly anchor: readonly [number, number];
   readonly clips?: readonly ExportClipSpec[];
   readonly autotile?: {
-    readonly layout: "bitmask16" | "blob47";
+    readonly layout: "bitmask16" | "blob47" | "wall16";
     readonly tileSize: number;
     readonly columns: number;
     readonly rows: number;
@@ -139,7 +158,7 @@ function joinRes(resDir: string | null, file: string): string {
   return `${base.endsWith("/") ? base : `${base}/`}${file}`;
 }
 
-/** グラフ内の pattern.autotile / draw.nineSlice からエンジン連携メタ情報を自動検出する。 */
+/** グラフの出力ノードから到達可能な pattern.autotile / draw.nineSlice からエンジン連携メタ情報を自動検出する。 */
 export function detectPixelMetadata(
   graph: CompiledGraph,
   _rawJson?: JsonValue,
@@ -167,19 +186,54 @@ export function detectPixelMetadata(
     if (vDef) varsMap.set(vName, vDef.eval(ctx));
   }
 
-  for (const compiled of graph.nodes.values()) {
+  // 出力ノードから逆方向 BFS で到達可能なノードのみを対象とし、未接続の死ノードによる誤上書きを防ぐ
+  const reachable = new Set<string>();
+  const queue: string[] = [...graph.outputs];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (reachable.has(id)) continue;
+    reachable.add(id);
+    const node = graph.nodes.get(id);
+    if (!node) continue;
+    for (const srcId of node.inputs.values()) {
+      if (!reachable.has(srcId)) queue.push(srcId);
+    }
+    if (node.layers) {
+      for (const layer of node.layers) {
+        if (!reachable.has(layer.in)) queue.push(layer.in);
+      }
+    }
+  }
+  const inspectIds = reachable.size > 0 ? graph.order.filter((id) => reachable.has(id)) : [...graph.nodes.keys()];
+
+  for (const id of inspectIds) {
+    const compiled = graph.nodes.get(id);
+    if (!compiled) continue;
     if (compiled.type === "pattern.autotile") {
       const layoutVal = compiled.params.get("layout")?.(ctx);
-      const layout = layoutVal === "blob47" ? "blob47" : layoutVal === "single" ? "single" : "bitmask16";
-      if (layout === "bitmask16" || layout === "blob47") {
+      const layout =
+        layoutVal === "blob47"
+          ? "blob47"
+          : layoutVal === "wall16"
+            ? "wall16"
+            : layoutVal === "single"
+              ? "single"
+              : "bitmask16";
+      if (layout === "bitmask16" || layout === "blob47" || layout === "wall16") {
         const tsVal = compiled.params.get("tileSize")?.(ctx);
         const tileSize = typeof tsVal === "number" ? Math.round(tsVal) : 16;
+        const chVal = compiled.params.get("cliffHeight")?.(ctx);
+        const cliffHeight = typeof chVal === "number" ? Math.round(chVal) : 0;
+        const bpVal = compiled.params.get("borderPx")?.(ctx);
+        const borderPx = typeof bpVal === "number" ? Math.round(bpVal) : 2;
         out.autotile = {
           layout,
           tileSize,
           columns: layout === "blob47" ? 12 : 4,
           rows: 4,
           masks: layout === "blob47" ? AUTOTILE_47_MASKS : AUTOTILE_16_MASKS,
+          ...(cliffHeight > 0 ? { cliffHeight } : {}),
+          borderPx,
         };
       }
     } else if (compiled.type === "draw.nineSlice") {
@@ -820,36 +874,159 @@ export interface RpgMakerExportBundle {
   readonly jsonText: string;
   readonly width: number;
   readonly height: number;
+  readonly cellSize: readonly [number, number];
+  readonly frames: number;
+  readonly warnings: readonly string[];
+  readonly extraFiles?: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }>;
 }
 
-/** RPG ツクール MZ/MV 向けに `$<name>.png`（3x4 歩行チップ）またはタイル/ピクチャ PNG＋メタ JSON を構築する。 */
+function cropFirstFrame(sheet: ExportAssetSheet): { buf: PixelBuffer; isRaw: boolean } {
+  if (sheet.rawFrames && sheet.rawFrames.length > 0) {
+    return { buf: sheet.rawFrames[0]!, isRaw: true };
+  }
+  const decoded = decodePng(sheet.png);
+  const rect = sheet.rects[0];
+  if (rect && (rect[0] !== 0 || rect[1] !== 0 || rect[2] !== decoded.width || rect[3] !== decoded.height)) {
+    const [rx, ry, rw, rh] = rect;
+    const cropped = new PixelBuffer(rw, rh);
+    blitRectFromRgba(decoded.rgba, decoded.width, rx, ry, rw, rh, cropped.rgba, rw, 0, 0, false);
+    return { buf: cropped, isRaw: false };
+  }
+  const full = new PixelBuffer(decoded.width, decoded.height);
+  full.rgba.set(decoded.rgba);
+  return { buf: full, isRaw: false };
+}
+
+function buildSingleAutotileSimPng(
+  block: PixelBuffer,
+  simBuf: PixelBuffer,
+  title: string,
+  tileSize: number,
+  seamIssues: number,
+  themeName: SheetTheme,
+): Uint8Array {
+  const theme = THEMES[themeName];
+  const pad = 12;
+  const gap = 14;
+  const headerH = 30;
+  const maxDim = Math.max(simBuf.width, simBuf.height);
+  const simDiv = maxDim > 336 ? Math.ceil(maxDim / 336) : 1;
+  const viewSim =
+    simDiv > 1
+      ? (() => {
+          const w = Math.max(1, Math.floor(simBuf.width / simDiv));
+          const h = Math.max(1, Math.floor(simBuf.height / simDiv));
+          const out = new PixelBuffer(w, h);
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const sp = (Math.min(simBuf.height - 1, y * simDiv) * simBuf.width + Math.min(simBuf.width - 1, x * simDiv)) * 4;
+              const dp = (y * w + x) * 4;
+              out.rgba[dp] = simBuf.rgba[sp]!;
+              out.rgba[dp + 1] = simBuf.rgba[sp + 1]!;
+              out.rgba[dp + 2] = simBuf.rgba[sp + 2]!;
+              out.rgba[dp + 3] = simBuf.rgba[sp + 3]!;
+            }
+          }
+          return out;
+        })()
+      : simBuf;
+
+  const totalW = Math.max(360, pad * 2 + block.width + gap + viewSim.width);
+  const totalH = pad * 2 + headerH + 14 + Math.max(block.height, viewSim.height);
+  const sc = new SheetCanvas(totalW, totalH, theme.bg);
+  sc.drawText(pad, pad, `${title.toUpperCase()}  MZ ${tileSize}PX`, theme.text, 2);
+  sc.drawText(pad, pad + 18, `BLOCK:${block.width}X${block.height}  SEAM:${seamIssues}`, theme.subText, 1);
+
+  const rowY = pad + headerH;
+  sc.drawText(pad, rowY, "1. MZ AUTOTILE BLOCK", theme.subText, 1);
+  sc.fillChecker(pad, rowY + 12, block.width, block.height, 8, theme.checkerA, theme.checkerB);
+  sc.blitScaled(block, pad, rowY + 12, 1);
+  sc.strokeRect(pad, rowY + 12, block.width, block.height, theme.border);
+
+  const simX = pad + block.width + gap;
+  sc.drawText(simX, rowY, `2. MZ MAP SIMULATION${simDiv > 1 ? ` (1/${simDiv}X)` : ""}`, theme.subText, 1);
+  sc.fillChecker(simX, rowY + 12, viewSim.width, viewSim.height, 8, theme.checkerA, theme.checkerB);
+  sc.blitScaled(viewSim, simX, rowY + 12, 1);
+  sc.strokeRect(simX, rowY + 12, viewSim.width, viewSim.height, theme.border);
+  return encodePng(totalW, totalH, sc.rgba);
+}
+
+/** RPG ツクール MZ/MV 向けに `$<name>.png`（3x4 歩行チップ）または MZ オートタイルブロック/タイル/ピクチャ PNG＋メタ JSON を構築する。 */
 export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBundle {
-  const isCharacter = !sheet.tile && !sheet.autotile && !sheet.nineSlice && sheet.rects.length > 1;
+  const hasDirFrames =
+    sheet.rpgMakerDirFrames !== undefined &&
+    Object.values(sheet.rpgMakerDirFrames).some((list) => list !== undefined && list.length > 0);
+  const isCharacter = !sheet.tile && !sheet.autotile && !sheet.nineSlice && (sheet.rects.length > 1 || hasDirFrames);
   const jsonName = `${sheet.name}.rpgmaker.json`;
+  const warnings: string[] = [];
 
   if (isCharacter) {
-    const cellW = sheet.frameWidth;
-    const cellH = sheet.frameHeight;
-    const outW = cellW * 3;
-    const outH = cellH * 4;
-    const outRgba = new Uint8Array(outW * outH * 4);
-
-    // Phase 14: 実 4 方向フレーム（directions）が渡された場合は反転フォールバックなしで本物の 4 方向を直接配置
-    if (sheet.rpgMakerDirFrames) {
+    // Phase 14 / 30: 実 4 方向フレーム（directions）が渡された場合は反転フォールバックなしで本物の 4 方向を直接配置
+    if (hasDirFrames && sheet.rpgMakerDirFrames) {
       const dirOrder: readonly Direction4[] = ["down", "left", "right", "up"];
+      const dirs = sheet.rpgMakerDirFrames;
+      const missingDirs = dirOrder.filter((d) => !dirs[d] || dirs[d]!.length === 0);
+      const isNative4Dir = missingDirs.length === 0;
+      if (!isNative4Dir) {
+        warnings.push(
+          `4 方向のうち未定義の向き（${missingDirs.join(", ")}）があるため、他方向または左右反転で補完しました（native4Dir=false）。`,
+        );
+      }
+
+      const firstNonEmpty = dirOrder.map((d) => dirs[d]).find((l) => l && l.length > 0)!;
+      const sampleFrame = firstNonEmpty[0]!;
+      const rawW = sampleFrame.width;
+      const rawH = sampleFrame.height;
+
+      let frameScale = Math.max(1, sheet.scale);
+      if (sheet.rpgScale !== undefined) {
+        if (!Number.isInteger(sheet.rpgScale) || sheet.rpgScale < 1 || sheet.rpgScale > 16) {
+          throw new Error(`rpgScale (${sheet.rpgScale}) は 1〜16 の整数を指定してください。`);
+        }
+        frameScale = sheet.rpgScale;
+      } else if (sheet.rpgTileSize) {
+        const baseUnit = Math.min(rawW, rawH);
+        if (baseUnit > 0 && sheet.rpgTileSize % baseUnit === 0) {
+          frameScale = sheet.rpgTileSize / baseUnit;
+        } else {
+          warnings.push(
+            `キャラクターサイズ ${rawW}x${rawH} は目標タイルサイズ ${sheet.rpgTileSize}px の整数約数ではないため、ミクセル防止のため ${frameScale}x（${rawW * frameScale}x${rawH * frameScale}）を維持しました。拡大したい場合は scale を明示指定してください。`,
+          );
+        }
+      }
+
+      const cellW = rawW * frameScale;
+      const cellH = rawH * frameScale;
+      const outW = cellW * 3;
+      const outH = cellH * 4;
+      const outRgba = new Uint8Array(outW * outH * 4);
       const rowSummary: Array<{ row: number; direction: string; frames: number[]; flipX: boolean }> = [];
+
       dirOrder.forEach((dir, rowIdx) => {
-        const list = sheet.rpgMakerDirFrames![dir] ?? sheet.rpgMakerDirFrames!.down ?? [];
+        let list = dirs[dir];
+        let flipX = false;
+        if (!list || list.length === 0) {
+          if (dir === "left" && dirs.right && dirs.right.length > 0) {
+            list = dirs.right;
+            flipX = true;
+          } else if (dir === "right" && dirs.left && dirs.left.length > 0) {
+            list = dirs.left;
+            flipX = true;
+          } else {
+            list = dirs.down && dirs.down.length > 0 ? dirs.down : firstNonEmpty;
+          }
+        }
         const tri = pickThreeStepIndices(0, Math.max(0, list.length - 1));
-        rowSummary.push({ row: rowIdx, direction: dir, frames: [...tri], flipX: false });
+        rowSummary.push({ row: rowIdx, direction: dir, frames: [...tri], flipX });
         tri.forEach((frameIdx, colIdx) => {
-          const fb = list[frameIdx] ?? list[0];
-          if (!fb) return;
+          const rawFb = list[frameIdx] ?? list[0];
+          if (!rawFb) return;
+          const fb = frameScale > 1 ? scalePixelBufferNearest(rawFb, frameScale) : rawFb;
           const copyW = Math.min(cellW, fb.width);
           const copyH = Math.min(cellH, fb.height);
           const ox = Math.floor((cellW - copyW) / 2);
           const oy = cellH - copyH;
-          blitRectFromRgba(fb.rgba, fb.width, 0, 0, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, false);
+          blitRectFromRgba(fb.rgba, fb.width, 0, 0, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, flipX);
         });
       });
 
@@ -860,20 +1037,59 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
         generator: "pxgraph",
         engine: "RPG Maker MZ / MV",
         kind: "character",
-        native4Dir: true,
+        native4Dir: isNative4Dir,
+        ...(sheet.rpgClipUsed ? { clipUsed: sheet.rpgClipUsed } : {}),
         folder: "img/characters/",
         file: pngName,
         singleCharacterPrefix: true,
         grid: [3, 4],
         sheetSize: [outW, outH],
         cellSize: [cellW, cellH],
+        scale: frameScale,
         walkPattern: [0, 1, 2, 1],
         rows: rowSummary,
+        ...(warnings.length > 0 ? { warnings } : {}),
         ...(sheet.events && sheet.events.length > 0 ? { events: sheet.events } : {}),
-        note: "4 方向ネイティブ描画フレームから RPG ツクール MZ/MV 用 3x4 歩行キャラクターシートを直接生成しました。",
+        note: isNative4Dir
+          ? "4 方向ネイティブ描画フレームから RPG ツクール MZ/MV 用 3x4 歩行キャラクターシートを直接生成しました。"
+          : "一部未定義の向きを補完して RPG ツクール MZ/MV 用 3x4 歩行キャラクターシートを生成しました。",
       };
-      return { pngName, pngBytes, jsonName, jsonText: JSON.stringify(doc, null, 2) + "\n", width: outW, height: outH };
+      return {
+        pngName,
+        pngBytes,
+        jsonName,
+        jsonText: JSON.stringify(doc, null, 2) + "\n",
+        width: outW,
+        height: outH,
+        cellSize: [cellW, cellH],
+        frames: 12,
+        warnings,
+      };
     }
+
+    const rawCellW = sheet.frameWidth;
+    const rawCellH = sheet.frameHeight;
+    let charExtraScale = 1;
+    if (sheet.rpgScale !== undefined) {
+      if (!Number.isInteger(sheet.rpgScale) || sheet.rpgScale < 1 || sheet.rpgScale > 16) {
+        throw new Error(`rpgScale (${sheet.rpgScale}) は 1〜16 の整数を指定してください。`);
+      }
+      charExtraScale = sheet.rpgScale;
+    } else if (sheet.rpgTileSize) {
+      const baseUnit = Math.min(rawCellW, rawCellH);
+      if (baseUnit > 0 && sheet.rpgTileSize % baseUnit === 0) {
+        charExtraScale = sheet.rpgTileSize / baseUnit;
+      } else {
+        warnings.push(
+          `キャラクターセルサイズ ${rawCellW}x${rawCellH} は目標タイルサイズ ${sheet.rpgTileSize}px の整数約数ではないため、ミクセル防止のため等倍（${rawCellW}x${rawCellH}）を維持しました。`,
+        );
+      }
+    }
+    const cellW = rawCellW * charExtraScale;
+    const cellH = rawCellH * charExtraScale;
+    const outW = cellW * 3;
+    const outH = cellH * 4;
+    const outRgba = new Uint8Array(outW * outH * 4);
 
     const decoded = decodePng(sheet.png);
 
@@ -908,11 +1124,22 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
         const rect = sheet.rects[frameIdx] ?? sheet.rects[0];
         if (!rect) return;
         const [rx, ry, rw, rh] = rect;
-        const copyW = Math.min(cellW, rw);
-        const copyH = Math.min(cellH, rh);
-        const ox = Math.floor((cellW - copyW) / 2);
-        const oy = cellH - copyH;
-        blitRectFromRgba(decoded.rgba, decoded.width, rx, ry, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, spec.flipX);
+        if (charExtraScale > 1) {
+          const tmp = new PixelBuffer(rw, rh);
+          blitRectFromRgba(decoded.rgba, decoded.width, rx, ry, rw, rh, tmp.rgba, rw, 0, 0, spec.flipX);
+          const scaled = scalePixelBufferNearest(tmp, charExtraScale);
+          const copyW = Math.min(cellW, scaled.width);
+          const copyH = Math.min(cellH, scaled.height);
+          const ox = Math.floor((cellW - copyW) / 2);
+          const oy = cellH - copyH;
+          blitRectFromRgba(scaled.rgba, scaled.width, 0, 0, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, false);
+        } else {
+          const copyW = Math.min(cellW, rw);
+          const copyH = Math.min(cellH, rh);
+          const ox = Math.floor((cellW - copyW) / 2);
+          const oy = cellH - copyH;
+          blitRectFromRgba(decoded.rgba, decoded.width, rx, ry, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, spec.flipX);
+        }
       });
     });
 
@@ -929,16 +1156,176 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
       grid: [3, 4],
       sheetSize: [outW, outH],
       cellSize: [cellW, cellH],
+      scale: Math.max(1, sheet.scale) * charExtraScale,
       walkPattern: [0, 1, 2, 1],
       rows: rowSummary,
+      ...(warnings.length > 0 ? { warnings } : {}),
+      ...(sheet.events && sheet.events.length > 0 ? { events: sheet.events } : {}),
       note: "ファイル先頭の '$' により RPG ツクール MZ/MV が 3x4 単体歩行キャラクターシートとして自動認識します。",
     };
-    return { pngName, pngBytes, jsonName, jsonText: JSON.stringify(doc, null, 2) + "\n", width: outW, height: outH };
+    return {
+      pngName,
+      pngBytes,
+      jsonName,
+      jsonText: JSON.stringify(doc, null, 2) + "\n",
+      width: outW,
+      height: outH,
+      cellSize: [cellW, cellH],
+      frames: 12,
+      warnings,
+    };
   }
 
-  const kind = sheet.autotile || sheet.tile ? "tileset" : sheet.nineSlice ? "system" : "picture";
+  // Phase 30: pattern.autotile を含む場合は RPG ツクール MZ 標準オートタイルブロック（48px 既定）へ直接変換
+  if (sheet.autotile) {
+    // rawFrames があれば output.sheet.scale / padding に影響されない論理フレームから直接変換
+    const { buf: srcBuf, isRaw } = cropFirstFrame(sheet);
+    const srcTileSize = isRaw ? sheet.autotile.tileSize : sheet.autotile.tileSize * Math.max(1, sheet.scale);
+    const targetTileSize: RpgMakerTileSize =
+      sheet.rpgTileSize ??
+      (48 % srcTileSize === 0 && srcTileSize % 2 === 0
+        ? 48
+        : isRpgMakerTileSize(srcTileSize)
+          ? srcTileSize
+          : 48);
+
+    const isWall = sheet.autotile.layout === "wall16";
+    const conv = isWall
+      ? convertToRpgWallBlock(srcBuf, srcTileSize, targetTileSize, "wall16")
+      : convertToRpgFloorBlock(srcBuf, srcTileSize, targetTileSize, sheet.autotile.layout, {
+          cliffHeight: sheet.autotile.cliffHeight,
+          borderPx: sheet.autotile.borderPx,
+        });
+
+    warnings.push(...conv.warnings);
+
+    const sim = isWall
+      ? simulateRpgWallAutotileMap(conv.buffer, targetTileSize)
+      : simulateRpgFloorAutotileMap(conv.buffer, targetTileSize);
+    const pngName = `${sheet.name}.rpgmaker.png`;
+    const simDarkName = `${sheet.name}.rpgmaker.sim.contact.png`;
+    const simLightName = `${sheet.name}.rpgmaker.sim.contact.light.png`;
+    const pngBytes = encodePng(conv.buffer.width, conv.buffer.height, conv.buffer.rgba);
+    const simDarkBytes = buildSingleAutotileSimPng(conv.buffer, sim.buffer, sheet.name, targetTileSize, sim.seamIssues, "dark");
+    const simLightBytes = buildSingleAutotileSimPng(conv.buffer, sim.buffer, sheet.name, targetTileSize, sim.seamIssues, "light");
+
+    const doc = {
+      version: 1,
+      generator: "pxgraph",
+      engine: "RPG Maker MZ",
+      kind: isWall ? "autotile-wall" : "autotile-floor",
+      recommendedSheets: isWall ? ["A3", "A4"] : ["A2", "A4", "A1"],
+      folder: "img/tilesets/",
+      file: pngName,
+      tileSize: targetTileSize,
+      sourceTileSize: srcTileSize,
+      scale: targetTileSize / srcTileSize,
+      blockTiles: isWall ? [2, 2] : [2, 3],
+      sheetSize: [conv.buffer.width, conv.buffer.height],
+      seamIssues: sim.seamIssues,
+      warnings,
+      simulationContactDark: simDarkName,
+      simulationContactLight: simLightName,
+      autotile: sheet.autotile,
+      note: isWall
+        ? "RPG ツクール MZ の A3/A4 壁・屋根オートタイル規格（2T×2T）へ自動変換しました。複数素材を 1 枚のフルシート（768x384 / 768x720）にまとめるには `pxgraph rpgmaker-tiles` を使用してください。"
+        : "RPG ツクール MZ の A2/A4 地面オートタイル規格（2T×3T・4 分割ハーフタイル）へ自動変換しました。複数素材を 1 枚のフルシート（768x576）にまとめるには `pxgraph rpgmaker-tiles` を使用してください。",
+    };
+    return {
+      pngName,
+      pngBytes,
+      jsonName,
+      jsonText: JSON.stringify(doc, null, 2) + "\n",
+      width: conv.buffer.width,
+      height: conv.buffer.height,
+      cellSize: [targetTileSize, targetTileSize],
+      frames: 1,
+      warnings,
+      extraFiles: [
+        { name: simDarkName, bytes: simDarkBytes },
+        { name: simLightName, bytes: simLightBytes },
+      ],
+    };
+  }
+
+  // 単体タイル（tile: true）: 明示 rpgTileSize 指定時は厳密整数検証し、48px 等倍も含め一貫したメタデータを出力
+  if (sheet.tile && sheet.rects.length === 1) {
+    const { buf: srcBuf } = cropFirstFrame(sheet);
+    const isSquare = srcBuf.width === srcBuf.height;
+    let factor = 1;
+    let resolvedTileSize: RpgMakerTileSize | undefined;
+
+    if (sheet.rpgScale !== undefined) {
+      if (!Number.isInteger(sheet.rpgScale) || sheet.rpgScale < 1 || sheet.rpgScale > 16) {
+        throw new Error(`rpgScale (${sheet.rpgScale}) は 1〜16 の整数を指定してください。`);
+      }
+      factor = sheet.rpgScale;
+    } else if (sheet.rpgTileSize !== undefined) {
+      if (!isSquare) {
+        throw new Error(
+          `単体タイル "${sheet.name}"（${srcBuf.width}x${srcBuf.height}）は正方形ではないため、目標タイルサイズ ${sheet.rpgTileSize}px へ変換できません。`,
+        );
+      }
+      const sc = resolveRpgMakerScale(srcBuf.width, sheet.rpgTileSize, false);
+      if (!sc.ok) throw new Error(`${sc.error} ${sc.hint}`);
+      factor = sc.scale;
+      resolvedTileSize = sheet.rpgTileSize;
+    } else if (isSquare && 48 % srcBuf.width === 0) {
+      factor = 48 / srcBuf.width;
+      resolvedTileSize = 48;
+    }
+
+    if (resolvedTileSize !== undefined || factor > 1) {
+      const scaled = factor > 1 ? scalePixelBufferNearest(srcBuf, factor) : srcBuf;
+      const pngName = `${sheet.name}.rpgmaker.png`;
+      const doc = {
+        version: 1,
+        generator: "pxgraph",
+        engine: "RPG Maker MZ",
+        kind: "tileset",
+        folder: "img/tilesets/",
+        file: pngName,
+        ...(resolvedTileSize ? { tileSize: resolvedTileSize } : {}),
+        scale: factor,
+        sheetSize: [scaled.width, scaled.height],
+        cellSize: [scaled.width, scaled.height],
+        frames: 1,
+        note: `RPG ツクール MZ 向け${resolvedTileSize ? ` ${resolvedTileSize}px` : ""}（${factor}x）で書き出しました。A5 / B〜E フルシート化には \`pxgraph rpgmaker-tiles\` を使用してください。`,
+      };
+      return {
+        pngName,
+        pngBytes: encodePng(scaled.width, scaled.height, scaled.rgba),
+        jsonName,
+        jsonText: JSON.stringify(doc, null, 2) + "\n",
+        width: scaled.width,
+        height: scaled.height,
+        cellSize: [scaled.width, scaled.height],
+        frames: 1,
+        warnings,
+      };
+    }
+  }
+
+  const kind = sheet.tile ? "tileset" : sheet.nineSlice ? "system" : "picture";
   const folder = kind === "tileset" ? "img/tilesets/" : kind === "system" ? "img/system/" : "img/pictures/";
   const pngName = `${sheet.name}.rpgmaker.png`;
+  let outBytes = sheet.png;
+  let outW = sheet.width;
+  let outH = sheet.height;
+  let outCellW = sheet.frameWidth;
+  let outCellH = sheet.frameHeight;
+  if (sheet.rpgScale !== undefined && sheet.rpgScale > 1) {
+    if (!Number.isInteger(sheet.rpgScale) || sheet.rpgScale > 16) {
+      throw new Error(`rpgScale (${sheet.rpgScale}) は 1〜16 の整数を指定してください。`);
+    }
+    const { buf: srcBuf } = cropFirstFrame(sheet);
+    const scaled = scalePixelBufferNearest(srcBuf, sheet.rpgScale);
+    outBytes = encodePng(scaled.width, scaled.height, scaled.rgba);
+    outW = scaled.width;
+    outH = scaled.height;
+    outCellW = scaled.width;
+    outCellH = scaled.height;
+  }
   const doc = {
     version: 1,
     generator: "pxgraph",
@@ -946,23 +1333,25 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
     kind,
     folder,
     file: pngName,
-    sheetSize: [sheet.width, sheet.height],
-    cellSize: [sheet.frameWidth, sheet.frameHeight],
+    sheetSize: [outW, outH],
+    cellSize: [outCellW, outCellH],
     frames: sheet.rects.length,
-    ...(sheet.autotile ? { autotile: sheet.autotile } : {}),
     ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
     note:
       kind === "tileset"
-        ? "RPG ツクール MZ の 16/24/32/48px タイルサイズ設定に合わせて配置してください。"
+        ? "RPG ツクール MZ の 48px タイル設定に合わせて配置してください。"
         : "RPG ツクール MZ/MV のピクチャ/システム画像として直接配置可能です。",
   };
   return {
     pngName,
-    pngBytes: sheet.png,
+    pngBytes: outBytes,
     jsonName,
     jsonText: JSON.stringify(doc, null, 2) + "\n",
-    width: sheet.width,
-    height: sheet.height,
+    width: outW,
+    height: outH,
+    cellSize: [outCellW, outCellH],
+    frames: sheet.rects.length,
+    warnings,
   };
 }
 
@@ -971,7 +1360,7 @@ export function writeEngineExport(
   sheet: ExportAssetSheet,
   outDir: string,
   format: ExportFormat,
-): { files: string[]; entry: ExportManifestEntry } {
+): { files: string[]; entry: ExportManifestEntry; warnings?: readonly string[] } {
   mkdirSync(outDir, { recursive: true });
   const files: string[] = [];
 
@@ -980,32 +1369,29 @@ export function writeEngineExport(
     writeFileSync(join(outDir, bundle.pngName), bundle.pngBytes);
     writeFileSync(join(outDir, bundle.jsonName), bundle.jsonText, "utf8");
     files.push(bundle.pngName, bundle.jsonName);
+    if (bundle.extraFiles) {
+      for (const ef of bundle.extraFiles) {
+        writeFileSync(join(outDir, ef.name), ef.bytes);
+        files.push(ef.name);
+      }
+    }
+    const scaleRatioX = sheet.frameWidth > 0 ? bundle.cellSize[0] / sheet.frameWidth : 1;
+    const scaleRatioY = sheet.frameHeight > 0 ? bundle.cellSize[1] / sheet.frameHeight : 1;
     const entry: ExportManifestEntry = {
       name: sheet.name,
       source: sheet.source,
       image: bundle.pngName,
       data: bundle.jsonName,
       size: [bundle.width, bundle.height],
-      frameSize: [sheet.frameWidth, sheet.frameHeight],
-      frames: sheet.rects.length,
+      frameSize: [bundle.cellSize[0], bundle.cellSize[1]],
+      frames: bundle.frames,
       fps: sheet.fps,
       loop: sheet.loop,
-      tile: sheet.tile,
-      anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],
-      ...(sheet.clips && sheet.clips.length > 0 ? { clips: sheet.clips } : {}),
-      ...(sheet.autotile
-        ? {
-            autotile: {
-              layout: sheet.autotile.layout,
-              tileSize: sheet.autotile.tileSize,
-              columns: sheet.autotile.columns,
-              rows: sheet.autotile.rows,
-            },
-          }
-        : {}),
+      tile: sheet.tile || Boolean(sheet.autotile),
+      anchor: [Math.round(sheet.anchorPx[0] * scaleRatioX), Math.round(sheet.anchorPx[1] * scaleRatioY)],
       ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
     };
-    return { files, entry };
+    return { files, entry, ...(bundle.warnings.length > 0 ? { warnings: bundle.warnings } : {}) };
   }
 
   // Phase 13: ネイティブ `.aseprite` バイナリ書き出し（実レイヤー・フレームタグ・パレット付き・完全往復対応）

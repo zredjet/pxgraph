@@ -19,7 +19,12 @@ export * from "./scene/compose";
 export * from "./nodes/define";
 export * from "./nodes/registry";
 export { packSheet } from "./nodes/output/sheet";
-export { AUTOTILE_16_MASKS, AUTOTILE_47_MASKS } from "./nodes/pattern/autotile";
+export {
+  AUTOTILE_16_MASKS,
+  AUTOTILE_47_MASKS,
+  AUTOTILE_WALL_STYLES,
+  type AutotileWallStyle,
+} from "./nodes/pattern/autotile";
 export { applyLookToBuffer, LOOK_PRESETS } from "./nodes/pixel/look";
 export { SHADE_MATERIALS, type ShadeMaterial } from "./nodes/pixel/shade";
 export { WEATHER_MODES, WEATHER_TEXTURES } from "./nodes/pixel/weather";
@@ -78,6 +83,7 @@ export * from "./render/pixelize";
 export * from "./render/promptPack";
 export * from "./render/fontExport";
 export * from "./render/romExport";
+export * from "./render/rpgmaker";
 export * from "./render/analyze";
 export * from "./render/engine";
 export * from "./editor-api";

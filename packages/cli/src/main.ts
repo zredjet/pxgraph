@@ -5,6 +5,7 @@ import {
   LOOK_PRESETS,
   MOTION_PRESETS,
   NODE_MAP,
+  RPGMAKER_TILE_SIZES,
   VALID_DIRECTIONS,
   compileGraphText,
   formatNodeDetail,
@@ -13,13 +14,14 @@ import {
   formatPaletteSummary,
   isDirection4,
   isLookPreset,
+  isRpgMakerTileSize,
   packSheet,
   parseJson,
   patchJsonPath,
   renderGraph,
   suggest,
 } from "@pxgraph/core";
-import type { CompileOptions, Direction4, EvaluatedEvent, ImageLoader, JsonValue, LookPreset, NodeDef, PixelBuffer } from "@pxgraph/core";
+import type { CompileOptions, Direction4, EvaluatedEvent, ImageLoader, JsonValue, LookPreset, NodeDef, PixelBuffer, RpgMakerTileSize } from "@pxgraph/core";
 import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { cmdBuild } from "./build";
@@ -33,6 +35,7 @@ import { makeGraphLoader, makeStyleLoader } from "./loaders";
 import { cmdOptimizeTiles } from "./optimize";
 import { cmdPlayground } from "./playground";
 import { cmdExportRom } from "./rom";
+import { cmdRpgMakerTiles, renderRpgMaker4DirFrames } from "./rpgmaker";
 import { cmdWardrobe } from "./wardrobe";
 import {
   CODEGEN_TARGETS,
@@ -96,10 +99,12 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
       2 つのグラフまたは --set 前後の視覚差分シート（diff.contact.png）と統計（diff.json）を出力する。
   pxgraph render <file> [オプション]
       グラフを描画し、成果物（sheet / normal / gif / sequence / エンジン別形式）・確認シート（暗/明）・統計を出力する。
-  pxgraph pack <inputs...> --out <dir> [--name <atlas>] [--format texturepacker|godot|aseprite|unity|rpgmaker|sheet] [--dedupe] [--padding <px>] [--pot] [--all-clips] [--all-variants] [--manifest <file>] [--codegen ts|gd|cs]
-      複数グラフを 1 枚のメガアトラスへ決定的パッキングする（重複排除・法線/自発光/光沢同期・カタログ生成対応）。
+  pxgraph pack <inputs...> --out <dir> [--name <atlas>] [--format texturepacker|godot|aseprite|unity|rpgmaker|sheet] [--dedupe] [--padding <px>] [--pot] [--tile-size 48] [--scale <N>] [--all-clips] [--all-variants] [--manifest <file>] [--codegen ts|gd|cs]
+      複数グラフを 1 枚のメガアトラスへ決定的パッキングする（重複排除・法線/自発光/光沢同期・カタログ生成・RPG ツクール B シート対応）。
   pxgraph build [pxgraph.config.json] [--target <name>] [--strict] [--watch]
-      プロジェクト設定ファイルに従って複数ターゲット（export / pack）を一括ビルドする。
+      プロジェクト設定ファイルに従って複数ターゲット（export / pack / rpgmaker-tileset）を一括ビルドする。
+  pxgraph rpgmaker-tiles (--sheet A1|A2|A3|A4|A5|B|C|D|E <files...> | --config <file.json>) [--tile-size 48] [--name <prefix>] [--out <dir>] [--scale <N>] [--align bottom-center|center|top-left] [--all-variants] [--water <f>] [--shore <f>] [--waterfall <f>] [--pair <top>:<wall>] [--top <f>] [--wall <f>] [--strict] [--json]
+      RPG ツクール MZ 規格（既定 48px）のタイルセットシート（A1〜A5・B〜E）と MZ 実機オートタイル結合シミュレーション確認シートを生成する。
   pxgraph preview <inputs...> [--out <file.html>] [--title <text>]
       外部通信ゼロの自己完結 HTML ギャラリー＋インタラクティブタイル確認画面を生成する。
   pxgraph editor <file|dir> [--port <n>] [--no-open]
@@ -162,6 +167,7 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
 render オプション:
   --out <dir>              出力先フォルダ（既定: out/<ファイル名>/）
   --format <fmt[,fmt...]>  ゲームエンジン別書き出し（sheet / texturepacker / godot / aseprite / aseprite-bin / unity / rpgmaker）
+  --rpg-tile-size <px>     --format rpgmaker 時の目標 MZ タイルサイズ（16 / 24 / 32 / 48、オートタイル時は既定 48）
   --manifest <file>        統合アセットマニフェスト JSON を書き出す
   --codegen ts|gd|cs       型付きカタログコード（TypeScript / GDScript / Unity C#）を書き出す
   --codegen-out <file>     カタログコードの出力先パス
@@ -756,6 +762,7 @@ interface RenderCliOptions {
   manifest?: string;
   codegen: CodegenTarget | null;
   codegenOut?: string;
+  rpgTileSize?: RpgMakerTileSize;
 }
 
 function emitRenderEngineOutputs(
@@ -765,20 +772,39 @@ function emitRenderEngineOutputs(
   manifest: string | undefined,
   codegen: CodegenTarget | null,
   codegenOut: string | undefined,
-): void {
+): { ok: true; warnings: string[] } | { ok: false } {
   const effectiveFormats: readonly ExportFormat[] =
     formats.length > 0 ? formats : manifest || codegen ? ["sheet"] : [];
-  if (effectiveFormats.length === 0) return;
+  if (effectiveFormats.length === 0) return { ok: true, warnings: [] };
 
   let primaryEntry: ExportManifestEntry | null = null;
   let primaryFormat: ExportFormat = effectiveFormats[0]!;
+  const allWarnings: string[] = [];
   for (const fmt of effectiveFormats) {
-    const out = writeEngineExport(sheet, resolvedOut, fmt);
+    let out: ReturnType<typeof writeEngineExport>;
+    try {
+      out = writeEngineExport(sheet, resolvedOut, fmt);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const code = fmt === "rpgmaker" ? "E_RPGMAKER" : "E_EXPORT";
+      const hint =
+        fmt === "rpgmaker"
+          ? "ソースタイルサイズ（16/24/48px）または --rpg-tile-size の指定を見直す。"
+          : "出力先パスとグラフ設定を確認する。";
+      process.stderr.write(`ERROR [${code}] render (${fmt}): ${msg}\n  直し方: ${hint}\n`);
+      return { ok: false };
+    }
     if (!primaryEntry) {
       primaryEntry = out.entry;
       primaryFormat = fmt;
     }
     process.stdout.write(`書き出し(${fmt}): ${out.files.map((f) => join(resolvedOut, f)).join(", ")}\n`);
+    if (out.warnings && out.warnings.length > 0) {
+      for (const w of out.warnings) {
+        process.stdout.write(`WARN [W_EXPORT] ${fmt}: ${w}\n`);
+        allWarnings.push(w);
+      }
+    }
   }
 
   if (primaryEntry && manifest) {
@@ -803,6 +829,7 @@ function emitRenderEngineOutputs(
     );
     process.stdout.write(`カタログ(${codegen}): ${cgPath}\n`);
   }
+  return { ok: true, warnings: allWarnings };
 }
 
 function runRenderOnce(opts: RenderCliOptions): number {
@@ -836,6 +863,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
     manifest,
     codegen,
     codegenOut,
+    rpgTileSize,
   } = opts;
 
   let text: string;
@@ -1126,6 +1154,8 @@ function runRenderOnce(opts: RenderCliOptions): number {
     let scale = 1;
     let padPx = 0;
 
+    let allDirWarnings = 0;
+
     for (const dir of dirList) {
       const c = compileGraphText(text, {
         loadImage: baseLoad,
@@ -1145,6 +1175,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
         return 1;
       }
       const r = renderGraph(c.graph);
+      allDirWarnings += c.issues.filter((i) => i.severity === "warning").length + r.diagnostics.warnings.length;
       scale = r.sheet.scale;
       padPx = r.sheet.paddingPx;
       const dDir = join(resolvedOut, "directions", dir);
@@ -1178,6 +1209,8 @@ function runRenderOnce(opts: RenderCliOptions): number {
     writeFileSync(mergedPath, mergedPng);
 
     if (formats.length > 0 || manifest || codegen) {
+      const extraMeta = detectPixelMetadata(probe.graph, rawJson);
+      const isTileOrUi = Boolean(extraMeta.autotile || extraMeta.nineSlice || probe.graph.canvas.tile);
       const exportSheet: ExportAssetSheet = {
         name,
         source: basename(file),
@@ -1193,10 +1226,17 @@ function runRenderOnce(opts: RenderCliOptions): number {
         anchorPx: [probe.graph.canvas.anchor[0] * scale, probe.graph.canvas.anchor[1] * scale],
         rects: packedAll.rects,
         clips: clipSpecs,
+        rawFrames: allFrames,
+        ...(extraMeta.autotile ? { autotile: extraMeta.autotile } : {}),
+        ...(extraMeta.nineSlice ? { nineSlice: extraMeta.nineSlice } : {}),
         ...(allEvents.length > 0 ? { events: allEvents } : {}),
-        rpgMakerDirFrames: rpgFrames,
+        ...(!isTileOrUi ? { rpgMakerDirFrames: rpgFrames } : {}),
+        ...(clipName ? { rpgClipUsed: clipName } : {}),
+        ...(rpgTileSize ? { rpgTileSize } : {}),
       };
-      emitRenderEngineOutputs(exportSheet, resolvedOut, formats, manifest, codegen, codegenOut);
+      const emitRes = emitRenderEngineOutputs(exportSheet, resolvedOut, formats, manifest, codegen, codegenOut);
+      if (!emitRes.ok) return 1;
+      allDirWarnings += emitRes.warnings.length;
     }
 
     const dark = buildComparisonSheet(rows, "dark", `DIRECTIONS ${name}${clipName ? ` (${clipName})` : ""}`);
@@ -1207,6 +1247,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
     writeFileSync(lightPath, encodePng(light.width, light.height, light.rgba));
     process.stdout.write(`全 ${dirList.length} 方向を書き出しました: ${mergedPath}\n`);
     process.stdout.write(`確認シート(暗): ${darkPath}\n確認シート(明): ${lightPath}\n所要時間: ${Date.now() - startedAt}ms\n`);
+    if (strict && allDirWarnings > 0) return 1;
     return 0;
   }
 
@@ -1237,6 +1278,8 @@ function runRenderOnce(opts: RenderCliOptions): number {
     let scale = 1;
     let padPx = 0;
 
+    let allClipWarnings = 0;
+
     for (const [cName, cDef] of probe.graph.clips) {
       const c = compileGraphText(text, {
         loadImage: baseLoad,
@@ -1255,6 +1298,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
         return 1;
       }
       const r = renderGraph(c.graph);
+      allClipWarnings += c.issues.filter((i) => i.severity === "warning").length + r.diagnostics.warnings.length;
       scale = r.sheet.scale;
       padPx = r.sheet.paddingPx;
       const cDir = join(resolvedOut, "clips", cName);
@@ -1326,6 +1370,28 @@ function runRenderOnce(opts: RenderCliOptions): number {
 
     if (formats.length > 0 || manifest || codegen) {
       const extraMeta = detectPixelMetadata(probe.graph, rawJson);
+      const clipLocaleStrings =
+        locale && externalLocales.has(locale) ? externalLocales.get(locale) : flatExternalLocaleStrings;
+      let dir4Result: ReturnType<typeof renderRpgMaker4DirFrames> = null;
+      if (formats.includes("rpgmaker") && !extraMeta.autotile && !extraMeta.nineSlice && !probe.graph.canvas.tile) {
+        try {
+          dir4Result = renderRpgMaker4DirFrames(text, absFile, probe.graph, {
+            ...(variantName ? { variant: variantName } : {}),
+            ...(resolvedStyleOverride ? { styleOverride: resolvedStyleOverride } : {}),
+            ...(lookOverride ? { lookOverride } : {}),
+            ...(locale ? { locale } : {}),
+            ...(clipLocaleStrings ? { localeStrings: clipLocaleStrings } : {}),
+            ...(imageOverride ? { imageOverride: resolve(imageOverride) } : {}),
+            ...(overrides.size > 0 ? { overrides } : {}),
+          });
+        } catch (err) {
+          process.stderr.write(
+            `ERROR [E_RPGMAKER] render (--all-clips): ${err instanceof Error ? err.message : String(err)}\n  直し方: directions とクリップ設定を確認する。\n`,
+          );
+          return 1;
+        }
+        if (dir4Result) allClipWarnings += dir4Result.warnings.length;
+      }
       const aseLayers =
         allSlotFrames.size > 0
           ? [...allSlotFrames.entries()]
@@ -1348,11 +1414,17 @@ function runRenderOnce(opts: RenderCliOptions): number {
         anchorPx: [probe.graph.canvas.anchor[0] * scale, probe.graph.canvas.anchor[1] * scale],
         rects: packedAll.rects,
         clips: clipSpecs,
+        rawFrames: allAlbedoFrames,
         ...(extraMeta.autotile ? { autotile: extraMeta.autotile } : {}),
         ...(extraMeta.nineSlice ? { nineSlice: extraMeta.nineSlice } : {}),
+        ...(dir4Result && dir4Result.events.length > 0 ? { events: dir4Result.events } : {}),
+        ...(dir4Result ? { rpgMakerDirFrames: dir4Result.frames, ...(dir4Result.clipUsed ? { rpgClipUsed: dir4Result.clipUsed } : {}) } : {}),
+        ...(rpgTileSize ? { rpgTileSize } : {}),
         ...(aseLayers ? { asepriteLayers: aseLayers } : {}),
       };
-      emitRenderEngineOutputs(exportSheet, resolvedOut, formats, manifest, codegen, codegenOut);
+      const emitRes = emitRenderEngineOutputs(exportSheet, resolvedOut, formats, manifest, codegen, codegenOut);
+      if (!emitRes.ok) return 1;
+      allClipWarnings += emitRes.warnings.length;
     }
 
     const dark = buildComparisonSheet(rows, "dark", `CLIPS ${name}`);
@@ -1363,6 +1435,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
     writeFileSync(lightPath, encodePng(light.width, light.height, light.rgba));
     process.stdout.write(`全 ${rows.length} クリップを書き出しました: ${mergedSheetPath}\n`);
     process.stdout.write(`確認シート(暗): ${darkPath}\n確認シート(明): ${lightPath}\n所要時間: ${Date.now() - startedAt}ms\n`);
+    if (strict && allClipWarnings > 0) return 1;
     return 0;
   }
 
@@ -1524,18 +1597,31 @@ function runRenderOnce(opts: RenderCliOptions): number {
         process.stdout.write(`マルチチャンネル確認シート: ${chPath}\n`);
       }
 
+      let exportExtraWarnings = 0;
       if (formats.length > 0 || manifest || codegen) {
         const extraMeta = detectPixelMetadata(graph, rawJson);
-        let rpgMakerDirFrames: Partial<Record<Direction4, PixelBuffer[]>> | undefined;
-        if (formats.includes("rpgmaker") && graph.directions && graph.directions.length > 1) {
-          rpgMakerDirFrames = {};
-          for (const d of graph.directions) {
-            const dc = compileGraphText(text, { ...compileOpts, direction: d });
-            if (dc.graph) {
-              rpgMakerDirFrames[d] = renderGraph(dc.graph).frames;
-            }
+        let dir4Result: ReturnType<typeof renderRpgMaker4DirFrames> = null;
+        if (formats.includes("rpgmaker") && !extraMeta.autotile && !extraMeta.nineSlice && !graph.canvas.tile) {
+          try {
+            dir4Result = renderRpgMaker4DirFrames(text, absFile, graph, {
+              ...(variantName ? { variant: variantName } : {}),
+              ...(clipName ? { clip: clipName } : {}),
+              ...(resolvedStyleOverride ? { styleOverride: resolvedStyleOverride } : {}),
+              ...(lookOverride ? { lookOverride } : {}),
+              ...(locale ? { locale } : {}),
+              ...(activeLocaleStrings ? { localeStrings: activeLocaleStrings } : {}),
+              ...(imageOverride ? { imageOverride: resolve(imageOverride) } : {}),
+              ...(overrides.size > 0 ? { overrides } : {}),
+            });
+          } catch (err) {
+            process.stderr.write(
+              `ERROR [E_RPGMAKER] render: ${err instanceof Error ? err.message : String(err)}\n  直し方: directions とクリップ設定を確認する。\n`,
+            );
+            return 1;
           }
+          if (dir4Result) exportExtraWarnings += dir4Result.warnings.length;
         }
+        const effectiveEvents = dir4Result ? dir4Result.events : res.events;
         const exportSheet: ExportAssetSheet = {
           name,
           source: basename(file),
@@ -1553,10 +1639,12 @@ function runRenderOnce(opts: RenderCliOptions): number {
           tile: graph.canvas.tile,
           anchorPx: [graph.canvas.anchor[0] * res.sheet.scale, graph.canvas.anchor[1] * res.sheet.scale],
           rects: res.sheet.rects,
+          rawFrames: res.frames,
           ...(extraMeta.autotile ? { autotile: extraMeta.autotile } : {}),
           ...(extraMeta.nineSlice ? { nineSlice: extraMeta.nineSlice } : {}),
-          ...(res.events && res.events.length > 0 ? { events: res.events } : {}),
-          ...(rpgMakerDirFrames ? { rpgMakerDirFrames } : {}),
+          ...(effectiveEvents && effectiveEvents.length > 0 ? { events: effectiveEvents } : {}),
+          ...(dir4Result ? { rpgMakerDirFrames: dir4Result.frames, ...(dir4Result.clipUsed ? { rpgClipUsed: dir4Result.clipUsed } : {}) } : {}),
+          ...(rpgTileSize ? { rpgTileSize } : {}),
           ...(res.slots && res.slots.length > 0
             ? {
                 asepriteLayers: [...res.slots]
@@ -1569,7 +1657,12 @@ function runRenderOnce(opts: RenderCliOptions): number {
                 }
               : {}),
         };
-        emitRenderEngineOutputs(exportSheet, resolvedOut, formats, manifest, codegen, codegenOut);
+        const emitRes = emitRenderEngineOutputs(exportSheet, resolvedOut, formats, manifest, codegen, codegenOut);
+        if (!emitRes.ok) return 1;
+        exportExtraWarnings += emitRes.warnings.length;
+      }
+      if (strict && exportExtraWarnings > 0) {
+        return 1;
       }
     }
 
@@ -1803,6 +1896,7 @@ async function cmdRender(args: string[]): Promise<number> {
   let manifest: string | undefined;
   let codegen: CodegenTarget | null = null;
   let codegenOut: string | undefined;
+  let rpgTileSize: RpgMakerTileSize | undefined;
   let watchMode = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -1849,6 +1943,16 @@ async function cmdRender(args: string[]): Promise<number> {
         process.stderr.write("ERROR [E_CLI] --codegen-out: 出力先ファイルパスを指定してください。\n  直し方: --codegen-out catalog.ts\n");
         return 1;
       }
+    } else if (a === "--rpg-tile-size") {
+      const raw = args[++i];
+      const n = raw ? Number(raw) : NaN;
+      if (!raw || !isRpgMakerTileSize(n)) {
+        process.stderr.write(
+          `ERROR [E_CLI] --rpg-tile-size: "${raw ?? ""}" は RPG ツクール MZ で使えません。\n  直し方: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定する（既定 48）。\n`,
+        );
+        return 1;
+      }
+      rpgTileSize = n;
     } else if (a === "--watch") {
       watchMode = true;
     } else if (a === "--node") {
@@ -1998,6 +2102,7 @@ async function cmdRender(args: string[]): Promise<number> {
     manifest,
     codegen,
     codegenOut,
+    rpgTileSize,
   };
 
   const firstCode = runRenderOnce(opts);
@@ -2092,6 +2197,7 @@ async function main(): Promise<void> {
   else if (cmd === "render") code = await cmdRender(args.slice(1));
   else if (cmd === "pack") code = cmdPack(args.slice(1));
   else if (cmd === "build") code = await cmdBuild(args.slice(1));
+  else if (cmd === "rpgmaker-tiles") code = cmdRpgMakerTiles(args.slice(1));
   else if (cmd === "preview") code = cmdPreview(args.slice(1));
   else if (cmd === "editor") code = await cmdEditor(args.slice(1));
   else if (cmd === "part") code = cmdPart(args.slice(1));
@@ -2132,6 +2238,7 @@ async function main(): Promise<void> {
       "render",
       "pack",
       "build",
+      "rpgmaker-tiles",
       "preview",
       "editor",
       "part",

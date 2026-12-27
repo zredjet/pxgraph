@@ -3,13 +3,17 @@
 
 import {
   PixelBuffer,
+  RPGMAKER_TILE_SIZES,
+  assembleRpgMakerUpperSheet,
   compileGraphText,
   generateNormalMap,
+  isRpgMakerTileSize,
   parseJson,
   renderGraph,
   suggest,
   type CompiledGraph,
   type ImageLoader,
+  type RpgMakerTileSize,
 } from "@pxgraph/core";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -44,6 +48,7 @@ import {
 import { formatIssues } from "./format";
 import { makeGraphLoader, makeStyleLoader } from "./loaders";
 import { decodePng, encodePng } from "./png";
+import { buildRpgMakerSimContactSheet, runRpgMakerSheetSimulations } from "./rpgmaker";
 
 export interface PackRunOptions {
   inputs: string[];
@@ -60,6 +65,10 @@ export interface PackRunOptions {
   codegen?: CodegenTarget | null;
   codegenOut?: string;
   baseDir?: string;
+  /** Phase 30: format="rpgmaker" 時の MZ タイルサイズ（既定 48）。 */
+  rpgTileSize?: RpgMakerTileSize;
+  /** Phase 30: format="rpgmaker" 時のプロップ整数拡大倍率。 */
+  rpgScale?: number;
 }
 
 export interface PackAssetEntry {
@@ -372,6 +381,147 @@ export function runPack(options: PackRunOptions): PackSummary {
     }
   }
 
+  // Phase 30: `pack --format rpgmaker` は通常の汎用スライス計算を省略し、RPG ツクール MZ 標準 B シートとして直接組み立てる
+  if (options.format === "rpgmaker") {
+    const tileSize: RpgMakerTileSize = options.rpgTileSize ?? 48;
+    const packWarnings: string[] = [];
+
+    const autotileAssets = assets.filter((a) => a.autotile);
+    if (autotileAssets.length > 0) {
+      throw new Error(
+        `pack --format rpgmaker は B シート（上層タイル/プロップ）専用のため、オートタイル素材（${autotileAssets.map((a) => a.name).join(", ")}）を含められません。オートタイルには \`pxgraph rpgmaker-tiles --sheet A2|A3|A4\` を使用してください。`,
+      );
+    }
+
+    const totalInputFrames = assets.reduce((acc, a) => acc + a.frames.length, 0);
+    const seenHashes = new Map<string, string>();
+    const upperItems: Array<{ name: string; source: string; buffer: PixelBuffer; scale?: number }> = [];
+    const assetToPlacementName = new Map<string, string>();
+
+    for (const a of assets) {
+      if (a.frames.length > 1) {
+        packWarnings.push(
+          `${a.name}: ${a.frames.length} フレームありますが、RPG ツクール B シートは静止タイルのためフレーム 0 のみ配置します（歩行キャラには render / build --format rpgmaker を使用してください）。`,
+        );
+      }
+      const fb = a.frames[0]!;
+      if (options.dedupe) {
+        const h = createHash("sha256");
+        h.update(`${fb.width}x${fb.height}:`);
+        h.update(fb.rgba);
+        const digest = h.digest("hex");
+        const existing = seenHashes.get(digest);
+        if (existing) {
+          assetToPlacementName.set(a.name, existing);
+          continue;
+        }
+        seenHashes.set(digest, a.name);
+      }
+      assetToPlacementName.set(a.name, a.name);
+      upperItems.push({
+        name: a.name,
+        source: a.source,
+        buffer: fb,
+        ...(options.rpgScale !== undefined ? { scale: options.rpgScale } : {}),
+      });
+    }
+
+    const sheetRes = assembleRpgMakerUpperSheet("B", upperItems, tileSize);
+    const allWarnings = [...packWarnings, ...sheetRes.warnings];
+    const sim = runRpgMakerSheetSimulations(sheetRes);
+    mkdirSync(options.outDir, { recursive: true });
+    const pngName = `${options.atlasName}_B.png`;
+    const jsonName = `${options.atlasName}_B.rpgmaker.json`;
+    const simDarkName = `${options.atlasName}_B.sim.contact.png`;
+    const simLightName = `${options.atlasName}_B.sim.contact.light.png`;
+    const pngPath = join(options.outDir, pngName);
+    const jsonPath = join(options.outDir, jsonName);
+    writeFileSync(pngPath, encodePng(sheetRes.buffer.width, sheetRes.buffer.height, sheetRes.buffer.rgba));
+    const darkSheet = buildRpgMakerSimContactSheet(sheetRes, sim, `${options.atlasName}_B`, "dark");
+    const lightSheet = buildRpgMakerSimContactSheet(sheetRes, sim, `${options.atlasName}_B`, "light");
+    writeFileSync(join(options.outDir, simDarkName), encodePng(darkSheet.width, darkSheet.height, darkSheet.rgba));
+    writeFileSync(join(options.outDir, simLightName), encodePng(lightSheet.width, lightSheet.height, lightSheet.rgba));
+    writeFileSync(
+      jsonPath,
+      JSON.stringify(
+        {
+          version: 1,
+          generator: "pxgraph",
+          engine: "RPG Maker MZ",
+          kind: "tileset-b",
+          sheet: "B",
+          folder: "img/tilesets/",
+          file: pngName,
+          tileSize,
+          sheetSize: [sheetRes.buffer.width, sheetRes.buffer.height],
+          gridTiles: [16, 16],
+          reservedEmptyOrigin: true,
+          deduped: options.dedupe,
+          seamIssues: sim.totalSeamIssues,
+          warnings: allWarnings,
+          placements: sheetRes.placements,
+          simulationContactDark: simDarkName,
+          simulationContactLight: simLightName,
+        },
+        null,
+        2,
+      ) + "\n",
+      "utf8",
+    );
+
+    const placementByName = new Map(sheetRes.placements.map((p) => [p.name, p]));
+    const manifestEntries: ExportManifestEntry[] = assets.map((a) => {
+      const targetName = assetToPlacementName.get(a.name) ?? a.name;
+      const p = placementByName.get(targetName);
+      const pw = p ? p.pixelRect[2] : tileSize;
+      const ph = p ? p.pixelRect[3] : tileSize;
+      return {
+        name: a.name,
+        source: a.source,
+        image: pngName,
+        data: jsonName,
+        size: [sheetRes.buffer.width, sheetRes.buffer.height],
+        frameSize: [pw, ph],
+        frames: 1,
+        fps: a.fps,
+        loop: false,
+        tile: true,
+        anchor: [Math.floor(pw / 2), ph],
+      };
+    });
+
+    if (options.manifest) {
+      const mPath = resolve(options.outDir, options.manifest);
+      mkdirSync(dirname(mPath), { recursive: true });
+      writeFileSync(mPath, buildManifestJson(manifestEntries, "rpgmaker", options.atlasName), "utf8");
+    }
+
+    if (options.codegen) {
+      const gd = findGodotProject(options.outDir);
+      const code = generateCatalogCode(options.codegen, manifestEntries, {
+        format: "rpgmaker",
+        atlas: options.atlasName,
+        resDir: gd?.resDir ?? null,
+      });
+      const outCode = options.codegenOut
+        ? resolve(options.outDir, options.codegenOut)
+        : join(options.outDir, defaultCodegenFileName(options.codegen, options.atlasName));
+      mkdirSync(dirname(outCode), { recursive: true });
+      writeFileSync(outCode, code, "utf8");
+    }
+
+    return {
+      atlasPng: pngPath,
+      dataFile: jsonPath,
+      width: sheetRes.buffer.width,
+      height: sheetRes.buffer.height,
+      assetCount: assets.length,
+      totalFrames: totalInputFrames,
+      uniqueFrames: upperItems.length,
+      entries: manifestEntries,
+    };
+  }
+
   const anyNormal = assets.some((a) => a.normalFrames !== null);
   const anyEmissive = assets.some((a) => a.emissiveFrames !== null);
   const anySpecular = assets.some((a) => a.specularFrames !== null);
@@ -507,9 +657,7 @@ export function runPack(options: PackRunOptions): PackSummary {
         ? `${options.atlasName}.aseprite.json`
         : options.format === "unity"
           ? `${options.atlasName}.unity.json`
-          : options.format === "rpgmaker"
-            ? `${options.atlasName}.rpgmaker.json`
-            : `${options.atlasName}.atlas.json`;
+          : `${options.atlasName}.atlas.json`;
 
   assets.forEach((a, ai) => {
     const refs = frameRefs[ai]!;
@@ -635,7 +783,7 @@ export function runPack(options: PackRunOptions): PackSummary {
     writeFileSync(join(options.outDir, `${atlasPngName}.meta`), buildUnityTextureMeta(combinedSheet, atlasPngName, secondary), "utf8");
     writeFileSync(dataPath, buildUnityJson(combinedSheet, atlasPngName, secondary), "utf8");
   } else {
-    // sheet / rpgmaker メガアトラス JSON
+    // sheet メガアトラス JSON
     const sheetDoc = {
       name: options.atlasName,
       image: atlasPngName,
@@ -701,12 +849,28 @@ export function cmdPack(args: string[]): number {
   let manifest: string | undefined;
   let codegen: CodegenTarget | null = null;
   let codegenOut: string | undefined;
+  let rpgTileSize: RpgMakerTileSize | undefined;
+  let rpgScale: number | undefined;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (a === "--out") outDir = args[++i];
     else if (a === "--name") atlasName = args[++i] ?? "atlas";
-    else if (a === "--format") {
+    else if (a === "--tile-size") {
+      const n = Number(args[++i]);
+      if (!isRpgMakerTileSize(n)) {
+        process.stderr.write(`ERROR [E_CLI] --tile-size: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定してください。\n  直し方: --tile-size 48\n`);
+        return 1;
+      }
+      rpgTileSize = n;
+    } else if (a === "--scale") {
+      const n = Number(args[++i]);
+      if (!Number.isInteger(n) || n < 1 || n > 16) {
+        process.stderr.write("ERROR [E_CLI] --scale: 1〜16 の整数を指定してください。\n  直し方: --scale 3\n");
+        return 1;
+      }
+      rpgScale = n;
+    } else if (a === "--format") {
       const f = args[++i];
       if (!f || !(EXPORT_FORMATS as readonly string[]).includes(f)) {
         const cand = f ? suggest(f, EXPORT_FORMATS) : null;
@@ -761,6 +925,8 @@ export function cmdPack(args: string[]): number {
       manifest,
       codegen,
       codegenOut,
+      ...(rpgTileSize ? { rpgTileSize } : {}),
+      ...(rpgScale !== undefined ? { rpgScale } : {}),
     });
     const savedNote = dedupe ? ` (重複排除: ${res.totalFrames} -> ${res.uniqueFrames} フレーム)` : "";
     process.stdout.write(

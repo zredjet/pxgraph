@@ -83,7 +83,7 @@ export function generateTsCatalog(
     `  readonly tile: boolean;`,
     `  readonly anchor: readonly [number, number];`,
     `  readonly clips?: readonly PxClipSpec[];`,
-    `  readonly autotile?: { readonly layout: "bitmask16" | "blob47"; readonly tileSize: number; readonly columns: number; readonly rows: number };`,
+    `  readonly autotile?: { readonly layout: "bitmask16" | "blob47" | "wall16"; readonly tileSize: number; readonly columns: number; readonly rows: number };`,
     `  readonly nineSlice?: { readonly slice: number; readonly borderPx: number; readonly width: number; readonly height: number };`,
     `}`,
     "",

@@ -75,6 +75,7 @@ import { makeGraphLoader, makeStyleLoader } from "./loaders";
 import { buildVramContactSheet, loadInputAsBuffer } from "./optimize";
 import { decodePng, encodePng } from "./png";
 import { buildRomContactSheet } from "./rom";
+import { renderRpgMaker4DirFrames } from "./rpgmaker";
 import { analyzeWorld, buildWorldLineupSheet } from "./world";
 
 export interface JsonRpcRequest {
@@ -949,6 +950,10 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
     const allClips = Boolean(args.allClips) && probe.graph.clips.size > 0;
     const meta = detectPixelMetadata(probe.graph, rawJson);
     const assetName = stripExt(file);
+    const dir4Result =
+      fmt === "rpgmaker" && !meta.autotile && !meta.nineSlice && !probe.graph.canvas.tile
+        ? renderRpgMaker4DirFrames(text, resolve(file), probe.graph)
+        : null;
     let sheet: ExportAssetSheet;
 
     if (allClips) {
@@ -987,13 +992,17 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         anchorPx: probe.graph.canvas.anchor,
         rects: packed.rects,
         clips,
+        rawFrames: frames,
         ...meta,
+        ...(dir4Result && dir4Result.events.length > 0 ? { events: dir4Result.events } : {}),
+        ...(dir4Result ? { rpgMakerDirFrames: dir4Result.frames, ...(dir4Result.clipUsed ? { rpgClipUsed: dir4Result.clipUsed } : {}) } : {}),
         ...(slotMap.size > 0
           ? { asepriteLayers: [...slotMap.entries()].sort(([, a], [, b]) => a.z - b.z).map(([sn, e]) => ({ name: sn, frames: e.frames })) }
           : {}),
       };
     } else {
       const r = renderGraph(probe.graph);
+      const effectiveEvents = dir4Result ? dir4Result.events : r.events;
       sheet = {
         name: assetName,
         source: basename(file),
@@ -1011,7 +1020,10 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         tile: probe.graph.canvas.tile,
         anchorPx: probe.graph.canvas.anchor,
         rects: r.sheet.rects,
+        rawFrames: r.frames,
         ...meta,
+        ...(effectiveEvents && effectiveEvents.length > 0 ? { events: effectiveEvents } : {}),
+        ...(dir4Result ? { rpgMakerDirFrames: dir4Result.frames, ...(dir4Result.clipUsed ? { rpgClipUsed: dir4Result.clipUsed } : {}) } : {}),
         ...(r.slots && r.slots.length > 0
           ? { asepriteLayers: [...r.slots].sort((a, b) => a.z - b.z).map((s) => ({ name: s.name, frames: s.frames })) }
           : {}),

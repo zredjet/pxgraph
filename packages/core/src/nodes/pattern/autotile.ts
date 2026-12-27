@@ -240,16 +240,180 @@ function drawSingleAutotile(
   }
 }
 
+export const AUTOTILE_WALL_STYLES = ["cliff", "brick", "wood", "plaster"] as const;
+export type AutotileWallStyle = (typeof AUTOTILE_WALL_STYLES)[number];
+
+/** Phase 30: RPG ツクール A3/A4 壁・崖・建築外観向け 16 枚（4 方向 N/E/S/W）縦壁タイル 1 枚を描画する。 */
+function drawSingleWallAutotile(
+  out: PixelBuffer,
+  ox: number,
+  oy: number,
+  size: number,
+  mask: number,
+  opts: {
+    borderPx: number;
+    topLipPx: number;
+    bevel: number;
+    roughness: number;
+    wallStyle: AutotileWallStyle;
+    fillColor: Rgba;
+    fillRampId: number;
+    edgeColor: Rgba;
+    edgeRampId: number;
+    outlineColor: Rgba | null;
+    seed: number;
+  },
+): void {
+  const hasN = (mask & BIT_N) !== 0;
+  const hasE = (mask & BIT_E) !== 0;
+  const hasS = (mask & BIT_S) !== 0;
+  const hasW = (mask & BIT_W) !== 0;
+  const {
+    borderPx,
+    topLipPx,
+    bevel,
+    roughness,
+    wallStyle,
+    fillColor,
+    fillRampId,
+    edgeColor,
+    edgeRampId,
+    outlineColor,
+    seed,
+  } = opts;
+
+  const half = Math.max(2, size >> 1);
+  // ハーフタイル境界で完全周期になる段高さ・板幅（8px→2, 12px→3, 16px→4, 24px→6, 32px→8, 48px→12）
+  const courseH = half % 2 === 0 ? Math.max(2, half >> 1) : half;
+  const brickW = half;
+  const plankW = half % 2 === 0 ? Math.max(2, half >> 1) : half;
+  const bricksPerTile = Math.max(1, Math.floor(size / brickW));
+
+  for (let ly = 0; ly < size; ly++) {
+    for (let lx = 0; lx < size; lx++) {
+      const jitterNoise = hash01(lx + seed * 31, ly + seed * 17, seed);
+      const texBump = Math.round((jitterNoise - 0.5) * 30 * roughness);
+
+      const dN = hasN ? 999 : ly;
+      const dS = hasS ? 999 : size - 1 - ly;
+      const dW = hasW ? 999 : lx;
+      const dE = hasE ? 999 : size - 1 - lx;
+      const minEdge = Math.min(dN, dS, dW, dE);
+
+      if (outlineColor && minEdge === 0) {
+        out.setPixel(ox + lx, oy + ly, outlineColor, 0, 52, 1, false);
+        continue;
+      }
+
+      const inset = outlineColor ? 1 : 0;
+      // 小サイズ（8px 等）でもコーニス＋下影・縁取りがハーフタイル境界（half）を超えないようクランプ
+      const effTopLip = Math.min(topLipPx, Math.max(1, half - inset - 1));
+      const effBorder = Math.min(borderPx, Math.max(1, half - inset));
+      const isTopCornice = !hasN && dN < effTopLip + inset;
+      const isUnderCorniceShadow = !hasN && dN === effTopLip + inset && dN < half;
+      const isBottomPlinth = !hasS && dS < effBorder + inset;
+      const isSideTrim = Math.min(dW, dE) < effBorder + inset;
+
+      if (isTopCornice) {
+        // 上端コーニス／垂れ縁は強く盛り上げて天面との境界を明確化
+        const lipH = Math.max(168, Math.min(248, Math.round(218 + (1 - (dN - inset) / Math.max(1, effTopLip)) * 26 + texBump * 0.4)));
+        out.setPixel(ox + lx, oy + ly, edgeColor, edgeRampId, lipH, 2, false);
+        continue;
+      }
+
+      if (isBottomPlinth) {
+        // 下端幅木／接地影（地面との境界を締める）
+        const plinthH = Math.max(58, Math.min(138, Math.round(84 + (dS - inset) * 14 + texBump * 0.35)));
+        out.setPixel(ox + lx, oy + ly, edgeColor, edgeRampId, plinthH, 2, false);
+        continue;
+      }
+
+      if (isSideTrim && (wallStyle === "plaster" || wallStyle === "wood" || wallStyle === "brick")) {
+        // 建築壁の左右コーナー柱・隅石
+        const isQuoinJoint = wallStyle === "brick" && ly % courseH === courseH - 1;
+        const trimH = isQuoinJoint
+          ? 72
+          : Math.max(118, Math.min(198, Math.round(152 + (bevel > 0 ? Math.min(dW, dE) * 8 : 0) + texBump * 0.35)));
+        out.setPixel(ox + lx, oy + ly, edgeColor, edgeRampId, trimH, 2, false);
+        continue;
+      }
+
+      const shadowDrop = isUnderCorniceShadow ? -40 : 0;
+      const sideRecess = !hasW && dW <= effBorder + inset && dW < half ? -12 : !hasE && dE <= effBorder + inset && dE < half ? -16 : 0;
+
+      if (wallStyle === "brick") {
+        const rowIdx = Math.floor(ly / courseH);
+        const rowY = ly % courseH;
+        const xShift = (rowIdx & 1) === 1 ? brickW >> 1 : 0;
+        const bx = (lx + xShift) % brickW;
+        // 横境界を跨ぐレンガが両側で同じ乱数高さを得るよう周期折り返し
+        const brickCol = Math.floor((lx + xShift) / brickW) % bricksPerTile;
+        const brickId = brickCol + rowIdx * 7;
+        const brickVar = Math.round((hash01(brickId, rowIdx + seed * 3, seed) - 0.5) * 22 * Math.max(0.3, roughness));
+        const isMortar = rowY === courseH - 1 || bx === 0;
+        const isTopBevel = rowY === 0 && !isMortar;
+        const baseH = isMortar ? 76 : isTopBevel ? 176 + Math.round(brickVar * 0.5) : 158 + brickVar;
+        const h = Math.max(54, Math.min(220, Math.round(baseH + shadowDrop + sideRecess + texBump * 0.3)));
+        out.setPixel(ox + lx, oy + ly, fillColor, fillRampId, h, 3, false);
+      } else if (wallStyle === "wood") {
+        const px = lx % plankW;
+        const plankIdx = Math.floor(lx / plankW) % Math.max(1, Math.floor(size / plankW));
+        const isSeam = px === 0;
+        const isCrossBeam = ly === half - 1 || ly === size - 1;
+        const plankVar = Math.round((hash01(plankIdx + seed * 5, seed, seed) - 0.5) * 24);
+        const grain = Math.round((hash01(lx, ly >> 1, seed + 11) - 0.5) * 18 * Math.max(0.3, roughness));
+        if (isCrossBeam) {
+          const beamH = Math.max(70, Math.min(215, Math.round(176 + shadowDrop + texBump * 0.3)));
+          out.setPixel(ox + lx, oy + ly, edgeColor, edgeRampId, beamH, 2, false);
+        } else {
+          const baseH = isSeam ? 76 : 150 + plankVar + grain;
+          const h = Math.max(56, Math.min(228, Math.round(baseH + shadowDrop + sideRecess)));
+          out.setPixel(ox + lx, oy + ly, fillColor, fillRampId, h, 3, false);
+        }
+      } else if (wallStyle === "plaster") {
+        // 漆喰壁 + 水平梁（ハーフティンバー）
+        const isMidBeam = ly === half - 1;
+        if (isMidBeam) {
+          const beamH = Math.max(80, Math.min(210, Math.round(168 + shadowDrop)));
+          out.setPixel(ox + lx, oy + ly, edgeColor, edgeRampId, beamH, 2, false);
+        } else {
+          const stucco = Math.round((hash01(lx >> 1, ly >> 1, seed + 23) - 0.5) * 20 * Math.max(0.2, roughness));
+          const h = Math.max(66, Math.min(220, Math.round(156 + stucco + shadowDrop + sideRecess + texBump * 0.4)));
+          out.setPixel(ox + lx, oy + ly, fillColor, fillRampId, h, 3, false);
+        }
+      } else {
+        // cliff: 水平地層 + 縦岩割れ目の自然な崖壁面（ハーフタイル周期で継ぎ目ゼロ）
+        const strataPhase = ly % courseH;
+        const strataBand = strataPhase === 0 ? 18 : strataPhase === courseH - 1 ? -20 : 2;
+        const colSpan = Math.max(2, plankW);
+        const colCell = Math.floor(lx / colSpan);
+        const rowCell = Math.floor(ly / courseH);
+        const fissure = hash01(colCell + seed * 7, rowCell * 11 + seed, seed);
+        const isCrack = lx % half === Math.floor(fissure * Math.max(2, half - 1)) && strataPhase > 0;
+        const rockBlock = Math.round((hash01(lx >> 1, ly >> 1, seed + 5) - 0.5) * 32 * Math.max(0.25, roughness));
+        const baseH = isCrack ? 76 : 140 + strataBand + rockBlock;
+        const h = Math.max(54, Math.min(224, Math.round(baseH + shadowDrop + sideRecess + texBump * 0.4)));
+        out.setPixel(ox + lx, oy + ly, fillColor, fillRampId, h, 3, false);
+      }
+    }
+  }
+}
+
 export default defineNode({
   type: "pattern.autotile",
   summary:
-    "16 枚（4 方向）または 47 枚（8 方向ブロブ）の RPG オートタイルセットを一括生成する。崖・段差壁面（cliffHeight）や 2 地形ブレンド（dither / shore）にも対応し、高さマップで pixel.shade / 法線マップと連動する",
+    "16 枚（4 方向）・47 枚（8 方向ブロブ）・wall16（RPG 縦壁/崖 16 枚）のオートタイルセットを一括生成する。崖・段差壁面（cliffHeight）や 2 地形ブレンド（dither / shore）にも対応し、高さマップで pixel.shade / 法線マップと連動する",
   inputs: {},
   params: {
     layout: p.enum({
       default: "bitmask16",
-      options: ["bitmask16", "blob47", "single"] as const,
-      doc: "bitmask16（4×4=16枚）、blob47（12×4=47枚・Godot/RPG 標準）、single（mask 指定の単体 1 枚）",
+      options: ["bitmask16", "blob47", "wall16", "single"] as const,
+      doc: "bitmask16（4×4=16枚）、blob47（12×4=47枚・Godot/RPG 標準）、wall16（4×4=16枚・RPG A3/A4 壁・崖専用）、single（mask 指定の単体 1 枚）",
+    }),
+    wallStyle: p.enum({
+      default: "cliff",
+      options: AUTOTILE_WALL_STYLES,
+      doc: "layout=wall16 時の壁面スタイル（cliff=岩崖地層 / brick=石積みレンガ / wood=木板張り / plaster=漆喰＋梁）",
     }),
     tileSize: p.int({ default: 16, min: 8, max: 64, hardMin: 6, hardMax: 64, animatable: false, doc: "1 タイルの大きさ（px）。bitmask16 は 4×4、blob47 は 12×4 タイルを並べる" }),
     mask: p.int({ default: 255, min: 0, max: 255, hardMin: 0, hardMax: 255, doc: "layout=single 時の 8 方向ビットマスク（N=1, NE=2, E=4, SE=8, S=16, SW=32, W=64, NW=128）" }),
@@ -289,7 +453,8 @@ export default defineNode({
   },
   execute(ctx) {
     const out = new PixelBuffer(ctx.canvas.width, ctx.canvas.height);
-    const layout = ctx.enumVal("layout") as "bitmask16" | "blob47" | "single";
+    const layout = ctx.enumVal("layout") as "bitmask16" | "blob47" | "wall16" | "single";
+    const wallStyle = ctx.enumVal("wallStyle") as AutotileWallStyle;
     const tileSize = ctx.int("tileSize");
     const maskSingle = ctx.int("mask");
     const borderPx = ctx.int("borderPx");
@@ -365,6 +530,28 @@ export default defineNode({
     }
 
     out.cellSize = tileSize;
+    if (layout === "wall16") {
+      const wallOpts = {
+        borderPx,
+        topLipPx,
+        bevel,
+        roughness,
+        wallStyle,
+        fillColor: cliffRampVal.ramp || cliffColorParam ? cliffColor : fillColor,
+        fillRampId: cliffRampVal.rampId !== 0 ? cliffRampId : fillRampId,
+        edgeColor,
+        edgeRampId,
+        outlineColor,
+        seed,
+      };
+      for (let i = 0; i < AUTOTILE_16_MASKS.length; i++) {
+        const col = i % 4;
+        const row = Math.floor(i / 4);
+        drawSingleWallAutotile(out, col * tileSize, row * tileSize, tileSize, AUTOTILE_16_MASKS[i]!, wallOpts);
+      }
+      return out;
+    }
+
     const masks = layout === "blob47" ? AUTOTILE_47_MASKS : AUTOTILE_16_MASKS;
     const cols = layout === "blob47" ? 12 : 4;
     for (let i = 0; i < masks.length; i++) {

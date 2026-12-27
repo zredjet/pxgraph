@@ -40,7 +40,7 @@ interface PreviewItem {
   sheetDataUri: string;
   normalDataUri?: string;
   clips?: ExportClipSpec[];
-  autotile?: { layout: "bitmask16" | "blob47"; tileSize: number; columns: number; rows: number; masks: readonly number[] };
+  autotile?: { layout: "bitmask16" | "blob47" | "wall16"; tileSize: number; columns: number; rows: number; masks: readonly number[] };
   parallaxLayers?: PreviewParallaxLayer[];
 }
 

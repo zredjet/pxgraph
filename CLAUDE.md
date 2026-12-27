@@ -9,8 +9,8 @@ AI（CLI 経由）と人間（GUI エディタ経由）が、同じグラフフ�
 
 ## 現在のフェーズ
 
-**Phase 29（Nano Banana 3 リファレンス取込 `import-ref`/`ingest`/`prompt`・`pixel.autoNormal`［全 106 ノード］・`--selout`/`--clean-jaggies`/`--tileable`・姉妹ツール `charagraph` OKLCH AnimeRamp パレット統一ブリッジ `--from-chara`）** 実装・検証済み。
-Phase 0〜28 は 2026-12-06〜09 にすべて完了（`docs/PHASE0_REPORT.md`〜`PHASE28_REPORT.md`）。
+**Phase 30（RPG ツクール MZ 48px タイルセット Tier 1・`rpgmaker-tiles` CLI・`pattern.autotile` `wall16`・MZ 実アルゴリズム確認シミュレータ・`build`/`render --all-clips`/MCP の実 4 方向キャラ自動出力修正）** 実装・検証済み。
+Phase 0〜29 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE28_REPORT.md` / `docs/SPEC.md` 22 章参照）。
 
 フェーズが進んだらこの節を書き換える。
 

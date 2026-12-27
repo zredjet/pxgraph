@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "description": "64x64 RPG ツクール MZ A3/A4 壁・崖向け 16 枚縦壁オートタイル（pattern.autotile layout=wall16 + 4 スタイルバリアント + 法線マップ）",
+  "style": "./pxgraph.style.json",
+  "canvas": {
+    "size": [64, 64],
+    "frames": 1,
+    "fps": 8,
+    "loop": false,
+    "tile": false,
+    "anchor": [32, 32]
+  },
+  "palette": {
+    "wall": "ramp($wallColor, 4)",
+    "trim": "ramp($trimColor, 4)"
+  },
+  "params": {
+    "wallColor": { "type": "color", "value": "#6b6e82", "label": "壁面の色" },
+    "trimColor": { "type": "color", "value": "#8c92a8", "label": "コーニス・縁の色" },
+    "roughness": { "type": "number", "value": 0.35, "min": 0, "max": 1, "label": "質感の粗さ" }
+  },
+  "variants": {
+    "dungeonBrick": { "wallColor": "#6b6e82", "trimColor": "#8c92a8" },
+    "mossyStone": { "wallColor": "#5c7066", "trimColor": "#6ca35b" },
+    "sandstone": { "wallColor": "#b8905c", "trimColor": "#d9b77c" },
+    "obsidian": { "wallColor": "#453a54", "trimColor": "#6b5582" }
+  },
+  "nodes": {
+    "wall": {
+      "type": "pattern.autotile",
+      "layout": "wall16",
+      "wallStyle": "brick",
+      "tileSize": 16,
+      "borderPx": 2,
+      "topLipPx": 3,
+      "bevel": 2,
+      "roughness": "$roughness",
+      "fillRamp": "@wall",
+      "edgeRamp": "@trim",
+      "outlineColor": "@ink",
+      "seed": 11
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "wall",
+      "strength": 1.05,
+      "ao": 0.42
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "shaded",
+      "normal": true,
+      "normalStrength": 2.2
+    }
+  }
+}
