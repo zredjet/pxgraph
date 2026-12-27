@@ -281,6 +281,10 @@ const TOOL_DEFINITIONS = [
         outDir: { type: "string" },
         allClips: { type: "boolean", description: "true で全 clips を統合書き出し" },
         codegen: { type: "string", enum: [...CODEGEN_TARGETS] },
+        rpgTileSize: { type: "number", enum: [16, 24, 32, 48], description: "RPG ツクール MZ 目標タイルサイズ（16/24/32/48）" },
+        rpgScale: { type: "number", description: "RPG ツクール明示整数拡大倍率（1〜16）" },
+        rpgObject: { type: "boolean", description: "true で RPG ツクール '!$' オブジェクトキャラとして出力" },
+        rpgObjectAnimation: { type: "string", enum: ["loop", "step4"], description: "rpgObject 時の単一方向アニメ方式（loop / step4）" },
       },
     },
   },
@@ -950,10 +954,54 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
     const allClips = Boolean(args.allClips) && probe.graph.clips.size > 0;
     const meta = detectPixelMetadata(probe.graph, rawJson);
     const assetName = stripExt(file);
-    const dir4Result =
-      fmt === "rpgmaker" && !meta.autotile && !meta.nineSlice && !probe.graph.canvas.tile
-        ? renderRpgMaker4DirFrames(text, resolve(file), probe.graph)
-        : null;
+    let rpgTileSize: 16 | 24 | 32 | 48 | undefined;
+    if (args.rpgTileSize !== undefined) {
+      if (args.rpgTileSize !== 16 && args.rpgTileSize !== 24 && args.rpgTileSize !== 32 && args.rpgTileSize !== 48) {
+        return errResult(
+          `ERROR [E_CLI] px_export.rpgTileSize: "${String(args.rpgTileSize)}" は RPG ツクール MZ で使えません。\n  直し方: 16 / 24 / 32 / 48 のいずれかを指定する。`,
+        );
+      }
+      rpgTileSize = args.rpgTileSize;
+    }
+    let rpgScale: number | undefined;
+    if (args.rpgScale !== undefined) {
+      if (typeof args.rpgScale !== "number" || !Number.isInteger(args.rpgScale) || args.rpgScale < 1 || args.rpgScale > 16) {
+        return errResult(
+          `ERROR [E_CLI] px_export.rpgScale: "${String(args.rpgScale)}" は無効です（1〜16 の整数）。\n  直し方: 1〜16 の整数を指定する。`,
+        );
+      }
+      rpgScale = args.rpgScale;
+    }
+    if (args.rpgObject !== undefined && typeof args.rpgObject !== "boolean") {
+      return errResult(
+        `ERROR [E_CLI] px_export.rpgObject: 真偽値（true / false）で指定してください。\n  直し方: rpgObject に true または false を渡す。`,
+      );
+    }
+    let rpgObjectAnimation: "loop" | "step4" | undefined;
+    if (args.rpgObjectAnimation !== undefined) {
+      if (args.rpgObjectAnimation !== "loop" && args.rpgObjectAnimation !== "step4") {
+        return errResult(
+          `ERROR [E_CLI] px_export.rpgObjectAnimation: "${String(args.rpgObjectAnimation)}" は無効です。\n  直し方: "loop" または "step4" を指定する。`,
+        );
+      }
+      rpgObjectAnimation = args.rpgObjectAnimation;
+    }
+    if (rpgObjectAnimation !== undefined && args.rpgObject === false) {
+      return errResult(
+        `ERROR [E_CLI] px_export: rpgObject=false と rpgObjectAnimation="${rpgObjectAnimation}" は同時に指定できません。\n  直し方: rpgObject を true にするか省略する。`,
+      );
+    }
+    const rpgObject = args.rpgObject === true || rpgObjectAnimation !== undefined;
+    let dir4Result: ReturnType<typeof renderRpgMaker4DirFrames> = null;
+    if (fmt === "rpgmaker" && !meta.autotile && !meta.nineSlice && !probe.graph.canvas.tile) {
+      try {
+        dir4Result = renderRpgMaker4DirFrames(text, resolve(file), probe.graph);
+      } catch (err) {
+        return errResult(
+          `ERROR [E_RPGMAKER] px_export: ${err instanceof Error ? err.message : String(err)}\n  直し方: directions とクリップ定義を確認する。`,
+        );
+      }
+    }
     let sheet: ExportAssetSheet;
 
     if (allClips) {
@@ -996,6 +1044,10 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         ...meta,
         ...(dir4Result && dir4Result.events.length > 0 ? { events: dir4Result.events } : {}),
         ...(dir4Result ? { rpgMakerDirFrames: dir4Result.frames, ...(dir4Result.clipUsed ? { rpgClipUsed: dir4Result.clipUsed } : {}) } : {}),
+        ...(rpgTileSize ? { rpgTileSize } : {}),
+        ...(rpgScale !== undefined ? { rpgScale } : {}),
+        ...(rpgObject ? { rpgObject: true } : {}),
+        ...(rpgObjectAnimation ? { rpgObjectAnimation } : {}),
         ...(slotMap.size > 0
           ? { asepriteLayers: [...slotMap.entries()].sort(([, a], [, b]) => a.z - b.z).map(([sn, e]) => ({ name: sn, frames: e.frames })) }
           : {}),
@@ -1018,19 +1070,31 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         fps: probe.graph.canvas.fps,
         loop: probe.graph.canvas.loop,
         tile: probe.graph.canvas.tile,
-        anchorPx: probe.graph.canvas.anchor,
+        anchorPx: [probe.graph.canvas.anchor[0] * r.sheet.scale, probe.graph.canvas.anchor[1] * r.sheet.scale],
         rects: r.sheet.rects,
         rawFrames: r.frames,
         ...meta,
         ...(effectiveEvents && effectiveEvents.length > 0 ? { events: effectiveEvents } : {}),
         ...(dir4Result ? { rpgMakerDirFrames: dir4Result.frames, ...(dir4Result.clipUsed ? { rpgClipUsed: dir4Result.clipUsed } : {}) } : {}),
+        ...(rpgTileSize ? { rpgTileSize } : {}),
+        ...(rpgScale !== undefined ? { rpgScale } : {}),
+        ...(rpgObject ? { rpgObject: true } : {}),
+        ...(rpgObjectAnimation ? { rpgObjectAnimation } : {}),
         ...(r.slots && r.slots.length > 0
           ? { asepriteLayers: [...r.slots].sort((a, b) => a.z - b.z).map((s) => ({ name: s.name, frames: s.frames })) }
           : {}),
       };
     }
 
-    const exported = writeEngineExport(sheet, outDir, fmt);
+    let exported: ReturnType<typeof writeEngineExport>;
+    try {
+      exported = writeEngineExport(sheet, outDir, fmt);
+    } catch (err) {
+      const errCode = fmt === "rpgmaker" ? "E_RPGMAKER" : "E_EXPORT";
+      return errResult(
+        `ERROR [${errCode}] px_export (${fmt}): ${err instanceof Error ? err.message : String(err)}\n  直し方: グラフの寸法・フォーマットオプションを確認する。`,
+      );
+    }
     let codegenFile: string | undefined;
     if (typeof args.codegen === "string" && (CODEGEN_TARGETS as readonly string[]).includes(args.codegen)) {
       const target = args.codegen as CodegenTarget;
@@ -1038,11 +1102,23 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
       codegenFile = defaultCodegenFileName(target);
       writeFileSync(join(outDir, codegenFile), code, "utf8");
     }
+    const allWarnings = [...(dir4Result?.warnings ?? []), ...(exported.warnings ?? [])];
     return {
       content: [
         {
           type: "text",
-          text: JSON.stringify({ ok: true, format: fmt, outDir, files: exported.files, ...(codegenFile ? { codegenFile } : {}) }, null, 2),
+          text: JSON.stringify(
+            {
+              ok: true,
+              format: fmt,
+              outDir,
+              files: exported.files,
+              ...(allWarnings.length > 0 ? { warnings: allWarnings } : {}),
+              ...(codegenFile ? { codegenFile } : {}),
+            },
+            null,
+            2,
+          ),
         },
       ],
     };

@@ -84,6 +84,7 @@ export * from "./render/promptPack";
 export * from "./render/fontExport";
 export * from "./render/romExport";
 export * from "./render/rpgmaker";
+export * from "./render/rpgmakerTier2";
 export * from "./render/analyze";
 export * from "./render/engine";
 export * from "./editor-api";

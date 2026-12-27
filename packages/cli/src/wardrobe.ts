@@ -3,11 +3,16 @@
 
 import {
   PixelBuffer,
+  RPGMAKER_CHAR8_MAX_SLOTS,
+  RPGMAKER_TILE_SIZES,
   VALID_DIRECTIONS,
+  assembleRpgMakerCharacterSheet8,
   compileGraphText,
+  isRpgMakerTileSize,
   packSheet,
   parseJson,
   renderGraph,
+  resolveRpgMakerChar8FileName,
   scoreRender,
   type CompiledGraph,
   type Direction4,
@@ -15,6 +20,8 @@ import {
   type JsonObject,
   type JsonValue,
   type RenderedSlot,
+  type RpgMakerChar8SlotInput,
+  type RpgMakerTileSize,
 } from "@pxgraph/core";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -23,6 +30,8 @@ import { SheetCanvas, THEMES, type SheetTheme } from "./contact";
 import { formatIssues } from "./format";
 import { isAssetGraphFile, makeGraphLoader, makeStyleLoader } from "./loaders";
 import { decodePng, encodePng } from "./png";
+import { renderRpgMaker4DirFrames, selectRpgMakerWalkClip } from "./rpgmaker";
+import { buildRpgMakerChar8ContactSheet, renderRpgMakerDirectionalClips } from "./rpgmaker-sheets";
 
 function makeImageLoader(graphFilePath: string): ImageLoader {
   const baseDir = dirname(resolve(graphFilePath));
@@ -60,18 +69,19 @@ function compositeSlots(slots: readonly RenderedSlot[], includeNames: ReadonlySe
     for (let i = 0; i < w * h * 4; i += 4) {
       const sa = src.rgba[i + 3]!;
       if (sa === 0) continue;
-      if (sa === 255) {
+      if (sa === 255 || out.rgba[i + 3]! === 0) {
         out.rgba[i] = src.rgba[i]!;
         out.rgba[i + 1] = src.rgba[i + 1]!;
         out.rgba[i + 2] = src.rgba[i + 2]!;
-        out.rgba[i + 3] = 255;
+        out.rgba[i + 3] = sa;
       } else {
-        const alpha = sa / 255;
-        const inv = 1 - alpha;
-        out.rgba[i] = Math.round(src.rgba[i]! * alpha + out.rgba[i]! * inv);
-        out.rgba[i + 1] = Math.round(src.rgba[i + 1]! * alpha + out.rgba[i + 1]! * inv);
-        out.rgba[i + 2] = Math.round(src.rgba[i + 2]! * alpha + out.rgba[i + 2]! * inv);
-        out.rgba[i + 3] = Math.min(255, Math.round(sa + out.rgba[i + 3]! * inv));
+        const saF = sa / 255;
+        const daF = out.rgba[i + 3]! / 255;
+        const outA = saF + daF * (1 - saF);
+        out.rgba[i] = Math.round((src.rgba[i]! * saF + out.rgba[i]! * daF * (1 - saF)) / outA);
+        out.rgba[i + 1] = Math.round((src.rgba[i + 1]! * saF + out.rgba[i + 1]! * daF * (1 - saF)) / outA);
+        out.rgba[i + 2] = Math.round((src.rgba[i + 2]! * saF + out.rgba[i + 2]! * daF * (1 - saF)) / outA);
+        out.rgba[i + 3] = Math.min(255, Math.round(outA * 255));
       }
     }
   }
@@ -324,36 +334,104 @@ export function cmdWardrobe(args: string[]): number {
   let outDir: string | undefined;
   let clipsFilter: string[] | undefined;
   let variantsFilter: string[] | undefined;
+  const readOptVal = (nextIdx: number): string | null => {
+    const v = args[nextIdx];
+    return v && !v.startsWith("-") ? v : null;
+  };
+
+  let cliName: string | undefined;
   let format = "json";
   let scale = 3;
   let frameIndex = 0;
   let expandDirections = false;
+  let rpgTileSize: RpgMakerTileSize | undefined;
+  let rpgScale: number | undefined;
+  let rpgObject = false;
   let asJson = false;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (a === "--out") {
-      outDir = args[++i];
+      const v = readOptVal(++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --out: 出力フォルダを指定してください。\n  直し方: --out out/wardrobe\n");
+        return 1;
+      }
+      outDir = v;
+    } else if (a === "--name") {
+      const v = readOptVal(++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --name: シート名を指定してください。\n  直し方: --name Party\n");
+        return 1;
+      }
+      cliName = v;
     } else if (a === "--clips") {
-      clipsFilter = (args[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+      const v = readOptVal(++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --clips: クリップ名をカンマ区切りで指定してください。\n  直し方: --clips idle,walk\n");
+        return 1;
+      }
+      clipsFilter = v.split(",").map((s) => s.trim()).filter(Boolean);
     } else if (a === "--variants") {
-      variantsFilter = (args[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+      const v = readOptVal(++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --variants: バリアント名をカンマ区切りで指定してください。\n  直し方: --variants v1,v2\n");
+        return 1;
+      }
+      variantsFilter = v.split(",").map((s) => s.trim()).filter(Boolean);
     } else if (a === "--directions") {
       expandDirections = true;
     } else if (a === "--format") {
-      format = (args[++i] ?? "json").toLowerCase();
+      const v = readOptVal(++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --format: 書き出し形式を指定してください。\n  直し方: --format json|unity|rpgmaker\n");
+        return 1;
+      }
+      format = v.toLowerCase();
+      if (format !== "json" && format !== "unity" && format !== "rpgmaker") {
+        process.stderr.write(`ERROR [E_CLI] --format: 未対応の形式 "${format}" です。\n  直し方: json / unity / rpgmaker のいずれかを指定する。\n`);
+        return 1;
+      }
+    } else if (a === "--tile-size") {
+      const raw = readOptVal(++i);
+      const n = raw ? Number(raw) : NaN;
+      if (!raw || !isRpgMakerTileSize(n)) {
+        process.stderr.write(`ERROR [E_CLI] --tile-size: "${raw ?? ""}" は無効です。\n  直し方: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定する。\n`);
+        return 1;
+      }
+      rpgTileSize = n;
+    } else if (a === "--rpg-scale") {
+      const raw = readOptVal(++i);
+      const n = raw ? Number(raw) : NaN;
+      if (!raw || !Number.isInteger(n) || n < 1 || n > 16) {
+        process.stderr.write(`ERROR [E_CLI] --rpg-scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  直し方: --rpg-scale 2\n`);
+        return 1;
+      }
+      rpgScale = n;
+    } else if (a === "--object") {
+      rpgObject = true;
     } else if (a === "--scale") {
-      const n = Number(args[++i]);
-      if (Number.isInteger(n) && n >= 1 && n <= 8) scale = n;
+      const raw = readOptVal(++i);
+      const n = raw ? Number(raw) : NaN;
+      if (!raw || !Number.isInteger(n) || n < 1 || n > 8) {
+        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜8 の整数）。\n  直し方: --scale 3\n`);
+        return 1;
+      }
+      scale = n;
     } else if (a === "--frame") {
-      const n = Number(args[++i]);
-      if (Number.isInteger(n) && n >= 0) frameIndex = n;
+      const raw = readOptVal(++i);
+      const n = raw ? Number(raw) : NaN;
+      if (!raw || !Number.isInteger(n) || n < 0) {
+        process.stderr.write(`ERROR [E_CLI] --frame: "${raw ?? ""}" は 0 以上の整数で指定してください。\n  直し方: --frame 0\n`);
+        return 1;
+      }
+      frameIndex = n;
     } else if (a === "--json") {
       asJson = true;
     } else if (!a.startsWith("-")) {
       inputs.push(a);
     } else {
-      process.stderr.write(`ERROR [E_CLI] wardrobe: 不明なオプション "${a}" です。\n  直し方: pxgraph wardrobe <files...|dir|config.wardrobe.px.json> [--out <dir>] [--clips idle,walk] [--variants v1,v2] [--format unity|json]\n`);
+      process.stderr.write(`ERROR [E_CLI] wardrobe: 不明なオプション "${a}" です。\n  直し方: pxgraph wardrobe <files...|dir|config.wardrobe.px.json> [--out <dir>] [--clips idle,walk] [--variants v1,v2] [--format unity|rpgmaker|json]\n`);
       return 1;
     }
   }
@@ -431,9 +509,21 @@ export function cmdWardrobe(args: string[]): number {
   }
 
   const startedAt = Date.now();
-  const wardrobeName = configDoc?.name ?? (files.length === 1 ? `${stripExt(files[0]!)}-wardrobe` : "wardrobe");
+  const derivedWardrobeName = files.length === 1 ? `${stripExt(files[0]!)}-wardrobe` : "wardrobe";
+  const wardrobeName = cliName ?? configDoc?.name ?? derivedWardrobeName;
+  const derivedRpgStem = derivedWardrobeName.replace(/^[!$]+/, "") || "wardrobe";
+  const rpgBaseStem = cliName ?? configDoc?.name ?? derivedRpgStem;
+  if (format === "rpgmaker") {
+    try {
+      resolveRpgMakerChar8FileName(rpgBaseStem, rpgObject);
+    } catch (err) {
+      process.stderr.write(
+        `ERROR [E_RPGMAKER] wardrobe (--format rpgmaker): ${err instanceof Error ? err.message : String(err)}\n  直し方: --name で '$' を含まないシート名を指定してください。\n`,
+      );
+      return 1;
+    }
+  }
   const resolvedOut = resolve(outDir ?? join("out", wardrobeName));
-  mkdirSync(resolvedOut, { recursive: true });
 
   // 各ファイルをプローブコンパイル
   const probes: Array<{ file: string; name: string; text: string; graph: CompiledGraph }> = [];
@@ -661,6 +751,15 @@ export function cmdWardrobe(args: string[]): number {
     }
   }
 
+  if (cells.size === 0) {
+    process.stderr.write(
+      "ERROR [E_WARDROBE] wardrobe: 指定条件（--variants / --clips）に一致する描画セルが 0 件です。\n  直し方: グラフ内の variants / clips 名を確認してください。\n",
+    );
+    return 1;
+  }
+
+  mkdirSync(resolvedOut, { recursive: true });
+
   // 1. 確認シート（暗・明）書き出し
   const title = `WARDROBE MATRIX: ${wardrobeName.toUpperCase()} (${rowLabels.length}X${colLabels.length})`;
   const darkSheet = buildWardrobeContactSheet(rowLabels, colLabels, cells, "dark", title, scale);
@@ -759,6 +858,325 @@ export function cmdWardrobe(args: string[]): number {
     writeFileSync(`${unityLibPath}.meta`, spriteLibMetaYaml, "utf8");
   }
 
+  // 5. Phase 31: RPG ツクール MZ 8 キャラまとめシート書き出し（--format rpgmaker、8 体ごとに自動ページ分割）
+  const rpgMakerOutputs: Array<{ png: string; json: string; contactDark: string; contactLight: string; slots: number; warnings: readonly string[] }> = [];
+  const rpgAllWarnings: string[] = [];
+  if (format === "rpgmaker") {
+    try {
+      const slotInputs: RpgMakerChar8SlotInput[] = [];
+      const seenKeys = new Set<string>();
+
+      const resolveClipForGraph = (g: CompiledGraph, label: string): string | undefined => {
+        if (!clipsFilter || clipsFilter.length === 0) return undefined;
+        // walk 系が clipsFilter に含まれグラフにもある場合は優先
+        const walkMatch = clipsFilter.find((c) => /walk/i.test(c) && g.clips.has(c));
+        if (walkMatch) return walkMatch;
+        const firstMatch = clipsFilter.find((c) => g.clips.has(c));
+        if (firstMatch) return firstMatch;
+        rpgAllWarnings.push(`${label}: --clips (${clipsFilter.join(", ")}) に一致するクリップが無いため既定歩行クリップへフォールバックしました。`);
+        return undefined;
+      };
+
+      const isModularMode = !expandDirections && probes.length === 1 && probes[0]!.graph.slots.length >= 2 && !clipsFilter;
+      if (isModularMode) {
+        const p = probes[0]!;
+        const allSlotNames = p.graph.slots.map((s) => s.name);
+        const vList: Array<string | undefined> =
+          variantsFilter && variantsFilter.length > 0
+            ? variantsFilter.filter((v) => p.graph.variants.has(v))
+            : p.graph.variants.size > 0
+              ? [...p.graph.variants.keys()]
+              : [undefined];
+        if (variantsFilter && variantsFilter.length > 0 && vList.length === 0) {
+          throw new Error(`--variants (${variantsFilter.join(", ")}) に一致するバリアントが "${p.name}" に見つかりません。`);
+        }
+        const loadouts: Array<{ name: string; active: string[] }> = configDoc?.loadouts
+          ? configDoc.loadouts.map((lo) => {
+              let active = lo.includeSlots ? allSlotNames.filter((s) => lo.includeSlots!.includes(s)) : [...allSlotNames];
+              if (lo.excludeSlots) active = active.filter((s) => !lo.excludeSlots!.includes(s));
+              return { name: lo.name, active };
+            })
+          : (() => {
+              const list: Array<{ name: string; active: string[] }> = [{ name: "full", active: [...allSlotNames] }];
+              for (const sl of allSlotNames) {
+                if (sl === "body") continue;
+                list.push({ name: `no_${sl}`, active: allSlotNames.filter((s) => s !== sl) });
+              }
+              if (allSlotNames.includes("body")) {
+                list.push({ name: "base_only", active: ["body"] });
+              }
+              return list;
+            })();
+
+        const chosenClip = selectRpgMakerWalkClip(p.graph, resolveClipForGraph(p.graph, p.name));
+        const hasRealDirs = Boolean(p.graph.directions && p.graph.directions.length > 1);
+        const relSrc = relative(process.cwd(), p.file).replace(/\\/g, "/");
+
+        for (const vName of vList) {
+          if (hasRealDirs && p.graph.directions) {
+            const perDirSlots = new Map<Direction4, { frames: PixelBuffer[]; slots: readonly RenderedSlot[]; w: number; h: number }>();
+            for (const dir of p.graph.directions) {
+              const compiled = compileGraphText(p.text, {
+                loadImage: makeImageLoader(p.file),
+                loadStyle: makeStyleLoader(p.file),
+                loadGraph: makeGraphLoader(p.file),
+                basePath: resolve(p.file),
+                direction: dir,
+                ...(vName ? { variant: vName } : {}),
+                ...(chosenClip ? { clip: chosenClip } : {}),
+              });
+              if (!compiled.graph) {
+                throw new Error(`${p.file} (${vName ?? "default"}/${dir}) の検証失敗:\n${formatIssues(compiled.issues)}`);
+              }
+              for (const iss of compiled.issues) {
+                if (iss.severity === "warning") rpgAllWarnings.push(`${p.name}[${dir}]: ${iss.code}: ${iss.message}`);
+              }
+              const r = renderGraph(compiled.graph);
+              perDirSlots.set(dir, {
+                frames: r.frames,
+                slots: r.slots ?? [],
+                w: compiled.graph.canvas.width,
+                h: compiled.graph.canvas.height,
+              });
+            }
+            for (const lo of loadouts) {
+              const activeSet = new Set(lo.active);
+              const frames4Dir: Partial<Record<Direction4, PixelBuffer[]>> = {};
+              for (const [dir, data] of perDirSlots) {
+                frames4Dir[dir] =
+                  lo.active.length === allSlotNames.length
+                    ? data.frames
+                    : data.frames.map((_, fi) => compositeSlots(data.slots, activeSet, fi, data.w, data.h));
+              }
+              const slotName = [vName ?? p.name, lo.name].filter(Boolean).join("_");
+              slotInputs.push({
+                name: slotName,
+                source: relSrc,
+                frames4Dir,
+                ...(chosenClip ? { clipUsed: chosenClip } : {}),
+              });
+            }
+          } else {
+            const compiled = compileGraphText(p.text, {
+              loadImage: makeImageLoader(p.file),
+              loadStyle: makeStyleLoader(p.file),
+              loadGraph: makeGraphLoader(p.file),
+              basePath: resolve(p.file),
+              ...(vName ? { variant: vName } : {}),
+              ...(chosenClip ? { clip: chosenClip } : {}),
+            });
+            if (!compiled.graph) {
+              throw new Error(`${p.file} (${vName ?? "default"}) の検証失敗:\n${formatIssues(compiled.issues)}`);
+            }
+            const r = renderGraph(compiled.graph);
+            const slotList = r.slots ?? [];
+            for (const lo of loadouts) {
+              const activeSet = new Set(lo.active);
+              const compFrames =
+                lo.active.length === allSlotNames.length
+                  ? r.frames
+                  : r.frames.map((_, fi) =>
+                      compositeSlots(slotList, activeSet, fi, compiled.graph!.canvas.width, compiled.graph!.canvas.height),
+                    );
+              const slotName = [vName ?? p.name, lo.name].filter(Boolean).join("_");
+              slotInputs.push({
+                name: slotName,
+                source: relSrc,
+                frames: compFrames,
+                ...(chosenClip ? { clipUsed: chosenClip } : {}),
+              });
+            }
+          }
+        }
+      } else {
+        const anyHasClips = probes.some((p) => p.graph.clips.size > 0);
+        const anyHasVariants = probes.some((p) => p.graph.variants.size > 0);
+        const matrixExpandsVariants =
+          !expandDirections && (Boolean(variantsFilter && variantsFilter.length > 0) || (!anyHasClips && anyHasVariants));
+
+        for (const p of probes) {
+          const vList: Array<string | undefined> =
+            variantsFilter && variantsFilter.length > 0
+              ? variantsFilter.filter((v) => p.graph.variants.has(v))
+              : matrixExpandsVariants && p.graph.variants.size > 0
+                ? [...p.graph.variants.keys()]
+                : [undefined];
+          if (variantsFilter && variantsFilter.length > 0 && vList.length === 0) {
+            rpgAllWarnings.push(`${p.name}: --variants (${variantsFilter.join(", ")}) に一致するバリアントがないためスキップしました。`);
+            continue;
+          }
+          const relSrc = relative(process.cwd(), p.file).replace(/\\/g, "/");
+          for (const vName of vList) {
+            const key = `${p.file}::${vName ?? ""}`;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            const slotName = vName ? `${p.name}_${vName}` : p.name;
+            const vCompile = vName
+              ? compileGraphText(p.text, {
+                  loadImage: makeImageLoader(p.file),
+                  loadStyle: makeStyleLoader(p.file),
+                  loadGraph: makeGraphLoader(p.file),
+                  basePath: resolve(p.file),
+                  variant: vName,
+                })
+              : { graph: p.graph, issues: [] as const };
+            if (!vCompile.graph) {
+              throw new Error(`${p.file} (${vName ?? "default"}) の検証失敗:\n${formatIssues(vCompile.issues)}`);
+            }
+            const vGraph = vCompile.graph;
+            const graphClip = resolveClipForGraph(vGraph, slotName);
+
+            if (vGraph.directions && vGraph.directions.length > 0) {
+              const dir4 = renderRpgMaker4DirFrames(p.text, resolve(p.file), vGraph, {
+                ...(vName ? { variant: vName } : {}),
+                ...(graphClip ? { clip: graphClip } : {}),
+              });
+              if (dir4) {
+                rpgAllWarnings.push(...dir4.warnings.map((w) => `${slotName}: ${w}`));
+                slotInputs.push({
+                  name: slotName,
+                  source: relSrc,
+                  frames4Dir: dir4.frames,
+                  ...(dir4.clipUsed ? { clipUsed: dir4.clipUsed } : {}),
+                });
+                continue;
+              }
+            } else if (expandDirections) {
+              // --directions 指定時は directions 配列未定義グラフも VALID_DIRECTIONS で 4 方向描画を試みる
+              const chosenClip = selectRpgMakerWalkClip(vGraph, graphClip);
+              const frames4Dir: Partial<Record<Direction4, PixelBuffer[]>> = {};
+              for (const dir of VALID_DIRECTIONS) {
+                const dc = compileGraphText(p.text, {
+                  loadImage: makeImageLoader(p.file),
+                  loadStyle: makeStyleLoader(p.file),
+                  loadGraph: makeGraphLoader(p.file),
+                  basePath: resolve(p.file),
+                  direction: dir,
+                  ...(vName ? { variant: vName } : {}),
+                  ...(chosenClip ? { clip: chosenClip } : {}),
+                });
+                if (!dc.graph) {
+                  throw new Error(`${p.file} (${dir}) の検証失敗:\n${formatIssues(dc.issues)}`);
+                }
+                frames4Dir[dir] = renderGraph(dc.graph).frames;
+              }
+              slotInputs.push({
+                name: slotName,
+                source: relSrc,
+                frames4Dir,
+                ...(chosenClip ? { clipUsed: chosenClip } : {}),
+              });
+              continue;
+            }
+
+            // 方向別クリップ（walk_down / walk_side / walk_up 等）の自動検出
+            const dirClips =
+              !rpgObject && !graphClip
+                ? renderRpgMakerDirectionalClips(p.text, resolve(p.file), vGraph, { ...(vName ? { variant: vName } : {}) })
+                : null;
+            if (dirClips) {
+              rpgAllWarnings.push(...dirClips.warnings.map((w) => `${slotName}: ${w}`));
+              slotInputs.push({
+                name: slotName,
+                source: relSrc,
+                frames4Dir: dirClips.frames,
+                clipUsed: dirClips.clipUsed,
+              });
+              continue;
+            }
+
+            const chosenClip = selectRpgMakerWalkClip(vGraph, graphClip);
+            const c = chosenClip
+              ? compileGraphText(p.text, {
+                  loadImage: makeImageLoader(p.file),
+                  loadStyle: makeStyleLoader(p.file),
+                  loadGraph: makeGraphLoader(p.file),
+                  basePath: resolve(p.file),
+                  ...(vName ? { variant: vName } : {}),
+                  clip: chosenClip,
+                })
+              : { graph: vGraph, issues: [] as const };
+            if (!c.graph) {
+              throw new Error(`${p.file} (${chosenClip ?? "default"}) の検証失敗:\n${formatIssues(c.issues)}`);
+            }
+            const r = renderGraph(c.graph);
+            slotInputs.push({
+              name: slotName,
+              source: relSrc,
+              frames: r.frames,
+              ...(chosenClip ? { clipUsed: chosenClip } : {}),
+            });
+          }
+        }
+      }
+
+      if (slotInputs.length === 0) {
+        throw new Error("RPG ツクール 8 キャラシートへ出力できるキャラクターが 0 件でした（--variants や入力ファイルを確認してください）。");
+      }
+
+      const totalPages = Math.ceil(slotInputs.length / RPGMAKER_CHAR8_MAX_SLOTS);
+      for (let page = 0; page < totalPages; page++) {
+        const chunk = slotInputs.slice(page * RPGMAKER_CHAR8_MAX_SLOTS, (page + 1) * RPGMAKER_CHAR8_MAX_SLOTS);
+        if (chunk.length === 0) continue;
+        const pageStem = page === 0 ? rpgBaseStem : `${rpgBaseStem}_${page + 1}`;
+        const pngFileName = resolveRpgMakerChar8FileName(pageStem, rpgObject);
+        const assembled = assembleRpgMakerCharacterSheet8(chunk, {
+          ...(rpgObject ? { object: true } : {}),
+          ...(rpgTileSize !== undefined ? { tileSize: rpgTileSize } : {}),
+          ...(rpgScale !== undefined ? { scale: rpgScale } : {}),
+        });
+        const pageWarnings = [...rpgAllWarnings, ...assembled.warnings];
+        const pngPath = join(resolvedOut, pngFileName);
+        const cleanPageStem = pngFileName.replace(/^!+/, "").replace(/\.png$/i, "");
+        const metaPath = join(resolvedOut, `${cleanPageStem}.rpgmaker.json`);
+        const simDarkPath = join(resolvedOut, `${cleanPageStem}.sim.contact.png`);
+        const simLightPath = join(resolvedOut, `${cleanPageStem}.sim.contact.light.png`);
+        writeFileSync(pngPath, encodePng(assembled.buffer.width, assembled.buffer.height, assembled.buffer.rgba));
+        const dBuf = buildRpgMakerChar8ContactSheet(assembled, pngFileName, "dark", pageWarnings);
+        const lBuf = buildRpgMakerChar8ContactSheet(assembled, pngFileName, "light", pageWarnings);
+        writeFileSync(simDarkPath, encodePng(dBuf.width, dBuf.height, dBuf.rgba));
+        writeFileSync(simLightPath, encodePng(lBuf.width, lBuf.height, lBuf.rgba));
+        writeFileSync(
+          metaPath,
+          JSON.stringify(
+            {
+              version: 1,
+              generator: "pxgraph",
+              engine: "RPG Maker MZ",
+              kind: "character-sheet-8",
+              folder: "img/characters/",
+              file: pngFileName,
+              singleCharacterPrefix: false,
+              objectCharacter: assembled.objectCharacter,
+              grid: [12, 8],
+              characterGrid: [4, 2],
+              sheetSize: [assembled.buffer.width, assembled.buffer.height],
+              cellSize: assembled.cellSize,
+              placements: assembled.placements,
+              warnings: pageWarnings,
+            },
+            null,
+            2,
+          ) + "\n",
+          "utf8",
+        );
+        rpgMakerOutputs.push({
+          png: pngPath,
+          json: metaPath,
+          contactDark: simDarkPath,
+          contactLight: simLightPath,
+          slots: assembled.placements.length,
+          warnings: pageWarnings,
+        });
+      }
+    } catch (err) {
+      process.stderr.write(
+        `ERROR [E_RPGMAKER] wardrobe (--format rpgmaker): ${err instanceof Error ? err.message : String(err)}\n  直し方: 入力グラフ・--clips・--variants・--name を確認してください。\n`,
+      );
+      return 1;
+    }
+  }
+
   if (asJson) {
     process.stdout.write(
       JSON.stringify(
@@ -774,7 +1192,11 @@ export function cmdWardrobe(args: string[]): number {
             sheet: sheetPath,
             catalog: jsonPath,
             ...(unityLibPath ? { unitySpriteLibrary: unityLibPath } : {}),
+            ...(rpgMakerOutputs.length > 0 ? { rpgMakerSheets: rpgMakerOutputs } : {}),
           },
+          ...(rpgMakerOutputs.length > 0
+            ? { warnings: [...new Set(rpgMakerOutputs.flatMap((o) => o.warnings))] }
+            : {}),
           elapsedMs: Date.now() - startedAt,
         },
         null,
@@ -789,8 +1211,13 @@ export function cmdWardrobe(args: string[]): number {
         `統合シート: ${sheetPath}\n` +
         `カタログ JSON: ${jsonPath}\n` +
         (unityLibPath ? `Unity SpriteLibraryAsset: ${unityLibPath}\n` : "") +
+        rpgMakerOutputs.map((o) => `RPG ツクール 8 キャラシート: ${o.png} (${o.slots}/8 体)\n`).join("") +
         `所要時間: ${Date.now() - startedAt}ms\n`,
     );
+    const uniqueRpgWarns = [...new Set(rpgMakerOutputs.flatMap((o) => o.warnings))];
+    for (const w of uniqueRpgWarns) {
+      process.stderr.write(`WARN [W_RPGMAKER] ${w}\n`);
+    }
   }
   return 0;
 }

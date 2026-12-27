@@ -9,8 +9,8 @@ AI（CLI 経由）と人間（GUI エディタ経由）が、同じグラフフ�
 
 ## 現在のフェーズ
 
-**Phase 30（RPG ツクール MZ 48px タイルセット Tier 1・`rpgmaker-tiles` CLI・`pattern.autotile` `wall16`・MZ 実アルゴリズム確認シミュレータ・`build`/`render --all-clips`/MCP の実 4 方向キャラ自動出力修正）** 実装・検証済み。
-Phase 0〜29 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE28_REPORT.md` / `docs/SPEC.md` 22 章参照）。
+**Phase 31（RPG ツクール MZ Tier 2: `!`/`!$` オブジェクト＆`step4` 開閉・8 キャラシート `rpgmaker-chars`・`IconSet.png` 追記パッカー `rpgmaker-icons`・`img/faces/` 576×288 パッカー `rpgmaker-faces`・`build`/`wardrobe`/`mcp` 統合）** 実装・検証済み。
+Phase 0〜30 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE28_REPORT.md` / `docs/SPEC.md` 22 章参照）。
 
 フェーズが進んだらこの節を書き換える。
 

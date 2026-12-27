@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "description": "16x16 RPG ツクール MZ 宝箱オブジェクト（4段階開閉フレーム step4・wood/silver/cursed 3バリアント・48px厳密3倍拡大対応）",
+  "canvas": {
+    "size": [16, 16],
+    "frames": 4,
+    "fps": 6,
+    "loop": false,
+    "tile": false,
+    "anchor": [8, 14]
+  },
+  "palette": {
+    "ink": "#181425",
+    "wood": "oklchRamp($bodyColor, 4, -14, 12, 0.22, 0.72)",
+    "metal": "oklchRamp($trimColor, 4, -12, 10, 0.34, 0.94)",
+    "glow": "oklchRamp($glowColor, 3, -8, 8, 0.56, 0.98)",
+    "inner": "#241628"
+  },
+  "params": {
+    "bodyColor": { "type": "color", "value": "#9c5c34", "label": "宝箱本体色" },
+    "trimColor": { "type": "color", "value": "#e8b43c", "label": "金具の色" },
+    "glowColor": { "type": "color", "value": "#ffe67a", "label": "中身の発光色" }
+  },
+  "variants": {
+    "wood": { "bodyColor": "#9c5c34", "trimColor": "#e8b43c", "glowColor": "#ffe67a" },
+    "silver": { "bodyColor": "#5c708a", "trimColor": "#d2deee", "glowColor": "#7ee8ff" },
+    "cursed": { "bodyColor": "#4f2c5c", "trimColor": "#c9507a", "glowColor": "#ff78e8" }
+  },
+  "vars": {
+    "lidLift": "min(2, frame)",
+    "openGap": "max(0, frame * 2 - 2)",
+    "glowH": "max(0, frame * 2 - 3)"
+  },
+  "nodes": {
+    "baseBox": {
+      "type": "draw.rect",
+      "x": 2,
+      "y": 8,
+      "w": 12,
+      "h": 6,
+      "radius": 1,
+      "ramp": "@wood",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 185
+    },
+    "innerDark": {
+      "type": "draw.rect",
+      "x": 3,
+      "y": "8 - $openGap",
+      "w": 10,
+      "h": "max(0, $openGap + 1)",
+      "color": "@inner",
+      "height": 45
+    },
+    "treasureGlow": {
+      "type": "draw.rect",
+      "x": 4,
+      "y": "8 - $glowH",
+      "w": 8,
+      "h": "$glowH",
+      "ramp": "@glow",
+      "profile": "dome",
+      "height": 230
+    },
+    "lid": {
+      "type": "draw.rect",
+      "x": 2,
+      "y": "4 - $lidLift",
+      "w": 12,
+      "h": "max(2, 4 - floor((frame + 1) / 2))",
+      "radius": 1,
+      "ramp": "@wood",
+      "profile": "cylinderH",
+      "height": 215
+    },
+    "bandL": {
+      "type": "draw.rect",
+      "x": 4,
+      "y": 8,
+      "w": 2,
+      "h": 6,
+      "ramp": "@metal",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 225
+    },
+    "bandR": {
+      "type": "draw.rect",
+      "x": 10,
+      "y": 8,
+      "w": 2,
+      "h": 6,
+      "ramp": "@metal",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 225
+    },
+    "lidBandL": {
+      "type": "draw.rect",
+      "x": 4,
+      "y": "4 - $lidLift",
+      "w": 2,
+      "h": "max(2, 4 - floor((frame + 1) / 2))",
+      "ramp": "@metal",
+      "profile": "flat",
+      "height": 235
+    },
+    "lidBandR": {
+      "type": "draw.rect",
+      "x": 10,
+      "y": "4 - $lidLift",
+      "w": 2,
+      "h": "max(2, 4 - floor((frame + 1) / 2))",
+      "ramp": "@metal",
+      "profile": "flat",
+      "height": 235
+    },
+    "lockPlate": {
+      "type": "draw.rect",
+      "x": 7,
+      "y": 7,
+      "w": 2,
+      "h": 3,
+      "ramp": "@metal",
+      "profile": "bevel",
+      "bevelPx": 1,
+      "height": 245
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": [
+        "baseBox",
+        "innerDark",
+        "treasureGlow",
+        "lid",
+        "bandL",
+        "bandR",
+        "lidBandL",
+        "lidBandR",
+        "lockPlate"
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "merged",
+      "light": [-1, -1],
+      "ambient": 0.54,
+      "strength": 1.05
+    },
+    "lined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "connectivity": 4,
+      "snapToPalette": true,
+      "color": "@ink"
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "lined"
+    }
+  }
+}
