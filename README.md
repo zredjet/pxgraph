@@ -11,7 +11,7 @@
 
 [作成例](#作成例) · [2D シーン合成 & HD-2D](#宣言的-2d-シーン合成--hd-2d-4-チャンネル) · [RPG ツクール MZ](#rpg-ツクール-mz-専用パイプライン48px-規格) · [主な特徴](#主な特徴) · [GUI エディタ & デモ](#gui-エディタ--静的プレイグラウンド--rpg-デモ) · [クイックスタート](#クイックスタート) · [AI 協業 & MCP](#ai-エージェントとの協業--mcp-サーバー) · [CLI リファレンス](#cli-リファレンス) · [ノード一覧](#ノードカテゴリ全-106-ノード) · [ライセンス](#ライセンス)
 
-![pxgraph GUI エディタ（調整画面：1px タッチアップ・リアルタイム 2D ライト・A/B 比較・ドープシート・OKLCH パレット・問題なし診断バッジ）](docs/images/editor-tune.png)
+![pxgraph GUI エディタ（調整画面：1px タッチアップ・リアルタイム 2D ライト・4 方向切替・ライブ職人批評 v3・フレーム別時間編集・OKLCH パレット・問題なし診断バッジ）](docs/images/editor-tune.png)
 
 ---
 
@@ -113,16 +113,22 @@ pnpm pxgraph rpgmaker-sv-actor examples/rpg-sv-hero.px.json --cell-size 64 --nam
 - **取込画面（Ingest Studio）**: AI 生成 PNG のドラッグ＆ドロップから、ブラウザ完結の自動グリッド検出・背景除去・OKLCH 減色・`pixel.autoNormal` 3D 法線＆2D ライト確認を経て、新規 `*.px.json` 保存または現在グラフへ挿入。
 - **マルチエンジン書き出しモーダル**: Unity / Godot 4 / Aseprite バイナリ / RPG ツクール MZ（歩行・`Window.png`・SV アクター）/ 全 6 レトロ実機 ROM / GIF をワークスペースへ直接一括書き出し。
 
-### ノードグラフ（中間サムネイル＆画素テレメトリ）
-全ノードの現在フレーム出力をカード内にサムネイル表示し、画素数・使用色数テレメトリ・選択ノード拡大プレビュー・右インスペクタから直接パラメータ編集とノード追加・接続を行えます。
+### ノードグラフ（106 ノード検索パレット・バイパス・グループ＆部品化・中間サムネイル）
+左の折りたたみ可能な **106 ノード検索パレット**（クリック／D&D／選択エッジ上クイック挿入）からグラフを組み立て、全ノードの中間サムネイル・画素テレメトリ・`ON/OFF` バイパス（`M` キー）・折りたたみ `groups`・GUI `部品化`（`part extract`）・右インスペクタ（13 ブレンドモード・`replaceNodeType`）を 1 画面で操作できます。
 
-![ノードグラフ画面（draw.voxel 3D 戦車の中間サムネイル・画素テレメトリ・右インスペクタ）](docs/images/editor-graph.png)
+![ノードグラフ画面（106 ノード検索パレット・バイパス・グループ＆部品化・draw.voxel 中間サムネイル・右インスペクタ）](docs/images/editor-graph.png)
 
 ### ライブ 2D シーンエディタ & マルチアセット 1:1 並置キャンバス
 | ライブ 2D シーンエディタ（Scene Studio） | マルチアセット 1:1 並置キャンバス（Lineup） |
 | :---: | :---: |
 | ![ライブ 2D シーンエディタ](docs/images/editor-scene.png) | ![マルチアセット並置 1:1 キャンバス](docs/images/editor-lineup.png) |
-| 4 時間帯ライティング切替・時代ルック・エンティティピン直接ドラッグ（CST 書き戻し） | フォルダ内の全素材を共通接地ライン・実寸比・品質ランク付きで一括比較 |
+| 4 時間帯ライティング・エンティティ移動・**47 枚オートタイル直接ペイント**・**HD-2D 点光源ピン直接ドラッグ**（すべて CST 最小差分書戻し） | フォルダ内の全素材を共通接地ライン・実寸比・品質ランク付きで一括比較 |
+
+### AI 画像取込スタジオ（Ingest Studio）& マルチエンジン書き出しモーダル
+| AI 画像取込スタジオ（Ingest Studio） | 全 16 形式マルチエンジン＆RPG ツクール MZ 書き出し |
+| :---: | :---: |
+| ![AI 画像取込スタジオ](docs/images/editor-ingest.png) | ![マルチエンジン書き出しモーダル](docs/images/editor-export.png) |
+| PNG をドロップして自動グリッド検出・背景浄化・OKLCH 減色・`pixel.autoNormal`＋2D ライト確認からそのまま `*.px.json` 保存／現グラフへ挿入 | Unity / Godot 4 / Aseprite バイナリ / RPG ツクール MZ（歩行・`Window.png`・SV アクター）/ 全 6 レトロ実機 ROM をワークスペースへ原子的書き出し |
 
 ### 静的オフラインプレイグラウンド & プレイアブル HD-2D RPG デモ
 | ゼロ依存単一 HTML 静的プレイグラウンド（`pxgraph playground`） | プレイアブル HD-2D 2D RPG デモ v2（[`demo-game/`](demo-game/)） |
@@ -278,7 +284,7 @@ pnpm pxgraph mcp
 | コマンド | 概要 |
 | --- | --- |
 | `pxgraph pack <inputs...>` | 複数グラフを 1 枚のメガアトラスへ決定的パッキング（重複排除・HD-2D 同期・`--codegen ts\|gd\|cs`） |
-| `pxgraph build [config.json]` | プロジェクト設定に従い複数ターゲット（`export` / `pack` / `rpgmaker-tileset` / `rpgmaker-characters` / `rpgmaker-icons` / `rpgmaker-faces` / `rpgmaker-window` / `rpgmaker-sv-actor`）を一括ビルド（`--watch` / `--strict` 対応） |
+| `pxgraph build [config.json]` | プロジェクト設定に従い複数ターゲット（`export` / `pack` / `rpgmaker-tileset` / `rpgmaker-characters` / `rpgmaker-icons` / `rpgmaker-faces` / `rpgmaker-window` / `rpgmaker-sv-actor` / `rpgmaker-weapons` / `rpgmaker-states` / `rpgmaker-balloon` / `rpgmaker-enemies` / `rpgmaker-battleback`）を SHA-256 増分キャッシュ付きで一括ビルド（`--watch` / `--strict` / `--no-cache` / `--clean-cache` 対応） |
 | `pxgraph font <3x5\|5x7\|8x8\|jp7>` | 内蔵ドットフォントから BMFont (`.fnt`) / Godot 4 / Unity / Web アトラス＆標本シートを書き出し |
 | `pxgraph export-rom <input>` | 実機レトロ ROM バイナリ（NES / GB / SNES / GBA / PICO-8 / Playdate）と逆デコード検証シートを書き出し |
 | `pxgraph optimize-tiles <input>` | 実機ハード制約（8×8 色数・属性ブロック・VRAM 上限）検証と 4 方向反転 VRAM 重複排除＋C ヘッダ出力 |
@@ -289,17 +295,20 @@ pnpm pxgraph mcp
 | `pxgraph score / diff / ci-diff` | 100 点品質採点・視覚差分シート・Git PR 視覚差分ボード＆Markdown レポート生成 |
 | `pxgraph recolor / fix / analyze` | 組み込みパレット／`--from-chara`／HSL リカラー・孤立ドット／二重線自動修正・PNG 色解析 |
 | `pxgraph audit / check-world` | フォルダ一括検証・採点と、プロジェクト横断の光源・輪郭・スタイル一貫性＋1:1 比較シート生成 |
-| `pxgraph mcp` | AI エージェント向け Stdio JSON-RPC 2.0 MCP サーバー v3（全 20 ツール＋3 リソース）を起動 |
+| `pxgraph mcp` | AI エージェント向け Stdio JSON-RPC 2.0 MCP サーバー v5（全 30 ツール＋3 リソース）を起動 |
 
 ### RPG ツクール MZ（48px 規格・一括パッカー）
 | コマンド | 概要 |
 | --- | --- |
-| `pxgraph rpgmaker-tiles` | MZ 48px タイルセット（A1〜A5・B〜E）一括結合・`blob47`/`wall16` 変換・継ぎ目シミュレーション確認シート生成 |
+| `pxgraph rpgmaker-tiles` | MZ 48px タイルセット（A1〜A5・B〜E）一括結合・`blob47`/`wall16` 変換・継ぎ目シミュレーション・`data/Tilesets.json` 8192 通行フラグ生成＆原子的パッチ（`--tileset-json` / `--patch-mz-project`） |
 | `pxgraph rpgmaker-chars` | 最大 8 体の 4 方向キャラまたは `!` オブジェクト（`step4` 扉/宝箱含む）を 12×8 シートへ結合 |
 | `pxgraph rpgmaker-icons` | `IconSet.png`（16 列固定・既定 32px・index 0 保護）へパッキング・既存 `IconSet.png` 非破壊追記（`--base`） |
 | `pxgraph rpgmaker-faces` | 最大 8 枠の顔グラ（`img/faces/` 4×2 = 576×288 @ 144px）を表情クリップ・バリアント展開付きでパッキング |
 | `pxgraph rpgmaker-window` | `img/system/Window.png`（192×192）を 6 テーマまたは `draw.nineSlice` から生成し実機プレビュー確認シートを出力 |
 | `pxgraph rpgmaker-sv-actor` | `img/sv_actors/`（9×6 列優先・18 モーション × 3 コマ）を自動クリップ割当＆段階補完で生成 |
+| `pxgraph rpgmaker-weapons` | `img/system/Weapons1~3.png`（576×384・96×64 武器 3 コマ × 12 種/ページ）を自動ページ分割出力 |
+| `pxgraph rpgmaker-states` / `rpgmaker-balloon` | `img/system/States.png`（96px×8 列）・`Balloon.png`（48px×8 列）の生成＆既存ファイルへの非破壊追記（`--base`） |
+| `pxgraph rpgmaker-enemies` / `rpgmaker-battleback` | `img/enemies/`・`img/sv_enemies/`（余白トリム＋1x 接地影）および `img/battlebacks1~2/`（1000×740・Front/SV 安全枠）を生成 |
 
 ---
 
@@ -333,8 +342,8 @@ pnpm skill:sync        # examples/ と samples/ を skills/pxgraph/ へ同期
 ```text
 packages/
   core/       グラフ型・検証・式評価・OKLCH パレット・CST 編集・ノード定義（106 種）・CPU 整数レンダラ・シーン合成・ROM/フォント書き出し
-  cli/        pxgraph コマンド本体・PNG/GIF/Aseprite バイナリ・確認シート・MCP サーバー v3・Live HMR・エディタ用ローカルサーバー
-  editor/     GUI エディタ v3（React 19 + React Flow + Aizome デザインシステム）
+  cli/        pxgraph コマンド本体・PNG/GIF/Aseprite バイナリ・確認シート・MCP サーバー v5（30 ツール）・Live HMR・エディタ用ローカルサーバー
+  editor/     GUI エディタ v4（React 19 + React Flow + Aizome デザインシステム・Ingest Studio・Scene タイル/光源編集・16 形式書き出し）
   runtime/    @pxgraph/runtime ゼロ依存 HD-2D ブラウザランタイム（WebGL2 4ch + Canvas2D フォールバック・SpriteStack・BitmapFont・HotReload）
 examples/     サンプルグラフ（75 種）・2D シーン（4 種）・回帰テスト用基準画像
 samples/      カテゴリ別プリセット原本（67 種）
