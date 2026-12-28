@@ -8,6 +8,7 @@ import {
   addPaletteEntry,
   applyPixelTouchUp,
   buildAllFrameContexts,
+  critiqueRender,
   findTrailingPatchNode,
   formatHexColor,
   generateNormalMap,
@@ -15,6 +16,7 @@ import {
   removePaletteEntry,
   setCanvasField,
   setDescription,
+  setFrameDurations,
   setGraphParamValue,
   setHitboxRect,
   setKeysArrayAtPath,
@@ -23,6 +25,8 @@ import {
   setRigBoneOffset,
   setRigIkTarget,
   setSocketPos,
+  type DecodedImage,
+  type Direction4,
   type JsonObject,
   type JsonValue,
   type LookPreset,
@@ -42,7 +46,7 @@ import {
   type PreviewBg,
   type StrokePreviewPixel,
 } from "../model/canvas";
-import type { GraphModel, PaletteChip } from "../model/graph";
+import { buildGraphModel, type GraphModel, type PaletteChip } from "../model/graph";
 import type { EditOp } from "../sync/document";
 import {
   BucketIcon,
@@ -74,6 +78,20 @@ const LOOK_LABELS: Record<LookPreset, string> = {
   sweetie16: "Sweetie16",
 };
 
+const DIR_LABELS: Record<Direction4, string> = {
+  down: "↓ 下",
+  right: "→ 右",
+  up: "↑ 上",
+  left: "← 左",
+};
+
+const CRITIQUE_4BG: ReadonlyArray<{ hex: string; label: string }> = [
+  { hex: "#0e1118", label: "深夜" },
+  { hex: "#2b3547", label: "夕方" },
+  { hex: "#8a94a6", label: "曇天" },
+  { hex: "#f0f2f7", label: "明背景" },
+];
+
 export interface TuneScreenProps {
   model: GraphModel;
   text: string;
@@ -86,8 +104,13 @@ export interface TuneScreenProps {
   onClipChange: (clip: string) => void;
   activeVariant: string;
   onVariantChange: (variant: string) => void;
+  activeDirection: Direction4 | "";
+  onDirectionChange: (dir: Direction4 | "") => void;
   activeLook: LookPreset;
   onLookChange: (look: LookPreset) => void;
+  decodedImages: ReadonlyMap<string, DecodedImage>;
+  styles?: Readonly<Record<string, string>>;
+  extendsGraphs?: Readonly<Record<string, string>>;
   externalBeforeFrames: readonly PixelBuffer[] | null;
   onRevertExternal: () => void;
   onDismissExternalDiff: () => void;
@@ -155,15 +178,101 @@ function Section({
   );
 }
 
+function SmallPixelCanvas({ buffer, scale = 1 }: { buffer: PixelBuffer; scale?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (ref.current) blitBufferToCanvas(ref.current, buffer);
+  }, [buffer]);
+  return (
+    <canvas
+      ref={ref}
+      className="px-pixel-canvas"
+      style={{ width: `${buffer.width * scale}px`, height: `${buffer.height * scale}px` }}
+    />
+  );
+}
+
+/** frameDurations 用のローカル下書き付き数値入力（途中入力 "2" -> "25" -> "250" を壊さず blur/Enter で確定）。 */
+function DurationInput({
+  index,
+  value,
+  disabled,
+  onCommit,
+}: {
+  index: number;
+  value: number;
+  disabled: boolean;
+  onCommit: (nextMs: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setDraft(String(value));
+  }, [value, focused]);
+
+  const commit = (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setDraft(String(value));
+      return;
+    }
+    const parsed = Math.round(Number(trimmed));
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = Math.max(10, Math.min(60000, parsed));
+    setDraft(String(clamped));
+    if (clamped !== value) onCommit(clamped);
+  };
+
+  return (
+    <label className="px-dur-chip">
+      <span className="px-caption px-mono">F{index}</span>
+      <input
+        type="number"
+        className="px-num-input px-dur-chip__input"
+        min={10}
+        max={60000}
+        step={10}
+        value={draft}
+        disabled={disabled}
+        aria-label={`フレーム ${index} の時間 (ms)`}
+        data-testid={`frame-dur-input-${index}`}
+        onFocus={() => setFocused(true)}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={(e) => {
+          setFocused(false);
+          commit(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit((e.target as HTMLInputElement).value);
+            (e.target as HTMLInputElement).blur();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            setDraft(String(value));
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+    </label>
+  );
+}
+
 function FrameThumb({
   buffer,
   index,
+  durationMs,
   current,
   bg,
   onClick,
 }: {
   buffer: PixelBuffer;
   index: number;
+  durationMs?: number;
   current: boolean;
   bg: PreviewBg;
   onClick: () => void;
@@ -182,6 +291,7 @@ function FrameThumb({
     >
       <canvas ref={ref} />
       <span className="px-frame-btn__idx">{index}</span>
+      {durationMs !== undefined && <span className="px-frame-btn__ms">{durationMs}ms</span>}
     </button>
   );
 }
@@ -198,8 +308,13 @@ export function TuneScreen({
   onClipChange,
   activeVariant,
   onVariantChange,
+  activeDirection,
+  onDirectionChange,
   activeLook,
   onLookChange,
+  decodedImages,
+  styles,
+  extendsGraphs,
   externalBeforeFrames,
   onRevertExternal,
   onDismissExternalDiff,
@@ -233,6 +348,8 @@ export function TuneScreen({
   const [showAnchor, setShowAnchor] = useState(false);
   const [showOnion, setShowOnion] = useState(false);
   const [showGizmos, setShowGizmos] = useState(false);
+  const [showCritiqueOverlay, setShowCritiqueOverlay] = useState(false);
+  const [showDir4Strip, setShowDir4Strip] = useState(false);
   const [gizmoDrag, setGizmoDrag] = useState<{
     kind: "anchor" | "bone" | "ik" | "socket" | "hitbox";
     name: string;
@@ -268,6 +385,50 @@ export function TuneScreen({
     return generateNormalMap(albedoBuf, { strength: 2.4, tile: canvasInfo.tile });
   }, [light2d, albedoBuf, normalFrames, safeFrame, canvasInfo.tile]);
 
+  // Phase 35: ブラウザ内ライブ critique v3 レポート（ピクセルクロール座標・4背景視認・体積・OKLCH）
+  const critique = useMemo(() => {
+    if (!compiled || !model.render) return null;
+    try {
+      return critiqueRender(compiled, model.render, model.compileIssues);
+    } catch {
+      return null;
+    }
+  }, [compiled, model.render, model.compileIssues]);
+
+  const currentCrawlHits = useMemo(
+    () => (critique ? critique.temporal.crawlHits.filter((h) => h.frame === safeFrame) : []),
+    [critique, safeFrame],
+  );
+
+  // Phase 35: 4 方向プレビューストリップ（フレーム配列を safeFrame から独立メモ化し、再生ティック毎の再コンパイルを防止）
+  const activeEffDir = activeDirection || model.directions[0] || "";
+  const dir4FrameSets = useMemo(() => {
+    if (!showDir4Strip || model.directions.length === 0) return [];
+    return model.directions.map((dir) => {
+      if (dir === activeEffDir && model.render) {
+        return { dir, frames: model.render.frames };
+      }
+      const m = buildGraphModel(text, decodedImages, {
+        styles,
+        extendsGraphs,
+        look: activeLook,
+        ...(activeClip ? { clip: activeClip } : {}),
+        ...(activeVariant ? { variant: activeVariant } : {}),
+        direction: dir,
+      });
+      return { dir, frames: m.render?.frames ?? [] };
+    });
+  }, [showDir4Strip, model.directions, activeEffDir, model.render, text, decodedImages, styles, extendsGraphs, activeLook, activeClip, activeVariant]);
+
+  const dir4Previews = useMemo(
+    () =>
+      dir4FrameSets.map(({ dir, frames: fList }) => ({
+        dir,
+        buf: fList[Math.min(safeFrame, Math.max(0, fList.length - 1))] ?? null,
+      })),
+    [dir4FrameSets, safeFrame],
+  );
+
   useEffect(() => {
     if (!externalBeforeFrames) setDiffMode("none");
   }, [externalBeforeFrames]);
@@ -281,15 +442,16 @@ export function TuneScreen({
     }
   }, [canvasInfo.tile]);
 
-  // 再生タイマー
+  // 再生タイマー（canvas.frameDurations 対応）
   useEffect(() => {
     if (!playing || frames.length <= 1) return;
-    const intervalMs = Math.max(16, Math.round(1000 / (canvasInfo.fps * speed)));
-    const id = window.setInterval(() => {
+    const baseMs = canvasInfo.frameDurations?.[safeFrame] ?? Math.round(1000 / Math.max(1, canvasInfo.fps));
+    const delayMs = Math.max(16, Math.round(baseMs / speed));
+    const id = window.setTimeout(() => {
       onFrameChange((safeFrame + 1) % frames.length);
-    }, intervalMs);
-    return () => window.clearInterval(id);
-  }, [playing, frames.length, canvasInfo.fps, speed, safeFrame, onFrameChange]);
+    }, delayMs);
+    return () => window.clearTimeout(id);
+  }, [playing, frames.length, canvasInfo.fps, canvasInfo.frameDurations, speed, safeFrame, onFrameChange]);
 
   // ツールショートカット（入力欄にフォーカスがないとき）
   useEffect(() => {
@@ -326,13 +488,28 @@ export function TuneScreen({
     }
   }, [model.paletteChips, penColor.token, penColor.hex]);
 
+  const viewRef = useRef<HTMLDivElement>(null);
+  const [viewBox, setViewBox] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = viewRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => setViewBox({ w: el.clientWidth, h: el.clientHeight });
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const effectiveZoom = useMemo(() => {
     if (zoomMode > 0) return zoomMode;
     const baseW = showTile3x3 ? canvasInfo.width * 3 : canvasInfo.width;
     const baseH = showTile3x3 ? canvasInfo.height * 3 : canvasInfo.height;
-    const maxDim = Math.max(baseW, baseH, 1);
-    return Math.max(2, Math.min(20, Math.floor(384 / maxDim)));
-  }, [zoomMode, showTile3x3, canvasInfo.width, canvasInfo.height]);
+    const maxW = viewBox && viewBox.w > 80 ? Math.min(384, viewBox.w - 48) : 384;
+    const maxH = viewBox && viewBox.h > 80 ? Math.min(384, viewBox.h - 24) : 384;
+    const zoomW = Math.floor(maxW / Math.max(1, baseW));
+    const zoomH = Math.floor(maxH / Math.max(1, baseH));
+    return Math.max(2, Math.min(20, Math.min(zoomW, zoomH)));
+  }, [zoomMode, showTile3x3, canvasInfo.width, canvasInfo.height, viewBox]);
 
   const displayW = (showTile3x3 ? canvasInfo.width * 3 : canvasInfo.width) * effectiveZoom;
   const displayH = (showTile3x3 ? canvasInfo.height * 3 : canvasInfo.height) * effectiveZoom;
@@ -962,6 +1139,18 @@ export function TuneScreen({
               オニオン
             </button>
           )}
+          {critique && (
+            <button
+              type="button"
+              className="px-toggle-btn"
+              aria-pressed={showCritiqueOverlay}
+              onClick={() => setShowCritiqueOverlay((v) => !v)}
+              title="職人批評 v3: ピクセルクロール等の指摘座標をキャンバスへ重ねて表示"
+              data-testid="toggle-critique-overlay"
+            >
+              批評 {critique.grade} ({critique.craftScore})
+            </button>
+          )}
 
           <div className="px-segment" role="group" aria-label="背景">
             <button type="button" aria-pressed={bg === "dark"} onClick={() => onBgChange("dark")}>
@@ -1027,6 +1216,36 @@ export function TuneScreen({
           )}
 
           <div className="px-grow" />
+          {model.directions.length > 0 && (
+            <div className="px-row" style={{ gap: 4 }} data-testid="dir-selector">
+              <div className="px-segment" role="group" aria-label="4 方向切替">
+                {model.directions.map((d) => {
+                  const isActive = (activeDirection || model.directions[0]) === d;
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => onDirectionChange(d)}
+                      data-testid={`dir-btn-${d}`}
+                    >
+                      {DIR_LABELS[d]}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                className="px-toggle-btn"
+                aria-pressed={showDir4Strip}
+                onClick={() => setShowDir4Strip((v) => !v)}
+                data-testid="toggle-dir4-strip"
+                title="4 方向を並べて同時確認"
+              >
+                4方向一覧
+              </button>
+            </div>
+          )}
           {model.clipNames.length > 0 && (
             <label className="px-row" style={{ gap: 4 }}>
               <span className="px-caption">クリップ:</span>
@@ -1166,8 +1385,31 @@ export function TuneScreen({
           </div>
         )}
 
+        {/* Phase 35: 4 方向プレビューストリップ */}
+        {showDir4Strip && dir4Previews.length > 0 && (
+          <div className="px-dir4-strip" data-testid="dir4-strip">
+            {dir4Previews.map(({ dir, buf }) => {
+              const isCur = (activeDirection || model.directions[0]) === dir;
+              return (
+                <button
+                  key={dir}
+                  type="button"
+                  className={`px-dir4-card${isCur ? " is-active" : ""}`}
+                  onClick={() => onDirectionChange(dir)}
+                  data-testid={`dir4-card-${dir}`}
+                >
+                  <div className={`px-dir4-card__box px-bg-${bg}`}>
+                    {buf ? <SmallPixelCanvas buffer={buf} scale={Math.max(1, Math.min(3, Math.floor(48 / Math.max(buf.width, buf.height, 1))))} /> : <span>—</span>}
+                  </div>
+                  <span className="px-caption px-mono">{DIR_LABELS[dir]}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* メイン拡大キャンバス */}
-        <div className="px-view" data-bg={bg}>
+        <div ref={viewRef} className="px-view" data-bg={bg}>
           {currentBuf ? (
             <div
               className="px-canvas-frame"
@@ -1509,6 +1751,47 @@ export function TuneScreen({
                   </g>
                 )}
 
+                {showCritiqueOverlay && !showTile3x3 && critique && (
+                  <g data-testid="critique-overlay">
+                    {currentCrawlHits.map((hit, idx) => {
+                      const col =
+                        hit.kind === "color_flicker"
+                          ? "#f4c542"
+                          : hit.kind === "pop_in"
+                            ? "#48e898"
+                            : "#ff5a6e";
+                      return (
+                        <rect
+                          key={`crawl-${idx}-${hit.x}-${hit.y}`}
+                          x={hit.x}
+                          y={hit.y}
+                          width={1}
+                          height={1}
+                          fill={col}
+                          fillOpacity={0.34}
+                          stroke={col}
+                          strokeWidth={2 / effectiveZoom}
+                          data-testid="critique-crawl-hit"
+                        />
+                      );
+                    })}
+                    {critique.findings
+                      .filter((f) => f.pos && (f.frame === undefined || f.frame === safeFrame))
+                      .map((f, idx) => (
+                        <circle
+                          key={`find-${idx}`}
+                          cx={f.pos![0] + 0.5}
+                          cy={f.pos![1] + 0.5}
+                          r={Math.max(0.8, 6 / effectiveZoom)}
+                          fill="none"
+                          stroke={f.severity === "issue" ? "#ff5a6e" : "#f4c542"}
+                          strokeWidth={1.8 / effectiveZoom}
+                          strokeDasharray={`${2 / effectiveZoom}`}
+                        />
+                      ))}
+                  </g>
+                )}
+
                 {hoverPx && !showTile3x3 && (
                   <rect
                     x={hoverPx.x}
@@ -1629,19 +1912,78 @@ export function TuneScreen({
               </div>
             </div>
             <div className="px-film">
-              {frames.map((buf, idx) => (
-                <FrameThumb
-                  key={idx}
-                  buffer={buf}
-                  index={idx}
-                  current={idx === safeFrame}
-                  bg={bg}
+              {frames.map((buf, idx) => {
+                const durMs = canvasInfo.frameDurations?.[idx] ?? Math.round(1000 / Math.max(1, canvasInfo.fps));
+                return (
+                  <FrameThumb
+                    key={idx}
+                    buffer={buf}
+                    index={idx}
+                    durationMs={durMs}
+                    current={idx === safeFrame}
+                    bg={bg}
+                    onClick={() => {
+                      setPlaying(false);
+                      onFrameChange(idx);
+                    }}
+                  />
+                );
+              })}
+            </div>
+            {/* Phase 35: フレーム別再生時間 (frameDurations) インライン編集バー */}
+            <div className="px-dur-bar" data-testid="frame-durations-bar">
+              <span className="px-caption">フレーム時間 (ms):</span>
+              <div className="px-dur-bar__inputs">
+                {frames.map((_, idx) => {
+                  const defaultMs = Math.round(1000 / Math.max(1, canvasInfo.fps));
+                  const curMs = canvasInfo.frameDurations?.[idx] ?? defaultMs;
+                  const canEditDur = editable && !activeClip && model.canEditLocalFrameDurations;
+                  return (
+                    <DurationInput
+                      key={idx}
+                      index={idx}
+                      value={curMs}
+                      disabled={!canEditDur}
+                      onCommit={(v) => {
+                        const baseArr = frames.map((__, j) => canvasInfo.frameDurations?.[j] ?? defaultMs);
+                        baseArr[idx] = v;
+                        try {
+                          onEdit({
+                            label: `F${idx} の表示時間を ${v}ms へ変更`,
+                            mergeKey: `frameDurations:${idx}`,
+                            apply: (src) => setFrameDurations(src, baseArr),
+                          });
+                        } catch {
+                          // CST 制約エラー時は変更しない
+                        }
+                      }}
+                    />
+                  );
+                })}
+              </div>
+              {canvasInfo.frameDurations && editable && !activeClip && model.canEditLocalFrameDurations && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-testid="frame-dur-reset"
                   onClick={() => {
-                    setPlaying(false);
-                    onFrameChange(idx);
+                    try {
+                      onEdit({
+                        label: "frameDurations を均等 FPS へ戻す",
+                        apply: (src) => setFrameDurations(src, undefined),
+                      });
+                    } catch {
+                      // ignore
+                    }
                   }}
-                />
-              ))}
+                >
+                  均等に戻す
+                </Button>
+              )}
+              {activeClip && <span className="px-caption">※ クリップ選択中は表示のみ</span>}
+              {!activeClip && !model.canEditLocalFrameDurations && (
+                <span className="px-caption">※ 継承元の canvas のため表示のみ</span>
+              )}
             </div>
             {dopesheetTracks.length > 0 && (
               <div className="px-dopesheet" data-testid="dopesheet">
@@ -2237,6 +2579,98 @@ export function TuneScreen({
             ))
           )}
         </Section>
+
+        {/* Phase 35: 職人批評 (critique v3) & 4背景 1x 視認チェック */}
+        {critique && (
+          <Section
+            title="職人批評 (critique v3)"
+            count={critique.findings.length}
+            defaultOpen={false}
+            action={
+              <Badge tone={critique.grade === "S" || critique.grade === "A" ? "success" : critique.grade === "B" ? "primary" : "warning"}>
+                {critique.grade} · {critique.craftScore}
+              </Badge>
+            }
+          >
+            <div className="px-critique-panel" data-testid="critique-section">
+              <div className="px-critique-scores">
+                <div className="px-critique-stat">
+                  <span className="px-caption">時間軸</span>
+                  <span className="px-mono">{critique.temporal.score}</span>
+                </div>
+                <div className="px-critique-stat">
+                  <span className="px-caption">体積保存</span>
+                  <span className="px-mono">{critique.volume.score}</span>
+                </div>
+                <div className="px-critique-stat">
+                  <span className="px-caption">1x 視認</span>
+                  <span className="px-mono">{critique.legibility.score}</span>
+                </div>
+                <div className="px-critique-stat">
+                  <span className="px-caption">OKLCH</span>
+                  <span className="px-mono">{critique.paletteHarmony.score}</span>
+                </div>
+              </div>
+
+              <div className="px-row">
+                <Switch
+                  label={`クロール座標をキャンバスへ重ねる（全 ${critique.temporal.crawlCount} 件 / 現F ${currentCrawlHits.length} 件）`}
+                  checked={showCritiqueOverlay}
+                  onChange={setShowCritiqueOverlay}
+                />
+              </div>
+
+              {albedoBuf && (
+                <div className="px-field">
+                  <span className="px-field__label">4 背景 1x 実寸視認チップ</span>
+                  <div className="px-critique-4bg" data-testid="critique-4bg-chips">
+                    {CRITIQUE_4BG.map((bgItem) => (
+                      <div key={bgItem.hex} className="px-critique-4bg__item">
+                        <div className="px-critique-4bg__box" style={{ backgroundColor: bgItem.hex }}>
+                          <SmallPixelCanvas buffer={albedoBuf} scale={1} />
+                        </div>
+                        <span className="px-caption">{bgItem.label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {critique.findings.length === 0 ? (
+                <p className="px-caption">指摘はありません（高品質です）。</p>
+              ) : (
+                <div className="px-critique-findings">
+                  {critique.findings.slice(0, 8).map((f, idx) => (
+                    <div key={`${f.code}-${idx}`} className="px-critique-finding">
+                      <div className="px-row" style={{ gap: 6 }}>
+                        <Badge tone={f.severity === "issue" ? "danger" : f.severity === "warn" ? "warning" : "neutral"}>
+                          {f.code}
+                        </Badge>
+                        {f.frame !== undefined && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setPlaying(false);
+                              onFrameChange(f.frame!);
+                              setShowCritiqueOverlay(true);
+                            }}
+                          >
+                            F{f.frame} へ移動
+                          </Button>
+                        )}
+                      </div>
+                      <span className="px-caption" style={{ color: "var(--text)" }}>
+                        {f.message}
+                      </span>
+                      <span className="px-caption">改善: {f.hint}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Section>
+        )}
 
         {/* canvas */}
         <Section title="キャンバス (canvas)" defaultOpen={false}>

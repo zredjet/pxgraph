@@ -4,7 +4,7 @@
 // 同じクラス名と同じ構造で、ここに書き直した。見た目は components.css（Aizome の写し）が決める。
 // 使う部品だけを置く（Button、TextField、Select、RadioGroup、Switch、Badge、Alert、Icon）。
 
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
 function cx(...names: (string | false | null | undefined)[]): string {
   return names.filter(Boolean).join(" ");
@@ -319,19 +319,70 @@ export function Dialog({
   title: ReactNode;
   children: ReactNode;
 }): ReactNode {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialogEl = dialogRef.current;
+    const getFocusables = (): HTMLElement[] => {
+      if (!dialogEl) return [];
+      return Array.from(
+        dialogEl.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      );
+    };
+    const initial = getFocusables();
+    (initial[0] ?? dialogEl)?.focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.isComposing) {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === "Tab") {
+        const list = getFocusables();
+        if (list.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = list[0]!;
+        const last = list[list.length - 1]!;
+        if (e.shiftKey) {
+          if (document.activeElement === first || !dialogEl?.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !dialogEl?.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (prevFocus && prevFocus.isConnected) prevFocus.focus();
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
     <div
       className="az-dialog__overlay"
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="az-dialog">
+      <div ref={dialogRef} className="az-dialog" tabIndex={-1}>
         <div className="az-dialog__header">
-          <h2 className="az-dialog__title">{title}</h2>
+          <h2 id={titleId} className="az-dialog__title">{title}</h2>
           <Button variant="ghost" size="sm" iconStart="x" aria-label="閉じる" className="az-dialog__close" onClick={onClose} />
         </div>
         <div className="az-dialog__body">{children}</div>

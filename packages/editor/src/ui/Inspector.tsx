@@ -1,6 +1,8 @@
 // グラフ画面の右インスペクタ。ノード定義（NODE_MAP）から入力・パラメータ欄を自動生成する（設計の柱 4）。
 
 import {
+  ALL_NODES,
+  LAYER_BLEND_MODES,
   NODE_MAP,
   addLayer,
   connectInput,
@@ -8,13 +10,15 @@ import {
   removeLayer,
   removeNode,
   renameNode,
+  replaceNodeType,
   setLayerField,
+  setNodeDisabled,
   setNodeValue,
   type JsonValue,
   type LayerBlendMode,
   type ParamDef,
 } from "@pxgraph/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge, Button, Switch } from "../aizome/components";
 import type { GraphModel, RawNodeInfo } from "../model/graph";
 import type { EditOp } from "../sync/document";
@@ -29,15 +33,7 @@ export interface InspectorProps {
   onDuplicate: (id: string) => void;
 }
 
-const LAYER_MODES: readonly LayerBlendMode[] = [
-  "normal",
-  "behind",
-  "heightAdd",
-  "maxHeight",
-  "subtract",
-  "mask",
-  "replace",
-];
+const LAYER_MODES: readonly LayerBlendMode[] = LAYER_BLEND_MODES;
 
 function isSimpleNumber(v: JsonValue | undefined): v is number {
   return typeof v === "number";
@@ -441,6 +437,12 @@ function ParamRow({
 
 export function Inspector({ model, node, editable, onEdit, onSelectNode, onDuplicate }: InspectorProps) {
   const [renameErr, setRenameErr] = useState<string | null>(null);
+  const [replaceErr, setReplaceErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRenameErr(null);
+    setReplaceErr(null);
+  }, [node?.id]);
 
   if (!node) {
     return (
@@ -455,7 +457,11 @@ export function Inspector({ model, node, editable, onEdit, onSelectNode, onDupli
 
   const def = NODE_MAP.get(node.type);
   const isOutput = node.type.startsWith("output.");
+  const partInputNames = node.type.startsWith("part.")
+    ? (model.partInputs[node.type.slice("part.".length)] ?? [])
+    : [];
   const nonOutputNodes = model.rawNodes.filter((n) => n.id !== node.id && !n.type.startsWith("output."));
+  const replaceableTypes = ALL_NODES.filter((d) => !d.type.startsWith("output."));
   const paletteTokens = model.paletteChips.map((c) => c.token);
   const rampNames = model.paletteItems
     .filter((p) => p.kind === "rampArray" || p.kind === "rampExpr")
@@ -530,6 +536,65 @@ export function Inspector({ model, node, editable, onEdit, onSelectNode, onDupli
           )}
         </div>
 
+        {/* Phase 35: ノード非破壊バイパス (disabled) */}
+        {!isOutput && (
+          <div className="px-field" data-testid="inspector-disabled-toggle">
+            <Switch
+              label="バイパス (disabled / M キー)"
+              description="ON にすると接続を保ったままこのノードを素通り（生成系は透明）にします"
+              checked={node.disabled}
+              disabled={!editable}
+              onChange={(next) =>
+                onEdit({
+                  label: `ノード "${node.id}" を${next ? "バイパス" : "有効化"}`,
+                  node: node.id,
+                  apply: (src) => setNodeDisabled(src, node.id, next),
+                })
+              }
+            />
+          </div>
+        )}
+
+        {/* Phase 35: ノード種類差し替え (replaceNodeType) */}
+        {!isOutput && (
+          <div className="px-field">
+            <span className="px-field__label">ノード種類を差し替え</span>
+            <select
+              className="px-select-sm px-mono"
+              value={NODE_MAP.has(node.type) ? node.type : ""}
+              disabled={!editable}
+              aria-label="ノード種類を差し替え"
+              data-testid="inspector-replace-type"
+              onChange={(e) => {
+                const nextType = e.target.value;
+                setReplaceErr(null);
+                if (!nextType || nextType === node.type) return;
+                try {
+                  onEdit({
+                    label: `ノード "${node.id}" を ${nextType} へ差し替え`,
+                    node: node.id,
+                    apply: (src) => replaceNodeType(src, node.id, nextType),
+                  });
+                } catch (err) {
+                  setReplaceErr(err instanceof Error ? err.message : String(err));
+                }
+              }}
+            >
+              {!NODE_MAP.has(node.type) && <option value="">{node.type}（部品インスタンス）</option>}
+              {replaceableTypes.map((d) => (
+                <option key={d.type} value={d.type}>
+                  {d.type}
+                </option>
+              ))}
+            </select>
+            {replaceErr && (
+              <span className="px-caption" style={{ color: "var(--danger)" }}>
+                {replaceErr}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* comment */}
         <div className="px-field">
           <span className="px-field__label">メモ (comment)</span>
@@ -553,15 +618,18 @@ export function Inspector({ model, node, editable, onEdit, onSelectNode, onDupli
           />
         </div>
 
-        {/* 単一入力ポート */}
-        {def && Object.keys(def.inputs).length > 0 && (
+        {/* 単一入力ポート（組み込みノード・part.* インスタンス両対応、コンパイル失敗時も raw 宣言から復旧可） */}
+        {((def && Object.keys(def.inputs).length > 0) || partInputNames.length > 0) && (
           <div className="px-field">
             <span className="px-field__label">入力</span>
-            {Object.entries(def.inputs).map(([inName, spec]) => (
+            {(def
+              ? Object.entries(def.inputs).map(([inName, spec]) => ({ inName, required: !spec.optional }))
+              : partInputNames.map((inName) => ({ inName, required: true }))
+            ).map(({ inName, required }) => (
               <div key={inName} className="px-row">
                 <span className="px-field__key" style={{ width: 52 }}>
                   {inName}
-                  {!spec.optional ? "*" : ""}
+                  {required ? "*" : ""}
                 </span>
                 <select
                   className="px-select-sm"
@@ -651,6 +719,7 @@ export function Inspector({ model, node, editable, onEdit, onSelectNode, onDupli
                     className="px-select-sm"
                     value={layer.mode}
                     disabled={!editable}
+                    data-testid="layer-blend-mode"
                     onChange={(e) =>
                       onEdit({
                         label: `${node.id} レイヤー ${layer.index} の合成モードを変更`,

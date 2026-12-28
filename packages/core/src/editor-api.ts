@@ -1,5 +1,7 @@
 // `pxgraph editor` のサーバーとブラウザ画面が共有する API 型定義（SPEC 14.1）。
 
+import type { Direction4, LookPreset } from "./graph/types";
+
 export interface EncodedImage {
   width: number;
   height: number;
@@ -53,10 +55,60 @@ export interface ExportFileRequest {
   width: number;
   height: number;
   fps: number;
+  frameDurations?: readonly number[];
   loop: boolean;
   scale?: number;
   /** 各フレームの RGBA8888 生バイト列（base64）。 */
   frames: string[];
+}
+
+/** Phase 35: GUI エンジン別書き出しモーダル用フォーマット。 */
+export const EDITOR_ENGINE_FORMATS = [
+  "sheet",
+  "gif",
+  "unity",
+  "godot",
+  "aseprite",
+  "aseprite-bin",
+  "texturepacker",
+  "rpgmaker",
+  "rpgmaker-window",
+  "rpgmaker-sv-actor",
+  "rom-nes",
+  "rom-gb",
+  "rom-snes",
+  "rom-gba",
+  "rom-pico8",
+  "rom-playdate",
+] as const;
+
+export type EditorEngineFormat = (typeof EDITOR_ENGINE_FORMATS)[number];
+
+export interface EngineExportRequest {
+  format: EditorEngineFormat;
+  /** 現在グラフと同じフォルダ配下の相対出力ディレクトリ（例: "out/hero"）。省略時は "out/<stem>"。 */
+  outDir?: string;
+  /** ブラウザ側で表示・保存確認済みのファイル名。サーバ側のアクティブファイルと異なる場合は 409 を返す。 */
+  expectedFile?: string;
+  /** ブラウザ側で保存確認済みのリビジョン。サーバ側の最新リビジョンと異なる場合は 409 を返す。 */
+  expectedRevision?: string;
+  clip?: string;
+  variant?: string;
+  direction?: Direction4;
+  look?: LookPreset;
+  allClips?: boolean;
+  scale?: number;
+  rpgTileSize?: 16 | 24 | 32 | 48;
+  rpgObject?: boolean;
+  rpgObjectAnimation?: "loop" | "step4";
+}
+
+export interface EngineExportResponse {
+  ok: true;
+  format: EditorEngineFormat;
+  outDir: string;
+  files: string[];
+  warnings: string[];
 }
 
 /** Phase 16: GUI v3 ライブ 2D シーンエディタ用 API 型定義。 */

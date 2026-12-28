@@ -24,6 +24,7 @@ export interface DocState {
   phase: "loading" | "ready" | "missing" | "unreachable";
   name: string;
   path: string;
+  revision: string | null;
   text: string;
   images: Record<string, ImageEntry>;
   styles: Record<string, string>;
@@ -60,6 +61,7 @@ export class DocumentStore {
     phase: "loading",
     name: "",
     path: "",
+    revision: null,
     text: "",
     images: {},
     styles: {},
@@ -232,6 +234,21 @@ export class DocumentStore {
     }
   }
 
+  /** エンジン別書き出し前に保留中の保存を確定させ、最新のファイル名とリビジョンを返す。 */
+  async syncBeforeExport(): Promise<{ name: string; revision: string }> {
+    if (this.offline) {
+      throw new Error("サーバーに接続できないため書き出せません。接続復帰後に再度お試しください。");
+    }
+    if (this.pending.length > 0) {
+      await this.flush();
+    }
+    await this.settled();
+    if (this.offline || this.pending.length > 0 || !this.base || !this.state.editable) {
+      throw new Error("未保存の変更または同期エラーがあるため書き出しを中止しました。保存完了後に再度お試しください。");
+    }
+    return { name: this.state.name, revision: this.base.revision };
+  }
+
   private restore(label: string, from: string, to: string): void {
     this.pending.push({
       label,
@@ -255,6 +272,7 @@ export class DocumentStore {
     this.state = {
       ...this.state,
       ...patch,
+      revision: this.base?.revision ?? null,
       text: this.text,
       editable: phase === "ready" && broken === null,
       sync: this.offline ? "offline" : this.writing || this.pending.length > 0 ? "saving" : "synced",

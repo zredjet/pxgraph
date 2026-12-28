@@ -1,12 +1,13 @@
 // pxgraph エディタ本体（上部バー・テーマ切替・同期通知・調整/グラフ画面切替・書き出し）。
 
-import type { DecodedImage, LineupAssetItem, LookPreset } from "@pxgraph/core";
+import type { DecodedImage, Direction4, LineupAssetItem, LookPreset } from "@pxgraph/core";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Alert, Badge, Dialog } from "../aizome/components";
 import type { PreviewBg } from "../model/canvas";
 import { buildGraphModel, decodeBase64Rgba, encodeBytesBase64 } from "../model/graph";
 import { DocumentStore } from "../sync/document";
 import { httpTransport } from "../sync/transport";
+import { EngineExportModal } from "./EngineExportModal";
 import { GraphScreen } from "./GraphScreen";
 import { LineupScreen } from "./LineupScreen";
 import { SceneScreen } from "./SceneScreen";
@@ -27,9 +28,10 @@ export function App() {
   const [bg, setBg] = useState<PreviewBg>("dark");
   const [activeClip, setActiveClip] = useState<string>("");
   const [activeVariant, setActiveVariant] = useState<string>("");
+  const [activeDirection, setActiveDirection] = useState<Direction4 | "">("");
   const [activeLook, setActiveLook] = useState<LookPreset>("none");
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
-  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [decodedImages, setDecodedImages] = useState<Map<string, DecodedImage>>(() => new Map());
   const [lineupItems, setLineupItems] = useState<LineupAssetItem[]>([]);
@@ -118,8 +120,9 @@ export function App() {
         look: activeLook,
         ...(activeClip ? { clip: activeClip } : {}),
         ...(activeVariant ? { variant: activeVariant } : {}),
+        ...(activeDirection ? { direction: activeDirection } : {}),
       }),
-    [doc.text, doc.styles, doc.extendsGraphs, decodedImages, activeClip, activeVariant, activeLook],
+    [doc.text, doc.styles, doc.extendsGraphs, decodedImages, activeClip, activeVariant, activeDirection, activeLook],
   );
 
   const externalBeforeModel = useMemo(
@@ -131,16 +134,23 @@ export function App() {
             look: activeLook,
             ...(activeClip ? { clip: activeClip } : {}),
             ...(activeVariant ? { variant: activeVariant } : {}),
+            ...(activeDirection ? { direction: activeDirection } : {}),
           })
         : null,
-    [doc.externalBeforeText, doc.styles, doc.extendsGraphs, decodedImages, activeClip, activeVariant, activeLook],
+    [doc.externalBeforeText, doc.styles, doc.extendsGraphs, decodedImages, activeClip, activeVariant, activeDirection, activeLook],
   );
 
-  // フレーム数減少時に frame をクランプ
+  // フレーム数減少時に frame をクランプ & 無効になった方向選択を自動リセット
   useEffect(() => {
     const maxF = Math.max(0, (model.compiled?.canvas.frames ?? 1) - 1);
     if (frame > maxF) setFrame(0);
   }, [model.compiled?.canvas.frames, frame]);
+
+  useEffect(() => {
+    if (activeDirection && !model.directions.includes(activeDirection)) {
+      setActiveDirection("");
+    }
+  }, [activeDirection, model.directions]);
 
   const allIssues = useMemo(
     () => [...model.compileIssues, ...(model.render?.diagnostics.warnings ?? [])],
@@ -150,13 +160,13 @@ export function App() {
   const warnCount = allIssues.filter((i) => i.severity === "warning").length;
 
   const handleExport = async (kind: "sheet" | "gif") => {
-    setExportMenuOpen(false);
     if (!model.compiled || !model.render || !transport.exportFile) return;
     const blob = await transport.exportFile({
       kind,
       width: model.compiled.canvas.width,
       height: model.compiled.canvas.height,
       fps: model.compiled.canvas.fps,
+      ...(model.compiled.canvas.frameDurations ? { frameDurations: model.compiled.canvas.frameDurations } : {}),
       loop: model.compiled.canvas.loop,
       scale: kind === "gif" ? 4 : 1,
       frames: model.render.frames.map((f) => encodeBytesBase64(f.rgba)),
@@ -241,6 +251,10 @@ export function App() {
                       aria-current={fname === doc.name ? "true" : undefined}
                       onClick={() => {
                         setFileMenuOpen(false);
+                        setActiveClip("");
+                        setActiveVariant("");
+                        setActiveDirection("");
+                        setFrame(0);
                         void store.switchFile(fname);
                       }}
                     >
@@ -301,27 +315,16 @@ export function App() {
           )}
         </button>
 
-        {/* 書き出し */}
-        <div className="px-bar__file-wrap">
-          <button
-            type="button"
-            className="px-bar__btn"
-            disabled={!model.render}
-            onClick={() => setExportMenuOpen((v) => !v)}
-          >
-            <DownloadIcon size={14} /> 書き出し
-          </button>
-          {exportMenuOpen && (
-            <div className="px-menu px-menu--right">
-              <button type="button" className="px-menu__item" onClick={() => void handleExport("sheet")}>
-                PNG スプライトシート (1x)
-              </button>
-              <button type="button" className="px-menu__item" onClick={() => void handleExport("gif")}>
-                GIF アニメーション (4x)
-              </button>
-            </div>
-          )}
-        </div>
+        {/* 書き出しモーダル */}
+        <button
+          type="button"
+          className="px-bar__btn"
+          disabled={!model.render}
+          onClick={() => setExportModalOpen(true)}
+          data-testid="btn-open-export"
+        >
+          <DownloadIcon size={14} /> 書き出し
+        </button>
 
         {/* 同期状態 */}
         <span className="px-bar__status" data-testid="sync-status">
@@ -402,8 +405,16 @@ export function App() {
           }}
           activeVariant={activeVariant}
           onVariantChange={setActiveVariant}
+          activeDirection={activeDirection}
+          onDirectionChange={(d) => {
+            setActiveDirection(d);
+            setFrame(0);
+          }}
           activeLook={activeLook}
           onLookChange={setActiveLook}
+          decodedImages={decodedImages}
+          styles={doc.styles}
+          extendsGraphs={doc.extendsGraphs}
           externalBeforeFrames={externalBeforeModel?.render?.frames ?? null}
           onRevertExternal={() => store.revertExternal()}
           onDismissExternalDiff={() => store.dismissExternalDiff()}
@@ -412,11 +423,15 @@ export function App() {
       ) : mode === "graph" ? (
         <GraphScreen
           model={model}
+          text={doc.text}
           editable={doc.editable}
           frame={frame}
           onFrameChange={setFrame}
           bg={bg}
           changedNodes={doc.changedNodes}
+          decodedImages={decodedImages}
+          styles={doc.styles}
+          extendsGraphs={doc.extendsGraphs}
           onEdit={(op) => store.edit(op)}
         />
       ) : mode === "scene" ? (
@@ -433,6 +448,7 @@ export function App() {
             if (f !== doc.name) {
               setActiveClip("");
               setActiveVariant("");
+              setActiveDirection("");
               setFrame(0);
               void store.switchFile(f);
             }
@@ -440,6 +456,22 @@ export function App() {
           }}
         />
       )}
+
+      {/* Phase 35: エンジン別書き出しモーダル */}
+      <EngineExportModal
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        fileName={doc.name}
+        model={model}
+        transport={transport}
+        syncStatus={doc.sync}
+        syncBeforeExport={() => store.syncBeforeExport()}
+        activeClip={activeClip}
+        activeVariant={activeVariant}
+        activeDirection={activeDirection}
+        activeLook={activeLook}
+        onQuickDownload={handleExport}
+      />
 
       {/* 検証・診断詳細ダイアログ */}
       <Dialog

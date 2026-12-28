@@ -3,6 +3,8 @@
 import type {
   ChangeEvent,
   EncodedImage,
+  EngineExportRequest,
+  EngineExportResponse,
   ExportFileRequest,
   GraphResponse,
   LineupResponse,
@@ -24,6 +26,7 @@ export interface Transport {
   image(key: string): Promise<EncodedImage>;
   switchFile?(file: string): Promise<GraphResponse>;
   exportFile?(req: ExportFileRequest): Promise<Blob>;
+  exportEngine?(req: EngineExportRequest): Promise<EngineExportResponse>;
   lineup?(): Promise<LineupResponse>;
   listScenes?(): Promise<ScenesListResponse>;
   renderScene?(req: SceneRenderRequest): Promise<SceneRenderResponse>;
@@ -96,6 +99,16 @@ export function httpTransport(): Transport {
       });
       if (!response.ok) throw new Error(await errorMessage(response));
       return await response.blob();
+    },
+
+    async exportEngine(req) {
+      const response = await fetch("/api/export-engine", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(req),
+      });
+      if (!response.ok) throw new Error(await errorMessage(response));
+      return (await response.json()) as EngineExportResponse;
     },
 
     async lineup() {

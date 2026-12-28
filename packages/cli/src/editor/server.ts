@@ -6,8 +6,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -16,14 +20,19 @@ import {
   type FSWatcher,
 } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  EDITOR_ENGINE_FORMATS,
   PixelBuffer,
   compileGraphText,
   compileSceneText,
   composeScene,
+  exportRomBinary,
+  isDirection4,
   isLookPreset,
+  isRpgMakerTileSize,
   isSceneLightingPreset,
   packSheet,
   parseJson,
@@ -31,12 +40,18 @@ import {
   scoreRender,
   setSceneEntityPos,
   type ChangeEvent,
+  type Direction4,
+  type EditorEngineFormat,
   type EncodedImage,
+  type EngineExportRequest,
+  type EngineExportResponse,
+  type EvaluatedEvent,
   type ExportFileRequest,
   type GraphResponse,
   type ImageEntry,
   type LineupAssetItem,
   type LookPreset,
+  type RomTarget,
   type SceneAssetLoader,
   type SceneEntitySummary,
   type SceneFileEntry,
@@ -45,9 +60,13 @@ import {
   type SceneRenderRequest,
   type SceneRenderResponse,
 } from "@pxgraph/core";
+import { collectTransitiveFileDeps, normalizePathKey, writeFileAtomic } from "../build-cache";
+import { detectPixelMetadata, writeEngineExport, type ExportAssetSheet, type ExportClipSpec, type ExportFormat } from "../export";
 import { encodeGif } from "../gif";
 import { isAssetGraphFile, makeGraphLoader, makeStyleLoader } from "../loaders";
 import { decodePng, encodePng } from "../png";
+import { renderRpgMaker4DirFrames } from "../rpgmaker";
+import { runRpgMakerSvActorJob, runRpgMakerWindowJob } from "../rpgmaker-tier3";
 import { EDITOR_HTML } from "./page";
 
 const MAX_GRAPH_BYTES = 4 * 1024 * 1024;
@@ -680,7 +699,21 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
         buffers.push(pb);
       }
       if (kind === "gif") {
-        const binary = encodeGif(buffers, fps, scale, null, loop);
+        const scaledW = width * scale;
+        const scaledH = height * scale;
+        const totalScaledPixels = scaledW * scaledH * buffers.length;
+        if (scaledW > 2048 || scaledH > 2048 || totalScaledPixels > 32_000_000) {
+          return json(response, 422, {
+            error: `GIF の出力画素数が上限を超えています（${scaledW}×${scaledH} × ${buffers.length}F）。倍率を下げてください。`,
+          });
+        }
+        let validDurs: number[] | undefined;
+        if (Array.isArray(payload?.frameDurations) && payload.frameDurations.length === buffers.length) {
+          if (payload.frameDurations.every((d) => typeof d === "number" && Number.isFinite(d) && d >= 10 && d <= 60000)) {
+            validDurs = payload.frameDurations.map((d) => Math.round(d));
+          }
+        }
+        const binary = encodeGif(buffers, fps, scale, null, loop, validDurs);
         response.writeHead(200, { "Content-Type": "image/gif", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         response.end(binary);
         return;
@@ -690,6 +723,532 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
       response.writeHead(200, { "Content-Type": "image/png", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
       response.end(binary);
       return;
+    }
+
+    // Phase 35: GUI エンジン別一括書き出し（厳格なワークスペース境界・シンボリックリンク非追従・ステージング原子公開）
+    if (method === "POST" && url.pathname === "/api/export-engine") {
+      const origin = request.headers.origin;
+      if (origin !== undefined && !origins.includes(origin)) {
+        return json(response, 403, { error: "このページからは書き出せません。" });
+      }
+      const mediaType = request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase();
+      if (mediaType !== "application/json") {
+        return json(response, 415, { error: "Content-Type は application/json にしてください。" });
+      }
+      const body = await readBody(request, 65536);
+      let payload: Partial<EngineExportRequest> | null = null;
+      try {
+        payload = body === null ? null : (JSON.parse(body) as Partial<EngineExportRequest>);
+      } catch {
+        payload = null;
+      }
+      const fmt = payload?.format;
+      if (typeof fmt !== "string" || !(EDITOR_ENGINE_FORMATS as readonly string[]).includes(fmt)) {
+        return json(response, 400, { error: `書き出し形式 "${String(fmt)}" が無効です。` });
+      }
+      if (!existsSync(file) || !statSync(file).isFile()) {
+        return json(response, 404, { error: `${basename(file)} が見つかりません。` });
+      }
+      // 期待ファイル名・リビジョン検証（未保存編集・別タブ切替での古い書き出しを防止）
+      if (typeof payload?.expectedFile === "string" && payload.expectedFile !== basename(file)) {
+        return json(response, 409, {
+          error: `開いているファイルが "${basename(file)}" へ切り替わりました。最新状態で再度書き出してください。`,
+        });
+      }
+      if (typeof payload?.expectedRevision === "string") {
+        const latestDisk = readFileSync(file, "utf8");
+        if (hash(latestDisk) !== payload.expectedRevision) {
+          return json(response, 409, {
+            error: "ファイルが変更または保存中のため書き出しを中止しました。同期完了後に再度お試しください。",
+          });
+        }
+      }
+
+      const realWorkspace = realpathSync(dir);
+      const realFile = realpathSync(file);
+      const stem = basename(realFile).replace(/\.px\.json$/, "").replace(/\.json$/, "") || "sprite";
+      const rawOutRel = typeof payload?.outDir === "string" && payload.outDir.trim() ? payload.outDir.trim() : join("out", stem);
+      if (isAbsolute(rawOutRel) || rawOutRel.includes("\0")) {
+        return json(response, 400, { error: "出力先は現在のワークスペース内の相対パスで指定してください。" });
+      }
+
+      const isStrictlyInside = (root: string, target: string): boolean => {
+        const rel = relative(root, target);
+        if (rel === "" || rel === "." || rel === "..") return false;
+        if (rel.startsWith("../") || rel.startsWith("..\\")) return false;
+        return !isAbsolute(rel);
+      };
+
+      const resolveSafeOutDir = ():
+        | { ok: true; canonicalOut: string; relFromWorkspace: string }
+        | { ok: false; status: number; error: string } => {
+        const candidate = resolve(realWorkspace, rawOutRel);
+        if (!isStrictlyInside(realWorkspace, candidate)) {
+          return {
+            ok: false,
+            status: 403,
+            error: "ワークスペース外のパス、または作業フォルダ直下への直接書き出しは拒否されました。例: out/hero",
+          };
+        }
+        const segments = relative(realWorkspace, candidate).split(/[\\/]+/).filter(Boolean);
+        let cur = realWorkspace;
+        for (const seg of segments) {
+          cur = join(cur, seg);
+          let lst: ReturnType<typeof lstatSync> | null = null;
+          try {
+            lst = lstatSync(cur);
+          } catch (err) {
+            const code = (err as NodeJS.ErrnoException).code;
+            if (code === "ENOENT") {
+              lst = null;
+            } else {
+              return { ok: false, status: 403, error: `出力先 "${rawOutRel}" の検証に失敗しました。` };
+            }
+          }
+          if (lst) {
+            if (lst.isSymbolicLink()) {
+              // dangling symlink またはワークスペース外 symlink は即座に 403 拒否
+              let targetReal: string;
+              try {
+                targetReal = realpathSync(cur);
+              } catch {
+                return { ok: false, status: 403, error: `壊れたシンボリックリンク "${rawOutRel}" への書き出しは拒否されました。` };
+              }
+              if (!isStrictlyInside(realWorkspace, targetReal)) {
+                return { ok: false, status: 403, error: "ワークスペース外を指すシンボリックリンクへの書き出しは拒否されました。" };
+              }
+              if (!statSync(targetReal).isDirectory()) {
+                return { ok: false, status: 400, error: `出力先 "${rawOutRel}" はディレクトリではありません。` };
+              }
+              cur = targetReal;
+            } else if (!lst.isDirectory()) {
+              return { ok: false, status: 400, error: `出力先 "${rawOutRel}" に同名ファイルが存在するため書き出せません。` };
+            }
+          }
+        }
+        const relOut = relative(realWorkspace, cur);
+        if (!isStrictlyInside(realWorkspace, cur)) {
+          return {
+            ok: false,
+            status: 403,
+            error: "ワークスペース外のパス、または作業フォルダ直下への直接書き出しは拒否されました。例: out/hero",
+          };
+        }
+        return { ok: true, canonicalOut: cur, relFromWorkspace: relOut };
+      };
+
+      const initialOut = resolveSafeOutDir();
+      if (!initialOut.ok) {
+        return json(response, initialOut.status, { error: initialOut.error });
+      }
+
+      const clipOpt = typeof payload?.clip === "string" && payload.clip.trim() ? payload.clip.trim() : undefined;
+      const variantOpt = typeof payload?.variant === "string" && payload.variant.trim() ? payload.variant.trim() : undefined;
+      const dirOpt: Direction4 | undefined =
+        typeof payload?.direction === "string" && isDirection4(payload.direction) ? payload.direction : undefined;
+      const lookOpt: LookPreset | undefined =
+        typeof payload?.look === "string" && isLookPreset(payload.look) ? payload.look : undefined;
+      const effectiveLook: LookPreset | undefined = lookOpt && lookOpt !== "none" ? lookOpt : undefined;
+      const allClipsOpt = payload?.allClips === true;
+      const MULTI_CLIP_FORMATS = new Set<EditorEngineFormat>(["sheet", "unity", "godot", "aseprite", "aseprite-bin", "texturepacker"]);
+      if (allClipsOpt && !MULTI_CLIP_FORMATS.has(fmt as EditorEngineFormat)) {
+        return json(response, 400, { error: `フォーマット "${fmt}" は allClips 統合書き出しに対応していません。` });
+      }
+      const scaleOpt =
+        typeof payload?.scale === "number" && Number.isInteger(payload.scale) && payload.scale >= 1 && payload.scale <= 16
+          ? payload.scale
+          : undefined;
+      const rpgTileSize =
+        typeof payload?.rpgTileSize === "number" && isRpgMakerTileSize(payload.rpgTileSize) ? payload.rpgTileSize : undefined;
+      const rpgObject = payload?.rpgObject === true;
+      const rpgObjectAnimation =
+        payload?.rpgObjectAnimation === "loop" || payload?.rpgObjectAnimation === "step4"
+          ? payload.rpgObjectAnimation
+          : undefined;
+
+      // ワークスペース内の全 *.px.json とその推移的依存リソース（image.load / extends / style）を上書きから保護
+      const allWorkspaceGraphs = siblingFiles().map((name) => join(realWorkspace, name));
+      if (!allWorkspaceGraphs.some((p) => normalizePathKey(p) === normalizePathKey(realFile))) {
+        allWorkspaceGraphs.push(realFile);
+      }
+      const transitiveDeps = collectTransitiveFileDeps(allWorkspaceGraphs);
+      const protectedKeys = new Set(transitiveDeps.map((p) => normalizePathKey(p)));
+      const checkOutDirDeps = (canonicalDir: string): string | null => {
+        const outDirKey = normalizePathKey(canonicalDir).replace(/\\/g, "/");
+        const outDirPrefix = outDirKey.endsWith("/") ? outDirKey : `${outDirKey}/`;
+        for (const dep of transitiveDeps) {
+          const dk = normalizePathKey(dep).replace(/\\/g, "/");
+          if (dk === outDirKey || dk.startsWith(outDirPrefix)) {
+            return basename(dep);
+          }
+        }
+        return null;
+      };
+      const depHitInitial = checkOutDirDeps(initialOut.canonicalOut);
+      if (depHitInitial) {
+        return json(response, 403, {
+          error: `出力先フォルダ "${rawOutRel}" 内に入力ファイルまたは依存リソース（${depHitInitial}）が存在するため書き出しを拒否しました。別の出力先を指定してください。`,
+        });
+      }
+
+      const collectStagedFiles = (rootDir: string, relBase = ""): string[] => {
+        const list: string[] = [];
+        for (const ent of readdirSync(rootDir, { withFileTypes: true })) {
+          const relPath = relBase ? join(relBase, ent.name) : ent.name;
+          const full = join(rootDir, ent.name);
+          if (ent.isDirectory()) {
+            list.push(...collectStagedFiles(full, relPath));
+          } else if (ent.isFile()) {
+            list.push(relPath);
+          }
+        }
+        return list.sort();
+      };
+
+      const stageDir = mkdtempSync(join(tmpdir(), "pxgraph-export-stage-"));
+      try {
+        const srcText = readFileSync(realFile, "utf8");
+        const rawJson = parseJson(srcText).value;
+        const imgLoader = (relPath: string) => {
+          const full = isAbsolute(relPath) ? relPath : resolve(dirname(realFile), relPath);
+          if (!existsSync(full)) return { error: `ファイルが見つかりません（${full}）` };
+          try {
+            return decodePng(readFileSync(full));
+          } catch (err) {
+            return { error: err instanceof Error ? err.message : String(err) };
+          }
+        };
+        const baseCompileOpts = {
+          loadImage: imgLoader,
+          loadStyle: makeStyleLoader(realFile),
+          loadGraph: makeGraphLoader(realFile),
+          basePath: realFile,
+          ...(variantOpt ? { variant: variantOpt } : {}),
+          ...(dirOpt ? { direction: dirOpt } : {}),
+          ...(effectiveLook ? { lookOverride: effectiveLook } : {}),
+        };
+
+        const emitted: string[] = [];
+        const warnings: string[] = [];
+
+        if (fmt === "rpgmaker-window") {
+          const pixelScale = scaleOpt === 1 || scaleOpt === 2 || scaleOpt === 3 ? scaleOpt : undefined;
+          const res = runRpgMakerWindowJob({
+            name: stem,
+            outDir: stageDir,
+            baseDir: realWorkspace,
+            frameFile: realFile,
+            ...(pixelScale ? { pixelScale } : {}),
+            ...(variantOpt ? { variant: variantOpt } : {}),
+            ...(effectiveLook ? { lookOverride: effectiveLook } : {}),
+          });
+          emitted.push(basename(res.pngPath), basename(res.jsonPath), basename(res.contactDarkPath), basename(res.contactLightPath));
+          warnings.push(...res.warnings);
+        } else if (fmt === "rpgmaker-sv-actor") {
+          const res = runRpgMakerSvActorJob({
+            name: stem,
+            outDir: stageDir,
+            baseDir: realWorkspace,
+            file: realFile,
+            ...(scaleOpt ? { scale: scaleOpt } : {}),
+            ...(dirOpt ? { direction: dirOpt } : {}),
+            ...(variantOpt ? { variant: variantOpt } : {}),
+            ...(effectiveLook ? { lookOverride: effectiveLook } : {}),
+          });
+          for (const sh of res.sheets) {
+            emitted.push(basename(sh.pngPath), basename(sh.jsonPath), basename(sh.contactDarkPath), basename(sh.contactLightPath));
+          }
+          warnings.push(...res.warnings);
+        } else {
+          const compiled = compileGraphText(srcText, {
+            ...baseCompileOpts,
+            ...(clipOpt && !allClipsOpt ? { clip: clipOpt } : {}),
+          });
+          if (!compiled.graph) {
+            const first = compiled.issues.find((i) => i.severity === "error");
+            return json(response, 422, { error: first ? `${first.code}: ${first.message}` : "グラフの検証に失敗しました。" });
+          }
+          const g = compiled.graph;
+
+          if (fmt === "gif") {
+            const gifScale = scaleOpt ?? 4;
+            const scaledW = g.canvas.width * gifScale;
+            const scaledH = g.canvas.height * gifScale;
+            const totalScaledPixels = scaledW * scaledH * g.canvas.frames;
+            if (scaledW > 2048 || scaledH > 2048 || totalScaledPixels > 32_000_000) {
+              return json(response, 422, {
+                error: `GIF の出力画素数が上限を超えています（${scaledW}×${scaledH} × ${g.canvas.frames}F）。倍率を下げてください。`,
+              });
+            }
+            const rendered = renderGraph(g);
+            const gifName = `${stem}.gif`;
+            writeFileAtomic(
+              join(stageDir, gifName),
+              encodeGif(rendered.frames, g.canvas.fps, gifScale, null, g.canvas.loop, g.canvas.frameDurations),
+            );
+            emitted.push(gifName);
+          } else if (fmt.startsWith("rom-")) {
+            const rendered = renderGraph(g);
+            const romTarget = fmt.slice("rom-".length) as RomTarget;
+            const romRes = exportRomBinary(rendered.frames[0]!, { target: romTarget, name: stem });
+            for (const f of romRes.files) {
+              const fileName = `${romRes.name}${f.suffix}`;
+              writeFileAtomic(join(stageDir, fileName), typeof f.data === "string" ? Buffer.from(f.data, "utf8") : f.data);
+              emitted.push(fileName);
+            }
+          } else {
+            const rendered = renderGraph(g);
+            const engineFmt = fmt as ExportFormat;
+            const meta = detectPixelMetadata(g, rawJson);
+            const dir4Result =
+              engineFmt === "rpgmaker" && !meta.autotile && !meta.nineSlice && !g.canvas.tile
+                ? renderRpgMaker4DirFrames(srcText, realFile, g, {
+                    ...(variantOpt ? { variant: variantOpt } : {}),
+                    ...(clipOpt && !allClipsOpt ? { clip: clipOpt } : {}),
+                    ...(effectiveLook ? { lookOverride: effectiveLook } : {}),
+                  })
+                : null;
+            if (dir4Result) warnings.push(...dir4Result.warnings);
+
+            let sheet: ExportAssetSheet;
+            if (allClipsOpt && g.clips.size > 0) {
+              // 全クリップ統合時の総フレーム数・画素数予算を事前検証
+              let plannedFrames = 0;
+              for (const [, cDef] of g.clips) plannedFrames += cDef.frames ?? g.canvas.frames;
+              const sheetScale = rendered.sheet.scale;
+              const sheetPad = rendered.sheet.paddingPx;
+              const estPixels = (g.canvas.width * sheetScale + sheetPad) * (g.canvas.height * sheetScale + sheetPad) * plannedFrames;
+              if (plannedFrames > 512 || estPixels > 32_000_000) {
+                return json(response, 422, {
+                  error: `全クリップ統合書き出しの規模が上限を超えています（計 ${plannedFrames}F）。クリップ単位で書き出してください。`,
+                });
+              }
+
+              const allFrames: PixelBuffer[] = [];
+              const allNormals: (PixelBuffer | null)[] = [];
+              const allEmissives: (PixelBuffer | null)[] = [];
+              const allSpeculars: (PixelBuffer | null)[] = [];
+              const allEvents: EvaluatedEvent[] = [];
+              const clipSpecs: ExportClipSpec[] = [];
+              const slotMap = new Map<string, { z: number; frames: PixelBuffer[] }>();
+              let hasNormal = false;
+              let hasEmissive = false;
+              let hasSpecular = false;
+              let missingNormal = false;
+              let missingEmissive = false;
+              let missingSpecular = false;
+              for (const [cName, cDef] of g.clips) {
+                const cc = compileGraphText(srcText, { ...baseCompileOpts, clip: cName });
+                if (!cc.graph) throw new Error(`クリップ "${cName}" の検証に失敗しました。`);
+                const rr = renderGraph(cc.graph);
+                const from = allFrames.length;
+                allFrames.push(...rr.frames);
+                if (rr.normalFrames) {
+                  hasNormal = true;
+                  allNormals.push(...rr.normalFrames);
+                } else {
+                  missingNormal = true;
+                  for (let i = 0; i < rr.frames.length; i++) allNormals.push(null);
+                }
+                if (rr.emissiveFrames) {
+                  hasEmissive = true;
+                  allEmissives.push(...rr.emissiveFrames);
+                } else {
+                  missingEmissive = true;
+                  for (let i = 0; i < rr.frames.length; i++) allEmissives.push(null);
+                }
+                if (rr.specularFrames) {
+                  hasSpecular = true;
+                  allSpeculars.push(...rr.specularFrames);
+                } else {
+                  missingSpecular = true;
+                  for (let i = 0; i < rr.frames.length; i++) allSpeculars.push(null);
+                }
+                for (const ev of rr.events ?? []) {
+                  allEvents.push({ ...ev, frame: from + ev.frame });
+                }
+                for (const sl of rr.slots ?? []) {
+                  let entry = slotMap.get(sl.name);
+                  if (!entry) {
+                    entry = { z: sl.z, frames: [] };
+                    slotMap.set(sl.name, entry);
+                  }
+                  entry.frames.push(...sl.frames);
+                }
+                clipSpecs.push({
+                  name: cName,
+                  from,
+                  to: allFrames.length - 1,
+                  fps: cDef.fps,
+                  loop: cDef.loop,
+                  ...(cc.graph.canvas.frameDurations ? { frameDurations: cc.graph.canvas.frameDurations } : {}),
+                });
+              }
+              const anyDur = clipSpecs.some((cl) => cl.frameDurations !== undefined);
+              const flatDurs = anyDur
+                ? clipSpecs.flatMap((cl) => {
+                    const cnt = cl.to - cl.from + 1;
+                    const fb = Math.max(10, Math.round(1000 / Math.max(1, cl.fps)));
+                    return Array.from({ length: cnt }, (_, idx) => cl.frameDurations?.[idx] ?? fb);
+                  })
+                : undefined;
+              const packed = packSheet(allFrames, 0, sheetPad, sheetScale);
+              const fillAux = (list: (PixelBuffer | null)[], has: boolean, hadMissing: boolean, label: string) => {
+                if (!has) return undefined;
+                if (hadMissing) warnings.push(`一部クリップに ${label} が無いため透明フレームで補完しました。`);
+                const filled = list.map((b) => b ?? new PixelBuffer(g.canvas.width, g.canvas.height));
+                const p = packSheet(filled, 0, sheetPad, sheetScale);
+                return encodePng(p.buffer.width, p.buffer.height, p.buffer.rgba);
+              };
+              const normalPng = fillAux(allNormals, hasNormal, missingNormal, "normal");
+              const emissivePng = fillAux(allEmissives, hasEmissive, missingEmissive, "emissive");
+              const specularPng = fillAux(allSpeculars, hasSpecular, missingSpecular, "specular");
+              sheet = {
+                name: stem,
+                source: basename(realFile),
+                png: encodePng(packed.buffer.width, packed.buffer.height, packed.buffer.rgba),
+                ...(normalPng ? { normalPng } : {}),
+                ...(emissivePng ? { emissivePng } : {}),
+                ...(specularPng ? { specularPng } : {}),
+                width: packed.buffer.width,
+                height: packed.buffer.height,
+                frameWidth: g.canvas.width * sheetScale,
+                frameHeight: g.canvas.height * sheetScale,
+                scale: sheetScale,
+                fps: g.canvas.fps,
+                ...(flatDurs && flatDurs.length === packed.rects.length ? { frameDurations: flatDurs } : {}),
+                loop: g.canvas.loop,
+                tile: g.canvas.tile,
+                anchorPx: [g.canvas.anchor[0] * sheetScale, g.canvas.anchor[1] * sheetScale],
+                rects: packed.rects,
+                clips: clipSpecs,
+                rawFrames: allFrames,
+                ...meta,
+                ...(allEvents.length > 0 ? { events: allEvents } : {}),
+                ...(rpgTileSize ? { rpgTileSize } : {}),
+                ...(scaleOpt ? { rpgScale: scaleOpt } : {}),
+                ...(rpgObject ? { rpgObject: true } : {}),
+                ...(rpgObjectAnimation ? { rpgObjectAnimation } : {}),
+                ...(slotMap.size > 0
+                  ? { asepriteLayers: [...slotMap.entries()].sort(([, a], [, b]) => a.z - b.z).map(([sn, e]) => ({ name: sn, frames: e.frames })) }
+                  : {}),
+              };
+            } else {
+              const effectiveEvents = dir4Result ? dir4Result.events : rendered.events;
+              sheet = {
+                name: stem,
+                source: basename(realFile),
+                png: encodePng(rendered.sheet.buffer.width, rendered.sheet.buffer.height, rendered.sheet.buffer.rgba),
+                ...(rendered.sheet.normal && rendered.sheet.normalBuffer
+                  ? { normalPng: encodePng(rendered.sheet.normalBuffer.width, rendered.sheet.normalBuffer.height, rendered.sheet.normalBuffer.rgba) }
+                  : {}),
+                ...(rendered.sheet.emissive && rendered.sheet.emissiveBuffer
+                  ? { emissivePng: encodePng(rendered.sheet.emissiveBuffer.width, rendered.sheet.emissiveBuffer.height, rendered.sheet.emissiveBuffer.rgba) }
+                  : {}),
+                ...(rendered.sheet.specular && rendered.sheet.specularBuffer
+                  ? { specularPng: encodePng(rendered.sheet.specularBuffer.width, rendered.sheet.specularBuffer.height, rendered.sheet.specularBuffer.rgba) }
+                  : {}),
+                width: rendered.sheet.buffer.width,
+                height: rendered.sheet.buffer.height,
+                frameWidth: g.canvas.width * rendered.sheet.scale,
+                frameHeight: g.canvas.height * rendered.sheet.scale,
+                scale: rendered.sheet.scale,
+                fps: g.canvas.fps,
+                ...(g.canvas.frameDurations ? { frameDurations: g.canvas.frameDurations } : {}),
+                loop: g.canvas.loop,
+                tile: g.canvas.tile,
+                anchorPx: [g.canvas.anchor[0] * rendered.sheet.scale, g.canvas.anchor[1] * rendered.sheet.scale],
+                rects: rendered.sheet.rects,
+                rawFrames: rendered.frames,
+                ...meta,
+                ...(effectiveEvents && effectiveEvents.length > 0 ? { events: effectiveEvents } : {}),
+                ...(dir4Result ? { rpgMakerDirFrames: dir4Result.frames, ...(dir4Result.clipUsed ? { rpgClipUsed: dir4Result.clipUsed } : {}) } : {}),
+                ...(rpgTileSize ? { rpgTileSize } : {}),
+                ...(scaleOpt ? { rpgScale: scaleOpt } : {}),
+                ...(rpgObject ? { rpgObject: true } : {}),
+                ...(rpgObjectAnimation ? { rpgObjectAnimation } : {}),
+                ...(rendered.slots && rendered.slots.length > 0
+                  ? { asepriteLayers: [...rendered.slots].sort((a, b) => a.z - b.z).map((s) => ({ name: s.name, frames: s.frames })) }
+                  : {}),
+              };
+            }
+            const exported = writeEngineExport(sheet, stageDir, engineFmt);
+            emitted.push(...exported.files);
+            if (exported.warnings) warnings.push(...exported.warnings);
+          }
+        }
+
+        // 公開直前に出力先ディレクトリ・全ステージング出力先のシンボリックリンクおよび保護対象衝突を全件再検証（TOCTOU & symlink 遮断）
+        const finalOut = resolveSafeOutDir();
+        if (!finalOut.ok) {
+          return json(response, finalOut.status, { error: finalOut.error });
+        }
+        const depHitFinal = checkOutDirDeps(finalOut.canonicalOut);
+        if (depHitFinal) {
+          return json(response, 403, {
+            error: `出力先フォルダ "${rawOutRel}" 内に入力ファイルまたは依存リソース（${depHitFinal}）が存在するため書き出しを拒否しました。`,
+          });
+        }
+        const stagedRelFiles = collectStagedFiles(stageDir);
+        const plannedCopies: Array<{ src: string; dest: string; rel: string }> = [];
+        for (const relFile of stagedRelFiles) {
+          const dest = resolve(finalOut.canonicalOut, relFile);
+          if (!isStrictlyInside(finalOut.canonicalOut, dest)) {
+            return json(response, 403, { error: `出力ファイル "${relFile}" が出力フォルダ外を指すため書き出しを拒否しました。` });
+          }
+          if (protectedKeys.has(normalizePathKey(dest))) {
+            return json(response, 403, { error: `出力ファイル "${relFile}" が入力ファイルまたは依存リソースと衝突するため書き出しを拒否しました。` });
+          }
+          // 出力先までの各中間要素および最終ファイルがシンボリックリンクやディレクトリでないか lstat 検証
+          const subParts = relFile.split(sep).filter(Boolean);
+          let walkCur = finalOut.canonicalOut;
+          for (let i = 0; i < subParts.length; i++) {
+            walkCur = join(walkCur, subParts[i]!);
+            try {
+              const lst = lstatSync(walkCur);
+              if (lst.isSymbolicLink()) {
+                return json(response, 403, {
+                  error: `出力先 "${relFile}" にシンボリックリンクが存在するため上書きを拒否しました。`,
+                });
+              }
+              if (i < subParts.length - 1 && !lst.isDirectory()) {
+                return json(response, 400, { error: `出力先 "${relFile}" の親パスがディレクトリではありません。` });
+              }
+              if (i === subParts.length - 1 && lst.isDirectory()) {
+                return json(response, 400, { error: `出力先 "${relFile}" に同名ディレクトリが存在するため書き込めません。` });
+              }
+            } catch (err) {
+              if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+                return json(response, 403, { error: `出力先 "${relFile}" の状態を確認できませんでした。` });
+              }
+            }
+          }
+          plannedCopies.push({ src: join(stageDir, relFile), dest, rel: relFile.replace(/\\/g, "/") });
+        }
+
+        mkdirSync(finalOut.canonicalOut, { recursive: true });
+        const outStat = lstatSync(finalOut.canonicalOut);
+        if (outStat.isSymbolicLink() || !outStat.isDirectory()) {
+          return json(response, 403, { error: `出力先 "${rawOutRel}" の状態が不正なため書き出しを中止しました。` });
+        }
+        for (const item of plannedCopies) {
+          writeFileAtomic(item.dest, readFileSync(item.src));
+        }
+
+        const finalFiles = emitted.length > 0 ? emitted : plannedCopies.map((c) => c.rel);
+        const outBody: EngineExportResponse = {
+          ok: true,
+          format: fmt as EditorEngineFormat,
+          outDir: finalOut.relFromWorkspace.replace(/\\/g, "/"),
+          files: finalFiles,
+          warnings,
+        };
+        return json(response, 200, outBody);
+      } catch (err) {
+        return json(response, 422, { error: err instanceof Error ? err.message : String(err) });
+      } finally {
+        rmSync(stageDir, { recursive: true, force: true });
+      }
     }
 
     if (method === "PUT" && url.pathname === "/api/graph") {

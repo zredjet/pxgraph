@@ -10,6 +10,7 @@ import {
   renderGraph,
   type CompiledGraph,
   type DecodedImage,
+  type Direction4,
   type Issue,
   type JsonObject,
   type JsonValue,
@@ -37,6 +38,7 @@ export interface RawNodeInfo {
   id: string;
   type: string;
   raw: JsonObject;
+  disabled: boolean;
   inputs: Record<string, string>;
   layers: Array<{
     index: number;
@@ -47,6 +49,14 @@ export interface RawNodeInfo {
   }>;
 }
 
+export interface RawGroupInfo {
+  id: string;
+  label: string;
+  color?: string;
+  nodes: string[];
+  collapsed: boolean;
+}
+
 export interface GraphModel {
   raw: JsonObject | null;
   description: string;
@@ -55,6 +65,13 @@ export interface GraphModel {
   render: RenderResult | null;
   clipNames: string[];
   variantNames: string[];
+  directions: Direction4[];
+  groups: RawGroupInfo[];
+  parts: string[];
+  /** 部品名 -> 宣言された入力ポート名配列（コンパイル失敗時も raw / extends からフォールバック解決）。 */
+  partInputs: Record<string, string[]>;
+  /** ローカル JSON 自身に `canvas.frames` が定義されているか（または非継承グラフか）。 */
+  canEditLocalFrameDurations: boolean;
   /** 表示中の全ノード（JSON 記述順）。 */
   rawNodes: RawNodeInfo[];
   /** `layout` に固定された座標 + 自動配置座標。 */
@@ -92,6 +109,7 @@ export function buildGraphModel(
   options?: {
     clip?: string;
     variant?: string;
+    direction?: Direction4;
     styles?: Readonly<Record<string, string>>;
     extendsGraphs?: Readonly<Record<string, string>>;
     look?: LookPreset;
@@ -118,12 +136,40 @@ export function buildGraphModel(
     },
     ...(options?.clip ? { clip: options.clip } : {}),
     ...(options?.variant ? { variant: options.variant } : {}),
+    ...(options?.direction ? { direction: options.direction } : {}),
     ...(options?.look && options.look !== "none" ? { lookOverride: options.look } : {}),
   });
 
   const compiled = compiledRes.graph ?? null;
   const clipNames = compiled ? [...compiled.clips.keys()] : Object.keys(asObj(raw?.clips) ?? {});
   const variantNames = compiled ? [...compiled.variants.keys()] : Object.keys(asObj(raw?.variants) ?? {});
+  const directions: Direction4[] = compiled?.directions ? [...compiled.directions] : [];
+  const parts: string[] = compiled ? [...compiled.parts.keys()] : Object.keys(asObj(raw?.parts) ?? {});
+  const groups: RawGroupInfo[] = [];
+  const rawGroupsObj = asObj(raw?.groups);
+  if (rawGroupsObj) {
+    for (const [gid, gv] of Object.entries(rawGroupsObj)) {
+      const go = asObj(gv);
+      if (!go) continue;
+      groups.push({
+        id: gid,
+        label: typeof go.label === "string" && go.label.trim() ? go.label.trim() : gid,
+        ...(typeof go.color === "string" && go.color.trim() ? { color: go.color.trim() } : {}),
+        nodes: Array.isArray(go.nodes) ? go.nodes.filter((x): x is string => typeof x === "string") : [],
+        collapsed: go.collapsed === true,
+      });
+    }
+  } else if (compiled?.groups) {
+    for (const grp of compiled.groups.values()) {
+      groups.push({
+        id: grp.id,
+        label: grp.label,
+        ...(grp.color ? { color: grp.color } : {}),
+        nodes: [...grp.nodes],
+        collapsed: grp.collapsed === true,
+      });
+    }
+  }
   let render: RenderResult | null = null;
   if (compiled) {
     try {
@@ -132,6 +178,40 @@ export function buildGraphModel(
       render = null;
     }
   }
+
+  // コンパイル失敗時にも part.* ノードの入力ポートを見失わないよう、raw parts と extendsGraphs から入力宣言を解決する
+  const partInputs: Record<string, string[]> = {};
+  const collectPartsInputs = (obj: JsonObject | null) => {
+    const po = asObj(obj?.parts);
+    if (!po) return;
+    for (const [pName, pVal] of Object.entries(po)) {
+      const pObj = asObj(pVal);
+      if (!pObj) continue;
+      if (Array.isArray(pObj.inputs)) {
+        partInputs[pName] = pObj.inputs.filter((k): k is string => typeof k === "string");
+      } else if (!(pName in partInputs)) {
+        partInputs[pName] = [];
+      }
+    }
+  };
+  if (options?.extendsGraphs) {
+    for (const extText of Object.values(options.extendsGraphs)) {
+      const extParsed = parseJson(extText);
+      collectPartsInputs(asObj(extParsed.value));
+    }
+  }
+  collectPartsInputs(raw);
+  if (compiled) {
+    for (const [pName, pDef] of compiled.parts) {
+      partInputs[pName] = [...pDef.inputs];
+    }
+  }
+  const hasExtends = typeof raw?.extends === "string" && raw.extends.trim().length > 0;
+  const rawCanvasObj = asObj(raw?.canvas);
+  const localFramesVal = typeof rawCanvasObj?.frames === "number" ? rawCanvasObj.frames : null;
+  const compiledFramesVal = compiled?.canvas.frames ?? null;
+  const canEditLocalFrameDurations =
+    !hasExtends || (rawCanvasObj !== null && localFramesVal !== null && (compiledFramesVal === null || localFramesVal === compiledFramesVal));
 
   const rawNodesObj = asObj(raw?.nodes);
   const rawNodes: RawNodeInfo[] = [];
@@ -147,11 +227,9 @@ export function buildGraphModel(
           if (typeof obj[inKey] === "string") inputs[inKey] = obj[inKey] as string;
         }
       } else if (type.startsWith("part.")) {
-        const partDef = compiled?.parts.get(type.slice("part.".length));
-        if (partDef) {
-          for (const inKey of partDef.inputs) {
-            if (typeof obj[inKey] === "string") inputs[inKey] = obj[inKey] as string;
-          }
+        const declared = partInputs[type.slice("part.".length)] ?? [];
+        for (const inKey of declared) {
+          if (typeof obj[inKey] === "string") inputs[inKey] = obj[inKey] as string;
         }
       }
       const layers: RawNodeInfo["layers"] = [];
@@ -173,7 +251,7 @@ export function buildGraphModel(
           }
         });
       }
-      rawNodes.push({ id, type, raw: obj, inputs, layers });
+      rawNodes.push({ id, type, raw: obj, disabled: obj.disabled === true, inputs, layers });
     }
   }
 
@@ -211,7 +289,9 @@ export function buildGraphModel(
           paletteChips.push({ token: `@${name}[${idx}]`, hex, label: `@${name}[${idx}]` });
         });
       } else if (typeof val === "string") {
-        const isRampExpr = val.trim().startsWith("ramp(");
+        const trimmed = val.trim();
+        const isRampExpr =
+          trimmed.startsWith("ramp(") || trimmed.startsWith("oklchRamp(") || trimmed.startsWith("bridgeRamp(");
         if (isRampExpr) {
           const ramp = compiled?.palette.ramps.get(name);
           const resolvedHexes = ramp ? ramp.colors.map((c) => formatHexColor(c)) : [];
@@ -252,6 +332,11 @@ export function buildGraphModel(
     render,
     clipNames,
     variantNames,
+    directions,
+    groups,
+    parts,
+    partInputs,
+    canEditLocalFrameDurations,
     rawNodes,
     positions,
     paletteItems,

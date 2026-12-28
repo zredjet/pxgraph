@@ -9,8 +9,8 @@ AI（CLI 経由）と人間（GUI エディタ経由）が、同じグラフフ�
 
 ## 現在のフェーズ
 
-**Phase 34（グラフ言語＆CLI `fxgraph` パリティ: `canvas.frameDurations` / `clips.*.frameDurations`、ノード `disabled` バイパス、トップレベル `groups`、静的 `lint`・`clean`・`part extract`・`compare`・`evolve`、`build` SHA-256 増分キャッシュ、MCP v5 全 30 ツール）** 実装・検証済み。
-Phase 0〜33 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `docs/SPEC.md` 末尾決定記録参照）。
+**Phase 35（`pxgraph editor` 大改修 Part 1: マルチエンジン書き出しモーダル＆`/api/export-engine`、調整画面 4 方向切替／4 方向並列ストリップ／ライブ `critique` v3 クロール座標オーバーレイ＆4 背景 1x 実寸チップ／`frameDurations` インライン編集＆再生、グラフ画面 検索可能ノードパレット＆エッジ上挿入／ノード `disabled` バイパス＆`M` キー／13 ブレンドモード＆`replaceNodeType`／`groups` 作成・折りたたみ／GUI `部品化`）** 実装・検証済み。
+Phase 0〜34 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `docs/SPEC.md` 末尾決定記録参照）。
 
 フェーズが進んだらこの節を書き換える。
 

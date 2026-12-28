@@ -3,10 +3,11 @@
 // および生成済み全出力ファイルの SHA-256 を検証し、完全一致時のみ安全にスキップする。
 
 import { mergeGraphObjects, parseJson, type JsonObject, type JsonValue } from "@pxgraph/core";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -91,24 +92,26 @@ export function nearestExistingDir(filePath: string): string | null {
   }
 }
 
-/** 一時ファイル＋原子的リネームで安全にファイルを書き換える（既存パーミッション保持）。 */
+/** 一時ファイル＋原子的リネームで安全にファイルを書き換える（排他作成・シンボリックリンク非追従・既存パーミッション保持）。 */
 export function writeFileAtomic(destPath: string, content: string | Uint8Array): void {
   const abs = resolve(destPath);
   mkdirSync(dirname(abs), { recursive: true });
   let prevMode: number | undefined;
   try {
-    if (existsSync(abs)) {
-      prevMode = statSync(abs).mode & 0o777;
+    const lst = lstatSync(abs);
+    if (!lst.isSymbolicLink() && lst.isFile()) {
+      prevMode = lst.mode & 0o777;
     }
   } catch {
     prevMode = undefined;
   }
-  const tmpPath = `${abs}.pxtmp.${process.pid}.${++atomicTempCounter}`;
+  const nonce = randomBytes(6).toString("hex");
+  const tmpPath = `${abs}.pxtmp.${process.pid}.${++atomicTempCounter}.${nonce}`;
   try {
     if (typeof content === "string") {
-      writeFileSync(tmpPath, content, "utf8");
+      writeFileSync(tmpPath, content, { encoding: "utf8", flag: "wx" });
     } else {
-      writeFileSync(tmpPath, content);
+      writeFileSync(tmpPath, content, { flag: "wx" });
     }
     if (prevMode !== undefined) {
       try {
