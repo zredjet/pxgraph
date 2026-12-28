@@ -647,7 +647,19 @@ export interface RpgMakerSheetResult {
   readonly tileSize: RpgMakerTileSize;
   readonly buffer: PixelBuffer;
   readonly placements: readonly RpgMakerSlotPlacement[];
+  /** placements[i] に対応する入力 entries 配列インデックス（slotIndex ソート後も正確に逆引き可能）。 */
+  readonly placementInputIndices?: readonly number[];
   readonly warnings: readonly string[];
+}
+
+function sortPlacementsWithIndices(
+  items: Array<{ placement: RpgMakerSlotPlacement; inputIndex: number }>,
+): { placements: RpgMakerSlotPlacement[]; placementInputIndices: number[] } {
+  items.sort((a, b) => a.placement.slotIndex - b.placement.slotIndex);
+  return {
+    placements: items.map((x) => x.placement),
+    placementInputIndices: items.map((x) => x.inputIndex),
+  };
 }
 
 export interface RpgMakerA1SlotInput {
@@ -669,16 +681,17 @@ export function assembleRpgMakerA1(
 ): RpgMakerSheetResult {
   const out = new PixelBuffer(targetTileSize * 16, targetTileSize * 12);
   const used = new Set<number>();
-  const placements: RpgMakerSlotPlacement[] = [];
+  const placed: Array<{ placement: RpgMakerSlotPlacement; inputIndex: number }> = [];
   const warnings: string[] = [];
 
   // 明示スロット指定を先に確保してから自動配置を空きスロットへ埋める
+  const indexed = entries.map((entry, inputIndex) => ({ entry, inputIndex }));
   const ordered = [
-    ...entries.filter((e) => e.slot !== undefined),
-    ...entries.filter((e) => e.slot === undefined),
+    ...indexed.filter((e) => e.entry.slot !== undefined),
+    ...indexed.filter((e) => e.entry.slot === undefined),
   ];
 
-  for (const entry of ordered) {
+  for (const { entry, inputIndex } of ordered) {
     let def: RpgMakerA1SlotDef | undefined;
     if (entry.slot !== undefined) {
       if (!Number.isInteger(entry.slot)) {
@@ -722,21 +735,24 @@ export function assembleRpgMakerA1(
     const pw = def.tileW * targetTileSize;
     const ph = def.tileH * targetTileSize;
     blitRect(conv.buffer, 0, 0, pw, ph, out, px, py);
-    placements.push({
-      name: entry.name,
-      source: entry.source,
-      role: def.role,
-      slotIndex: def.kind,
-      tileX: def.tileX,
-      tileY: def.tileY,
-      tileW: def.tileW,
-      tileH: def.tileH,
-      pixelRect: [px, py, pw, ph],
+    placed.push({
+      inputIndex,
+      placement: {
+        name: entry.name,
+        source: entry.source,
+        role: def.role,
+        slotIndex: def.kind,
+        tileX: def.tileX,
+        tileY: def.tileY,
+        tileW: def.tileW,
+        tileH: def.tileH,
+        pixelRect: [px, py, pw, ph],
+      },
     });
   }
 
-  placements.sort((a, b) => a.slotIndex - b.slotIndex);
-  return { sheetKind: "A1", tileSize: targetTileSize, buffer: out, placements, warnings };
+  const { placements, placementInputIndices } = sortPlacementsWithIndices(placed);
+  return { sheetKind: "A1", tileSize: targetTileSize, buffer: out, placements, placementInputIndices, warnings };
 }
 
 export interface RpgMakerFloorSlotInput {
@@ -757,15 +773,16 @@ export function assembleRpgMakerA2(
 ): RpgMakerSheetResult {
   const out = new PixelBuffer(targetTileSize * 16, targetTileSize * 12);
   const used = new Set<number>();
-  const placements: RpgMakerSlotPlacement[] = [];
+  const placed: Array<{ placement: RpgMakerSlotPlacement; inputIndex: number }> = [];
   const warnings: string[] = [];
 
+  const indexed = entries.map((entry, inputIndex) => ({ entry, inputIndex }));
   const ordered = [
-    ...entries.filter((e) => e.slot !== undefined),
-    ...entries.filter((e) => e.slot === undefined),
+    ...indexed.filter((e) => e.entry.slot !== undefined),
+    ...indexed.filter((e) => e.entry.slot === undefined),
   ];
 
-  for (const entry of ordered) {
+  for (const { entry, inputIndex } of ordered) {
     let slot = entry.slot;
     if (slot !== undefined) {
       if (!Number.isInteger(slot) || slot < 0 || slot >= 32) {
@@ -797,21 +814,24 @@ export function assembleRpgMakerA2(
     const pw = targetTileSize * 2;
     const ph = targetTileSize * 3;
     blitRect(conv.buffer, 0, 0, pw, ph, out, px, py);
-    placements.push({
-      name: entry.name,
-      source: entry.source,
-      role: col < 4 ? "ground" : "overlay",
-      slotIndex: slot,
-      tileX,
-      tileY,
-      tileW: 2,
-      tileH: 3,
-      pixelRect: [px, py, pw, ph],
+    placed.push({
+      inputIndex,
+      placement: {
+        name: entry.name,
+        source: entry.source,
+        role: col < 4 ? "ground" : "overlay",
+        slotIndex: slot,
+        tileX,
+        tileY,
+        tileW: 2,
+        tileH: 3,
+        pixelRect: [px, py, pw, ph],
+      },
     });
   }
 
-  placements.sort((a, b) => a.slotIndex - b.slotIndex);
-  return { sheetKind: "A2", tileSize: targetTileSize, buffer: out, placements, warnings };
+  const { placements, placementInputIndices } = sortPlacementsWithIndices(placed);
+  return { sheetKind: "A2", tileSize: targetTileSize, buffer: out, placements, placementInputIndices, warnings };
 }
 
 export interface RpgMakerWallSlotInput {
@@ -835,15 +855,16 @@ export function assembleRpgMakerA3(
 ): RpgMakerSheetResult {
   const out = new PixelBuffer(targetTileSize * 16, targetTileSize * 8);
   const used = new Set<number>();
-  const placements: RpgMakerSlotPlacement[] = [];
+  const placed: Array<{ placement: RpgMakerSlotPlacement; inputIndex: number }> = [];
   const warnings: string[] = [];
 
+  const indexed = entries.map((entry, inputIndex) => ({ entry, inputIndex }));
   const ordered = [
-    ...entries.filter((e) => e.slot !== undefined),
-    ...entries.filter((e) => e.slot === undefined),
+    ...indexed.filter((e) => e.entry.slot !== undefined),
+    ...indexed.filter((e) => e.entry.slot === undefined),
   ];
 
-  for (const entry of ordered) {
+  for (const { entry, inputIndex } of ordered) {
     let slot = entry.slot;
     if (slot !== undefined) {
       if (!Number.isInteger(slot) || slot < 0 || slot >= 32) {
@@ -883,21 +904,24 @@ export function assembleRpgMakerA3(
     const pw = targetTileSize * 2;
     const ph = targetTileSize * 2;
     blitRect(conv.buffer, 0, 0, pw, ph, out, px, py);
-    placements.push({
-      name: entry.name,
-      source: entry.source,
-      role: row % 2 === 0 ? "roof" : "wall",
-      slotIndex: slot,
-      tileX,
-      tileY,
-      tileW: 2,
-      tileH: 2,
-      pixelRect: [px, py, pw, ph],
+    placed.push({
+      inputIndex,
+      placement: {
+        name: entry.name,
+        source: entry.source,
+        role: row % 2 === 0 ? "roof" : "wall",
+        slotIndex: slot,
+        tileX,
+        tileY,
+        tileW: 2,
+        tileH: 2,
+        pixelRect: [px, py, pw, ph],
+      },
     });
   }
 
-  placements.sort((a, b) => a.slotIndex - b.slotIndex);
-  return { sheetKind: "A3", tileSize: targetTileSize, buffer: out, placements, warnings };
+  const { placements, placementInputIndices } = sortPlacementsWithIndices(placed);
+  return { sheetKind: "A3", tileSize: targetTileSize, buffer: out, placements, placementInputIndices, warnings };
 }
 
 export interface RpgMakerA4SlotInput {
@@ -927,15 +951,16 @@ export function assembleRpgMakerA4(
   const out = new PixelBuffer(targetTileSize * 16, targetTileSize * 15);
   const usedTop = new Set<number>();
   const usedWall = new Set<number>();
-  const placements: RpgMakerSlotPlacement[] = [];
+  const placed: Array<{ placement: RpgMakerSlotPlacement; inputIndex: number }> = [];
   const warnings: string[] = [];
 
+  const indexed = entries.map((entry, inputIndex) => ({ entry, inputIndex }));
   const ordered = [
-    ...entries.filter((e) => e.pairIndex !== undefined),
-    ...entries.filter((e) => e.pairIndex === undefined),
+    ...indexed.filter((e) => e.entry.pairIndex !== undefined),
+    ...indexed.filter((e) => e.entry.pairIndex === undefined),
   ];
 
-  for (const entry of ordered) {
+  for (const { entry, inputIndex } of ordered) {
     if (!entry.top && !entry.wall) continue;
     let pairIdx = entry.pairIndex;
     if (pairIdx !== undefined) {
@@ -973,16 +998,19 @@ export function assembleRpgMakerA4(
       const pw = targetTileSize * 2;
       const ph = targetTileSize * 3;
       blitRect(conv.buffer, 0, 0, pw, ph, out, px, py);
-      placements.push({
-        name: entry.wall ? `${entry.name}:top` : entry.name,
-        source: entry.source,
-        role: "ceiling",
-        slotIndex: band * 16 + col,
-        tileX,
-        tileY: topTileY,
-        tileW: 2,
-        tileH: 3,
-        pixelRect: [px, py, pw, ph],
+      placed.push({
+        inputIndex,
+        placement: {
+          name: entry.wall ? `${entry.name}:top` : entry.name,
+          source: entry.source,
+          role: "ceiling",
+          slotIndex: band * 16 + col,
+          tileX,
+          tileY: topTileY,
+          tileW: 2,
+          tileH: 3,
+          pixelRect: [px, py, pw, ph],
+        },
       });
     }
 
@@ -995,22 +1023,25 @@ export function assembleRpgMakerA4(
       const pw = targetTileSize * 2;
       const ph = targetTileSize * 2;
       blitRect(conv.buffer, 0, 0, pw, ph, out, px, py);
-      placements.push({
-        name: entry.top ? `${entry.name}:wall` : entry.name,
-        source: entry.source,
-        role: "wall",
-        slotIndex: band * 16 + 8 + col,
-        tileX,
-        tileY: wallTileY,
-        tileW: 2,
-        tileH: 2,
-        pixelRect: [px, py, pw, ph],
+      placed.push({
+        inputIndex,
+        placement: {
+          name: entry.top ? `${entry.name}:wall` : entry.name,
+          source: entry.source,
+          role: "wall",
+          slotIndex: band * 16 + 8 + col,
+          tileX,
+          tileY: wallTileY,
+          tileW: 2,
+          tileH: 2,
+          pixelRect: [px, py, pw, ph],
+        },
       });
     }
   }
 
-  placements.sort((a, b) => a.slotIndex - b.slotIndex);
-  return { sheetKind: "A4", tileSize: targetTileSize, buffer: out, placements, warnings };
+  const { placements, placementInputIndices } = sortPlacementsWithIndices(placed);
+  return { sheetKind: "A4", tileSize: targetTileSize, buffer: out, placements, placementInputIndices, warnings };
 }
 
 export interface RpgMakerSingleTileInput {
@@ -1029,15 +1060,16 @@ export function assembleRpgMakerA5(
 ): RpgMakerSheetResult {
   const out = new PixelBuffer(targetTileSize * 8, targetTileSize * 16);
   const used = new Set<number>();
-  const placements: RpgMakerSlotPlacement[] = [];
+  const placed: Array<{ placement: RpgMakerSlotPlacement; inputIndex: number }> = [];
   const warnings: string[] = [];
 
+  const indexed = entries.map((entry, inputIndex) => ({ entry, inputIndex }));
   const ordered = [
-    ...entries.filter((e) => e.slot !== undefined),
-    ...entries.filter((e) => e.slot === undefined),
+    ...indexed.filter((e) => e.entry.slot !== undefined),
+    ...indexed.filter((e) => e.entry.slot === undefined),
   ];
 
-  for (const entry of ordered) {
+  for (const { entry, inputIndex } of ordered) {
     let slot = entry.slot;
     if (slot !== undefined) {
       if (!Number.isInteger(slot) || slot < 0 || slot >= 128) {
@@ -1090,21 +1122,24 @@ export function assembleRpgMakerA5(
     const px = col * targetTileSize;
     const py = row * targetTileSize;
     blitRect(scaled, 0, 0, scaled.width, scaled.height, out, px, py);
-    placements.push({
-      name: entry.name,
-      source: entry.source,
-      role: "tile",
-      slotIndex: slot,
-      tileX: col,
-      tileY: row,
-      tileW: 1,
-      tileH: 1,
-      pixelRect: [px, py, targetTileSize, targetTileSize],
+    placed.push({
+      inputIndex,
+      placement: {
+        name: entry.name,
+        source: entry.source,
+        role: "tile",
+        slotIndex: slot,
+        tileX: col,
+        tileY: row,
+        tileW: 1,
+        tileH: 1,
+        pixelRect: [px, py, targetTileSize, targetTileSize],
+      },
     });
   }
 
-  placements.sort((a, b) => a.slotIndex - b.slotIndex);
-  return { sheetKind: "A5", tileSize: targetTileSize, buffer: out, placements, warnings };
+  const { placements, placementInputIndices } = sortPlacementsWithIndices(placed);
+  return { sheetKind: "A5", tileSize: targetTileSize, buffer: out, placements, placementInputIndices, warnings };
 }
 
 export interface RpgMakerUpperItemInput {
@@ -1133,6 +1168,7 @@ export function assembleRpgMakerUpperSheet(
   const out = new PixelBuffer(targetTileSize * 16, targetTileSize * 16);
   const occupied = new Uint8Array(16 * 16);
   const placements: RpgMakerSlotPlacement[] = [];
+  const placementInputIndices: number[] = [];
   const warnings: string[] = [];
 
   // B シートの (0, 0) は RPG ツクール MZ 仕様で必須の透過消しゴムタイル
@@ -1164,14 +1200,15 @@ export function assembleRpgMakerUpperSheet(
   };
 
   // 明示座標配置を先に処理してから自動配置で空き領域を埋める
+  const indexed = entries.map((entry, inputIndex) => ({ entry, inputIndex }));
   const ordered = [
-    ...entries.filter((e) => e.tileX !== undefined || e.tileY !== undefined),
-    ...entries.filter((e) => e.tileX === undefined && e.tileY === undefined),
+    ...indexed.filter((e) => e.entry.tileX !== undefined || e.entry.tileY !== undefined),
+    ...indexed.filter((e) => e.entry.tileX === undefined && e.entry.tileY === undefined),
   ];
 
   const usedScales = new Set<number>();
 
-  for (const entry of ordered) {
+  for (const { entry, inputIndex } of ordered) {
     let scale = entry.scale;
     if (scale === undefined) {
       // 正方形で targetTileSize の約数なら自動スケール（例: 16×16 → 3x = 48×48）、それ以外は 1x
@@ -1269,6 +1306,7 @@ export function assembleRpgMakerUpperSheet(
       tileH,
       pixelRect: [px, py, cellPxW, cellPxH],
     });
+    placementInputIndices.push(inputIndex);
   }
 
   if (usedScales.size > 1 && entries.some((e) => e.scale === undefined)) {
@@ -1277,7 +1315,7 @@ export function assembleRpgMakerUpperSheet(
     );
   }
 
-  return { sheetKind: kind, tileSize: targetTileSize, buffer: out, placements, warnings };
+  return { sheetKind: kind, tileSize: targetTileSize, buffer: out, placements, placementInputIndices, warnings };
 }
 
 // ============================================================

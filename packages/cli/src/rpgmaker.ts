@@ -12,15 +12,18 @@ import {
   assembleRpgMakerA4,
   assembleRpgMakerA5,
   assembleRpgMakerUpperSheet,
+  buildRpgMakerTilesetEntry,
   compileGraphText,
   isRpgMakerSheetKind,
   isRpgMakerTileSize,
   parseJson,
+  patchRpgMakerTilesetsJson,
   renderGraph,
   simulateRpgFloorAutotileMap,
   simulateRpgWallAutotileMap,
   simulateRpgWaterfallMap,
   suggest,
+  validateRpgMakerFileStem,
   type CompiledGraph,
   type Direction4,
   type EvaluatedEvent,
@@ -36,11 +39,14 @@ import {
   type RpgMakerSheetKind,
   type RpgMakerSheetResult,
   type RpgMakerSingleTileInput,
+  type RpgMakerTileFlagRule,
+  type RpgMakerTilePassDirs,
   type RpgMakerTileSize,
+  type RpgMakerTilesetFlagSheetInput,
   type RpgMakerUpperItemInput,
   type RpgMakerWallSlotInput,
 } from "@pxgraph/core";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { SheetCanvas, THEMES, type SheetTheme } from "./contact";
 import { detectPixelMetadata } from "./export";
@@ -552,6 +558,12 @@ export interface RpgMakerTilesetConfigEntry {
   readonly tileX?: number;
   readonly tileY?: number;
   readonly align?: "bottom-center" | "center" | "top-left";
+  /** Phase 33: data/Tilesets.json 用通行フラグ・地形タグルール。 */
+  readonly flags?: RpgMakerTileFlagRule;
+  /** Phase 33: A4 ペア天面専用の通行ルール（省略時は flags を共用）。 */
+  readonly topFlags?: RpgMakerTileFlagRule;
+  /** Phase 33: A4 ペア壁面専用の通行ルール（省略時は flags を共用）。 */
+  readonly wallFlags?: RpgMakerTileFlagRule;
 }
 
 export interface RpgMakerTilesetJob {
@@ -562,6 +574,22 @@ export interface RpgMakerTilesetJob {
   readonly defaultAllVariants?: boolean;
   readonly baseDir: string;
   readonly sheets: Partial<Record<RpgMakerSheetKind, readonly RpgMakerTilesetConfigEntry[]>>;
+  /** Phase 33: `<name>.tileset.json`（data/Tilesets.json エントリ）を出力するか。 */
+  readonly tilesetJson?: boolean;
+  /** Phase 33: data/Tilesets.json 上のターゲット ID（1〜9999、省略時は同名更新または新規追加）。 */
+  readonly tilesetId?: number;
+  /** Phase 33: MZ タイルセットモード（0=フィールド, 1=エリア。既定 1）。 */
+  readonly tilesetMode?: 0 | 1;
+  /** Phase 33: MZ タイルセットのメモ欄 note。 */
+  readonly tilesetNote?: string;
+  /** Phase 33: 指定された RPG ツクール MZ プロジェクトフォルダの `data/Tilesets.json` を非破壊更新する。 */
+  readonly patchMzProject?: string;
+  /** Phase 33: `patchMzProject` 先に `data/Tilesets.json` が未存在のとき新規作成を許可する。 */
+  readonly initMzDb?: boolean;
+  /** Phase 33: 設定ファイルパス（出力による自己上書き防止用）。 */
+  readonly configFilePath?: string;
+  /** Phase 33: true の場合、警告または継ぎ目エラーがあれば DB/画像書き込み前に中断して例外を投げる。 */
+  readonly strict?: boolean;
 }
 
 export interface RpgMakerTilesetBuildSummary {
@@ -579,6 +607,10 @@ export interface RpgMakerTilesetBuildSummary {
     readonly seamIssues: number;
     readonly warnings: readonly string[];
   }>;
+  readonly tilesetJsonPath?: string;
+  readonly patchedTilesetsJsonPath?: string;
+  readonly patchedTilesetId?: number;
+  readonly updatedTileFlagCount?: number;
   readonly totalWarnings: number;
   readonly totalSeamIssues: number;
 }
@@ -593,6 +625,88 @@ function parseStrictIntField(val: JsonValue | undefined, label: string, min: num
     throw new Error(`${label} (${String(val)}) は ${min}〜${max} の整数で指定してください。`);
   }
   return val;
+}
+
+const VALID_FLAG_KEYS = new Set([
+  "passable",
+  "passDirs",
+  "star",
+  "ladder",
+  "bush",
+  "counter",
+  "damage",
+  "boatPassable",
+  "shipPassable",
+  "airshipLandOk",
+  "terrainTag",
+  "topRowsStar",
+  "cellOverrides",
+]);
+
+export function parseRpgMakerTileFlagRule(raw: JsonValue | undefined, label: string, allowCellOverrides = true): RpgMakerTileFlagRule | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObj(raw)) {
+    throw new Error(`${label} はオブジェクトで指定してください。`);
+  }
+  for (const k of Object.keys(raw)) {
+    if (!VALID_FLAG_KEYS.has(k) || (!allowCellOverrides && (k === "cellOverrides" || k === "topRowsStar"))) {
+      throw new Error(`${label}.${k}: 未知または無効な通行フラグ設定キーです。`);
+    }
+  }
+  const readBool = (k: string): boolean | undefined => {
+    const v = raw[k];
+    if (v === undefined) return undefined;
+    if (typeof v !== "boolean") throw new Error(`${label}.${k} は true / false で指定してください。`);
+    return v;
+  };
+  let passDirs: RpgMakerTilePassDirs | undefined;
+  if (raw.passDirs !== undefined) {
+    if (!isObj(raw.passDirs)) throw new Error(`${label}.passDirs は { down?, left?, right?, up? } オブジェクトで指定してください。`);
+    const dirObj: { down?: boolean; left?: boolean; right?: boolean; up?: boolean } = {};
+    for (const [dk, dv] of Object.entries(raw.passDirs)) {
+      if (dk !== "down" && dk !== "left" && dk !== "right" && dk !== "up") {
+        throw new Error(`${label}.passDirs.${dk}: down / left / right / up のみ指定できます。`);
+      }
+      if (typeof dv !== "boolean") throw new Error(`${label}.passDirs.${dk} は true / false で指定してください。`);
+      dirObj[dk] = dv;
+    }
+    passDirs = dirObj;
+  }
+  const terrainTag = parseStrictIntField(raw.terrainTag, `${label}.terrainTag`, 0, 7);
+  let cellOverrides: Record<string, RpgMakerTileFlagRule> | undefined;
+  if (raw.cellOverrides !== undefined) {
+    if (!isObj(raw.cellOverrides)) throw new Error(`${label}.cellOverrides は { "dx,dy": {...} } オブジェクトで指定してください。`);
+    cellOverrides = {};
+    for (const [ck, cv] of Object.entries(raw.cellOverrides)) {
+      const sub = parseRpgMakerTileFlagRule(cv, `${label}.cellOverrides["${ck}"]`, false);
+      if (sub) cellOverrides[ck] = sub;
+    }
+  }
+  const passable = readBool("passable");
+  const star = readBool("star");
+  const ladder = readBool("ladder");
+  const bush = readBool("bush");
+  const counter = readBool("counter");
+  const damage = readBool("damage");
+  const boatPassable = readBool("boatPassable");
+  const shipPassable = readBool("shipPassable");
+  const airshipLandOk = readBool("airshipLandOk");
+  const topRowsStar = readBool("topRowsStar");
+  return {
+    ...(passable !== undefined ? { passable } : {}),
+    ...(passDirs ? { passDirs } : {}),
+    ...(star !== undefined ? { star } : {}),
+    ...(ladder !== undefined ? { ladder } : {}),
+    ...(bush !== undefined ? { bush } : {}),
+    ...(counter !== undefined ? { counter } : {}),
+    ...(damage !== undefined ? { damage } : {}),
+    ...(boatPassable !== undefined ? { boatPassable } : {}),
+    ...(shipPassable !== undefined ? { shipPassable } : {}),
+    ...(airshipLandOk !== undefined ? { airshipLandOk } : {}),
+    ...(terrainTag !== undefined ? { terrainTag } : {}),
+    ...(topRowsStar !== undefined ? { topRowsStar } : {}),
+    ...(cellOverrides ? { cellOverrides } : {}),
+  };
 }
 
 export function parseRpgMakerSheetEntries(
@@ -652,6 +766,9 @@ export function parseRpgMakerSheetEntries(
     const scale = parseStrictIntField(item.scale, `${itemLabel}.scale`, 1, 16);
     const tileX = parseStrictIntField(item.tileX, `${itemLabel}.tileX`, 0, 15);
     const tileY = parseStrictIntField(item.tileY, `${itemLabel}.tileY`, 0, 15);
+    const flags = parseRpgMakerTileFlagRule(item.flags, `${itemLabel}.flags`);
+    const topFlags = parseRpgMakerTileFlagRule(item.topFlags, `${itemLabel}.topFlags`);
+    const wallFlags = parseRpgMakerTileFlagRule(item.wallFlags, `${itemLabel}.wallFlags`);
 
     out.push({
       ...(typeof item.file === "string" ? { file: resolve(baseDir, item.file) } : {}),
@@ -667,6 +784,9 @@ export function parseRpgMakerSheetEntries(
       ...(tileX !== undefined ? { tileX } : {}),
       ...(tileY !== undefined ? { tileY } : {}),
       ...(align ? { align } : {}),
+      ...(flags ? { flags } : {}),
+      ...(topFlags ? { topFlags } : {}),
+      ...(wallFlags ? { wallFlags } : {}),
     });
   }
   return out;
@@ -688,21 +808,41 @@ export function collectRpgMakerTilesetInputPaths(
   return paths;
 }
 
+interface BuiltSheetWithRules {
+  readonly result: RpgMakerSheetResult;
+  readonly rulesByPlacement: readonly (RpgMakerTileFlagRule | undefined)[];
+}
+
 function buildOneSheet(
   sheetKind: RpgMakerSheetKind,
   entries: readonly RpgMakerTilesetConfigEntry[],
   job: RpgMakerTilesetJob,
-): RpgMakerSheetResult {
+): BuiltSheetWithRules {
   const expandEntryFiles = (p: string): string[] => {
     if (existsSync(p) && statSync(p).isDirectory()) return expandGraphPaths([p]);
     return [p];
   };
   const extraWarnings: string[] = [];
-  const mergeResult = (res: RpgMakerSheetResult): RpgMakerSheetResult =>
-    extraWarnings.length > 0 ? { ...res, warnings: [...extraWarnings, ...res.warnings] } : res;
+  const mergeResult = (
+    res: RpgMakerSheetResult,
+    inputRules: readonly (RpgMakerTileFlagRule | { top?: RpgMakerTileFlagRule; wall?: RpgMakerTileFlagRule } | undefined)[],
+  ): BuiltSheetWithRules => {
+    const merged = extraWarnings.length > 0 ? { ...res, warnings: [...extraWarnings, ...res.warnings] } : res;
+    const rulesByPlacement = merged.placements.map((p, idx) => {
+      const srcIdx = merged.placementInputIndices?.[idx] ?? idx;
+      const r = inputRules[srcIdx];
+      if (!r) return undefined;
+      if ("top" in r || "wall" in r) {
+        return p.role === "wall" ? r.wall : r.top;
+      }
+      return r as RpgMakerTileFlagRule;
+    });
+    return { result: merged, rulesByPlacement };
+  };
 
   if (sheetKind === "A1") {
     const inputs: RpgMakerA1SlotInput[] = [];
+    const inputRules: Array<RpgMakerTileFlagRule | undefined> = [];
     for (const e of entries) {
       if (!e.file) throw new Error(`A1 エントリに "file" を指定してください。`);
       if (e.role && e.role !== "water" && e.role !== "shore" && e.role !== "waterfall") {
@@ -737,15 +877,17 @@ function buildOneSheet(
             cliffHeight: item.cliffHeight,
             borderPx: item.borderPx,
           });
+          inputRules.push(e.flags);
           seqIdx++;
         }
       }
     }
-    return mergeResult(assembleRpgMakerA1(inputs, job.tileSize));
+    return mergeResult(assembleRpgMakerA1(inputs, job.tileSize), inputRules);
   }
 
   if (sheetKind === "A2") {
     const inputs: RpgMakerFloorSlotInput[] = [];
+    const inputRules: Array<RpgMakerTileFlagRule | undefined> = [];
     for (const e of entries) {
       if (!e.file) throw new Error(`A2 エントリに "file" を指定してください。`);
       const files = expandEntryFiles(e.file);
@@ -768,15 +910,17 @@ function buildOneSheet(
             cliffHeight: item.cliffHeight,
             borderPx: item.borderPx,
           });
+          inputRules.push(e.flags);
           seqIdx++;
         }
       }
     }
-    return mergeResult(assembleRpgMakerA2(inputs, job.tileSize));
+    return mergeResult(assembleRpgMakerA2(inputs, job.tileSize), inputRules);
   }
 
   if (sheetKind === "A3") {
     const inputs: RpgMakerWallSlotInput[] = [];
+    const inputRules: Array<RpgMakerTileFlagRule | undefined> = [];
     for (const e of entries) {
       if (!e.file) throw new Error(`A3 エントリに "file" を指定してください。`);
       if (e.role && e.role !== "roof" && e.role !== "wall") {
@@ -801,15 +945,17 @@ function buildOneSheet(
             srcTileSize: item.srcTileSize,
             sourceLayout: item.sourceLayout,
           });
+          inputRules.push(e.flags);
           seqIdx++;
         }
       }
     }
-    return mergeResult(assembleRpgMakerA3(inputs, job.tileSize));
+    return mergeResult(assembleRpgMakerA3(inputs, job.tileSize), inputRules);
   }
 
   if (sheetKind === "A4") {
     const inputs: RpgMakerA4SlotInput[] = [];
+    const inputRules: Array<{ top?: RpgMakerTileFlagRule; wall?: RpgMakerTileFlagRule } | undefined> = [];
     for (const e of entries) {
       if (e.top || e.wall) {
         const tops: LoadedTileGraph[] = [];
@@ -874,6 +1020,7 @@ function buildOneSheet(
                 }
               : {}),
           });
+          inputRules.push({ top: e.topFlags ?? e.flags, wall: e.wallFlags ?? e.flags });
         }
       } else if (e.file) {
         const files = expandEntryFiles(e.file);
@@ -907,6 +1054,7 @@ function buildOneSheet(
                 },
               });
             }
+            inputRules.push({ top: e.topFlags ?? e.flags, wall: e.wallFlags ?? e.flags });
             seqIdx++;
           }
         }
@@ -914,11 +1062,12 @@ function buildOneSheet(
         throw new Error(`A4 エントリに "top"/"wall" または "file" を指定してください。`);
       }
     }
-    return mergeResult(assembleRpgMakerA4(inputs, job.tileSize));
+    return mergeResult(assembleRpgMakerA4(inputs, job.tileSize), inputRules);
   }
 
   if (sheetKind === "A5") {
     const inputs: RpgMakerSingleTileInput[] = [];
+    const inputRules: Array<RpgMakerTileFlagRule | undefined> = [];
     for (const e of entries) {
       if (!e.file) throw new Error(`A5 エントリに "file" を指定してください。`);
       const files = expandEntryFiles(e.file);
@@ -939,15 +1088,17 @@ function buildOneSheet(
             buffer: item.frames[0]!,
             ...(e.scale !== undefined ? { scale: e.scale } : {}),
           });
+          inputRules.push(e.flags);
           seqIdx++;
         }
       }
     }
-    return mergeResult(assembleRpgMakerA5(inputs, job.tileSize));
+    return mergeResult(assembleRpgMakerA5(inputs, job.tileSize), inputRules);
   }
 
   // B / C / D / E 上層シート
   const inputs: RpgMakerUpperItemInput[] = [];
+  const inputRules: Array<RpgMakerTileFlagRule | undefined> = [];
   for (const e of entries) {
     if (!e.file) throw new Error(`シート ${sheetKind} エントリに "file" を指定してください。`);
     const files = expandEntryFiles(e.file);
@@ -974,42 +1125,163 @@ function buildOneSheet(
           ...(e.tileY !== undefined ? { tileY: e.tileY } : {}),
           ...(e.align ? { align: e.align } : {}),
         });
+        inputRules.push(e.flags);
         seqIdx++;
       }
     }
   }
-  return mergeResult(assembleRpgMakerUpperSheet(sheetKind, inputs, job.tileSize));
+  return mergeResult(assembleRpgMakerUpperSheet(sheetKind, inputs, job.tileSize), inputRules);
 }
 
-/** 複数シート（A1〜A5 / B〜E）を一括生成し、PNG・メタ JSON・MZ 実機シミュレーション確認シート（暗/明）を書き出す。 */
+function normalizePathKey(p: string): string {
+  const abs = resolve(p);
+  return process.platform === "darwin" || process.platform === "win32" ? abs.toLowerCase() : abs;
+}
+
+function writeFileAtomic(destPath: string, data: string | Uint8Array): void {
+  const dir = dirname(destPath);
+  mkdirSync(dir, { recursive: true });
+  const tmpPath = join(dir, `.${basename(destPath)}.pxtmp.${process.pid}`);
+  try {
+    if (typeof data === "string") {
+      writeFileSync(tmpPath, data, "utf8");
+    } else {
+      writeFileSync(tmpPath, data);
+    }
+    renameSync(tmpPath, destPath);
+  } catch (err) {
+    try {
+      if (existsSync(tmpPath)) unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+/** 複数シート（A1〜A5 / B〜E）を一括生成し、PNG・メタ JSON・MZ 実機シミュレーション確認シート（暗/明）・任意 Tilesets.json パッチを書き出す。 */
 export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetBuildSummary {
-  mkdirSync(job.outDir, { recursive: true });
+  const safeName = validateRpgMakerFileStem(job.name, "tileset name");
   const sheetSummaries: RpgMakerTilesetBuildSummary["sheets"] = [];
+  const flagInputs: RpgMakerTilesetFlagSheetInput[] = [];
+  const updatedKinds: RpgMakerSheetKind[] = [];
+  const jobWarnings: string[] = [];
   let totalWarnings = 0;
   let totalSeamIssues = 0;
+
+  // 先に全シートを構築・検証してから書き込み（途中失敗・--strict 失敗時の半端な出力や DB 改変を完全防止）
+  const builtSheets: Array<{
+    kind: RpgMakerSheetKind;
+    result: RpgMakerSheetResult;
+    rulesByPlacement: readonly (RpgMakerTileFlagRule | undefined)[];
+    sim: RpgMakerSimSummary;
+  }> = [];
 
   for (const kind of RPGMAKER_SHEET_KINDS) {
     const entries = job.sheets[kind];
     if (!entries || entries.length === 0) continue;
-
-    const result = buildOneSheet(kind, entries, job);
+    const { result, rulesByPlacement } = buildOneSheet(kind, entries, job);
     const sim = runRpgMakerSheetSimulations(result);
-    const pngName = `${job.name}_${kind}.png`;
-    const jsonName = `${job.name}_${kind}.rpgmaker.json`;
-    const simDarkName = `${job.name}_${kind}.sim.contact.png`;
-    const simLightName = `${job.name}_${kind}.sim.contact.light.png`;
+    builtSheets.push({ kind, result, rulesByPlacement, sim });
+    flagInputs.push({
+      sheetKind: kind,
+      pngStem: `${safeName}_${kind}`,
+      result,
+      rulesByPlacement,
+    });
+    updatedKinds.push(kind);
+    totalWarnings += result.warnings.length;
+    totalSeamIssues += sim.totalSeamIssues;
+  }
+  if (builtSheets.length === 0) {
+    throw new Error("出力するシート定義（A1〜A5 / B〜E）が 1 つも指定されていません。");
+  }
+
+  // 通行フラグエントリ生成（cellOverrides / topRowsStar 等のバリデーションもここで完了）
+  const builtTileset = buildRpgMakerTilesetEntry({
+    id: job.tilesetId ?? 1,
+    name: safeName,
+    mode: job.tilesetMode ?? 1,
+    note: job.tilesetNote ?? "",
+    sheets: flagInputs,
+  });
+
+  // patchMzProject 事前検証（Tilesets.json 存在確認・既存形式検査・出力フォルダ整合チェックを書き込み前に実施）
+  let patchedResult: ReturnType<typeof patchRpgMakerTilesetsJson> | undefined;
+  let mzTilesetsJsonPath: string | undefined;
+  let existingTilesetsText: string | null = null;
+  if (job.patchMzProject) {
+    const projRoot = resolve(job.patchMzProject);
+    const dataDir = join(projRoot, "data");
+    mzTilesetsJsonPath = join(dataDir, "Tilesets.json");
+    const hasExisting = existsSync(mzTilesetsJsonPath);
+    if (hasExisting && !statSync(mzTilesetsJsonPath).isFile()) {
+      throw new Error(`MZ データベースパス（${mzTilesetsJsonPath}）が通常ファイルではありません。`);
+    }
+    if (!hasExisting && !job.initMzDb) {
+      throw new Error(
+        `MZ プロジェクトに data/Tilesets.json（${mzTilesetsJsonPath}）が見つかりません。正しいプロジェクトルートを指定するか、新規作成を許可する場合は --init-db（設定では initMzDb: true）を指定してください。`,
+      );
+    }
+    existingTilesetsText = hasExisting ? readFileSync(mzTilesetsJsonPath, "utf8") : null;
+    patchedResult = patchRpgMakerTilesetsJson(existingTilesetsText, builtTileset, {
+      ...(job.tilesetId !== undefined ? { tilesetId: job.tilesetId } : {}),
+      sheetKindsUpdated: updatedKinds,
+      updateName: job.tilesetId === undefined,
+      updateMode: job.tilesetMode !== undefined,
+    });
+
+    const expectedTilesetsImgDir = join(projRoot, "img", "tilesets");
+    if (normalizePathKey(job.outDir) !== normalizePathKey(expectedTilesetsImgDir)) {
+      jobWarnings.push(
+        `Tilesets.json を更新しますが、PNG 出力先（${resolve(job.outDir)}）が MZ 標準フォルダ（${expectedTilesetsImgDir}）と異なります。`,
+      );
+    }
+  }
+
+  // 全出力予定パスを事前構築し、入力・設定ファイルの自己上書き・ディレクトリ衝突を検出する
+  const protectedKeys = new Set<string>();
+  if (job.configFilePath) protectedKeys.add(normalizePathKey(job.configFilePath));
+  for (const inp of collectRpgMakerTilesetInputPaths(job.sheets)) {
+    protectedKeys.add(normalizePathKey(inp));
+  }
+
+  const plannedWrites: Array<{ path: string; data: string | Uint8Array; atomic?: boolean }> = [];
+  const seenOutKeys = new Set<string>();
+  const stageWrite = (destPath: string, data: string | Uint8Array, atomic = false): void => {
+    const key = normalizePathKey(destPath);
+    if (protectedKeys.has(key)) {
+      throw new Error(`出力ファイル "${resolve(destPath)}" が入力グラフまたは設定ファイルと同一パスになるため上書きを拒否しました。`);
+    }
+    if (seenOutKeys.has(key)) {
+      throw new Error(`出力ファイル "${resolve(destPath)}" が重複しています。`);
+    }
+    if (existsSync(destPath) && statSync(destPath).isDirectory()) {
+      throw new Error(`出力先 "${resolve(destPath)}" に同名のディレクトリが存在するため書き込めません。`);
+    }
+    seenOutKeys.add(key);
+    plannedWrites.push({ path: destPath, data, atomic });
+  };
+
+  for (const { kind, result, sim } of builtSheets) {
+    const pngName = `${safeName}_${kind}.png`;
+    const jsonName = `${safeName}_${kind}.rpgmaker.json`;
+    const simDarkName = `${safeName}_${kind}.sim.contact.png`;
+    const simLightName = `${safeName}_${kind}.sim.contact.light.png`;
 
     const pngPath = join(job.outDir, pngName);
     const jsonPath = join(job.outDir, jsonName);
     const simDarkPath = join(job.outDir, simDarkName);
     const simLightPath = join(job.outDir, simLightName);
 
-    writeFileSync(pngPath, encodePng(result.buffer.width, result.buffer.height, result.buffer.rgba));
-    const darkSheet = buildRpgMakerSimContactSheet(result, sim, `${job.name}_${kind}`, "dark");
-    const lightSheet = buildRpgMakerSimContactSheet(result, sim, `${job.name}_${kind}`, "light");
-    writeFileSync(simDarkPath, encodePng(darkSheet.width, darkSheet.height, darkSheet.rgba));
-    writeFileSync(simLightPath, encodePng(lightSheet.width, lightSheet.height, lightSheet.rgba));
+    const pngBytes = encodePng(result.buffer.width, result.buffer.height, result.buffer.rgba);
+    const darkSheet = buildRpgMakerSimContactSheet(result, sim, `${safeName}_${kind}`, "dark");
+    const lightSheet = buildRpgMakerSimContactSheet(result, sim, `${safeName}_${kind}`, "light");
+    const darkBytes = encodePng(darkSheet.width, darkSheet.height, darkSheet.rgba);
+    const lightBytes = encodePng(lightSheet.width, lightSheet.height, lightSheet.rgba);
 
+    const sheetFlagRecords = builtTileset.records.filter((r) => r.sheet === kind);
+    const sheetWarnings = [...result.warnings, ...jobWarnings];
     const metaDoc = {
       version: 1,
       generator: "pxgraph",
@@ -1024,15 +1296,18 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
       reservedEmptyOrigin: kind === "B",
       checkedPlacements: sim.checkedPlacements,
       seamIssues: sim.totalSeamIssues,
-      warnings: result.warnings,
+      warnings: sheetWarnings,
       placements: result.placements,
+      tileFlags: sheetFlagRecords,
       simulationContactDark: simDarkName,
       simulationContactLight: simLightName,
     };
-    writeFileSync(jsonPath, JSON.stringify(metaDoc, null, 2) + "\n", "utf8");
 
-    totalWarnings += result.warnings.length;
-    totalSeamIssues += sim.totalSeamIssues;
+    stageWrite(pngPath, pngBytes);
+    stageWrite(simDarkPath, darkBytes);
+    stageWrite(simLightPath, lightBytes);
+    stageWrite(jsonPath, JSON.stringify(metaDoc, null, 2) + "\n");
+
     sheetSummaries.push({
       sheet: kind,
       png: pngPath,
@@ -1043,14 +1318,53 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
       height: result.buffer.height,
       slots: result.placements.length,
       seamIssues: sim.totalSeamIssues,
-      warnings: result.warnings,
+      warnings: sheetWarnings,
     });
   }
 
+  totalWarnings += jobWarnings.length;
+
+  let tilesetJsonPath: string | undefined;
+  if (job.tilesetJson || job.patchMzProject) {
+    tilesetJsonPath = join(job.outDir, `${safeName}.tileset.json`);
+    // パッチ時は既存エントリとマージ済みの実エントリをそのまま書き出す
+    const entryOut = patchedResult ? patchedResult.mergedEntry : builtTileset.entry;
+    stageWrite(tilesetJsonPath, JSON.stringify(entryOut, null, 2) + "\n");
+  }
+
+  // --strict 時は診断用確認シートは出力しつつ、実機 DB（data/Tilesets.json）への破壊的更新を遮断する
+  const strictBlocked = job.strict === true && (totalWarnings > 0 || totalSeamIssues > 0);
+
+  if (patchedResult && mzTilesetsJsonPath && !strictBlocked) {
+    // 内容が 1 バイトも変わらない場合は DB ファイルを書き直さない（watch ループ防止）
+    if (existingTilesetsText !== patchedResult.jsonText) {
+      stageWrite(mzTilesetsJsonPath, patchedResult.jsonText, true);
+    }
+  }
+
+  mkdirSync(job.outDir, { recursive: true });
+  for (const w of plannedWrites) {
+    if (w.atomic) {
+      writeFileAtomic(w.path, w.data);
+    } else if (typeof w.data === "string") {
+      writeFileSync(w.path, w.data, "utf8");
+    } else {
+      writeFileSync(w.path, w.data);
+    }
+  }
+
   return {
-    name: job.name,
+    name: safeName,
     tileSize: job.tileSize,
     sheets: sheetSummaries,
+    ...(tilesetJsonPath ? { tilesetJsonPath } : {}),
+    ...(patchedResult && mzTilesetsJsonPath && !strictBlocked
+      ? {
+          patchedTilesetsJsonPath: mzTilesetsJsonPath,
+          patchedTilesetId: patchedResult.tilesetId,
+          updatedTileFlagCount: patchedResult.updatedTileCount,
+        }
+      : {}),
     totalWarnings,
     totalSeamIssues,
   };
@@ -1095,6 +1409,12 @@ export function cmdRpgMakerTiles(args: string[]): number {
   let cliScale: number | undefined;
   let cliAllVariants = false;
   let align: "bottom-center" | "center" | "top-left" | undefined;
+  let cliTilesetJson = false;
+  let cliTilesetId: number | undefined;
+  let cliTilesetMode: 0 | 1 | undefined;
+  let cliTilesetNote: string | undefined;
+  let cliPatchMzProject: string | undefined;
+  let cliInitMzDb = false;
   let strict = false;
   let asJson = false;
 
@@ -1162,6 +1482,38 @@ export function cmdRpgMakerTiles(args: string[]): number {
       }
       align = v as "bottom-center" | "center" | "top-left";
     } else if (a === "--all-variants") cliAllVariants = true;
+    else if (a === "--tileset-json") cliTilesetJson = true;
+    else if (a === "--tileset-id") {
+      const raw = readNextOptionValue(args, ++i);
+      const n = raw ? Number(raw) : NaN;
+      if (!raw || !Number.isInteger(n) || n < 1 || n > 9999) {
+        process.stderr.write(`ERROR [E_CLI] --tileset-id: "${raw ?? ""}" は無効です（1〜9999 の整数）。\n  直し方: --tileset-id 2\n`);
+        return 1;
+      }
+      cliTilesetId = n;
+    } else if (a === "--tileset-mode") {
+      const raw = readNextOptionValue(args, ++i);
+      const n = raw ? Number(raw) : NaN;
+      if (!raw || (n !== 0 && n !== 1)) {
+        process.stderr.write(`ERROR [E_CLI] --tileset-mode: "${raw ?? ""}" は無効です（0=フィールド, 1=エリア）。\n  直し方: --tileset-mode 1\n`);
+        return 1;
+      }
+      cliTilesetMode = n;
+    } else if (a === "--tileset-note") {
+      const v = readNextOptionValue(args, ++i);
+      if (v === null) {
+        process.stderr.write(`ERROR [E_CLI] --tileset-note: メモ文字列を指定してください。\n  直し方: --tileset-note "<GeneratedBy:pxgraph>"\n`);
+        return 1;
+      }
+      cliTilesetNote = v;
+    } else if (a === "--patch-mz-project") {
+      const v = readNextOptionValue(args, ++i);
+      if (!v) {
+        process.stderr.write(`ERROR [E_CLI] --patch-mz-project: RPG ツクール MZ プロジェクトフォルダを指定してください。\n  直し方: --patch-mz-project ./my-mz-game\n`);
+        return 1;
+      }
+      cliPatchMzProject = v;
+    } else if (a === "--init-db") cliInitMzDb = true;
     else if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (a === "--water" || a === "--shore" || a === "--waterfall") {
@@ -1256,21 +1608,58 @@ export function cmdRpgMakerTiles(args: string[]): number {
         if (!isRpgMakerSheetKind(up)) {
           throw new Error(`${configPath}: 未知のシート種別 "${k}" です（${RPGMAKER_SHEET_KINDS.join(", ")}）。`);
         }
+        if (sheets[up] !== undefined) {
+          throw new Error(`${configPath}: シート種別 "${up}" が大文字・小文字違いで重複定義されています。`);
+        }
         sheets[up] = parseRpgMakerSheetEntries(v, baseDir, `sheets.${k}`, up);
       }
       if (Object.keys(sheets).length === 0) {
         throw new Error(`${configPath}: sheets に 1 つ以上のシート定義を書いてください。`);
       }
       const effectiveScale = cliScale ?? cfgScale;
+      const cfgTilesetId = parseStrictIntField(root.tilesetId, `${configPath}: tilesetId`, 1, 9999);
+      let cfgTilesetMode: 0 | 1 | undefined;
+      if (root.tilesetMode !== undefined) {
+        if (root.tilesetMode !== 0 && root.tilesetMode !== 1) {
+          throw new Error(`${configPath}: tilesetMode は 0（フィールド）または 1（エリア）で指定してください。`);
+        }
+        cfgTilesetMode = root.tilesetMode;
+      }
+      if (root.tilesetJson !== undefined && typeof root.tilesetJson !== "boolean") {
+        throw new Error(`${configPath}: tilesetJson は true / false で指定してください。`);
+      }
+      if (root.initMzDb !== undefined && typeof root.initMzDb !== "boolean") {
+        throw new Error(`${configPath}: initMzDb は true / false で指定してください。`);
+      }
+      if (root.tilesetNote !== undefined && typeof root.tilesetNote !== "string") {
+        throw new Error(`${configPath}: tilesetNote は文字列で指定してください。`);
+      }
+      let cfgPatchMz: string | undefined;
+      if (root.patchMzProject !== undefined) {
+        if (typeof root.patchMzProject !== "string" || !root.patchMzProject.trim()) {
+          throw new Error(`${configPath}: patchMzProject は空でないパスで指定してください。`);
+        }
+        cfgPatchMz = resolve(baseDir, root.patchMzProject.trim());
+      }
+      const effectivePatchMz = cliPatchMzProject ? resolve(cliPatchMzProject) : cfgPatchMz;
+      const defaultOutDir = effectivePatchMz ? join(effectivePatchMz, "img", "tilesets") : resolve("out/rpgmaker-tilesets");
       job = {
         // 明示 CLI フラグは設定ファイルの既定値を上書きする
         name: cliName ?? (typeof root.name === "string" && root.name.trim() ? root.name.trim() : "Tileset"),
-        outDir: cliOutDir ? resolve(cliOutDir) : typeof root.out === "string" ? resolve(baseDir, root.out) : resolve("out/rpgmaker-tilesets"),
+        outDir: cliOutDir ? resolve(cliOutDir) : typeof root.out === "string" ? resolve(baseDir, root.out) : defaultOutDir,
         tileSize: cliTileSize ?? cfgTileSize,
         ...(effectiveScale !== undefined ? { defaultScale: effectiveScale } : {}),
         defaultAllVariants: cliAllVariants || root.allVariants === true,
         baseDir,
         sheets,
+        configFilePath: absCfg,
+        strict,
+        ...(cliTilesetJson || root.tilesetJson === true ? { tilesetJson: true } : {}),
+        ...(cliTilesetId !== undefined ? { tilesetId: cliTilesetId } : cfgTilesetId !== undefined ? { tilesetId: cfgTilesetId } : {}),
+        ...(cliTilesetMode !== undefined ? { tilesetMode: cliTilesetMode } : cfgTilesetMode !== undefined ? { tilesetMode: cfgTilesetMode } : {}),
+        ...(cliTilesetNote !== undefined ? { tilesetNote: cliTilesetNote } : root.tilesetNote !== undefined ? { tilesetNote: root.tilesetNote } : {}),
+        ...(effectivePatchMz ? { patchMzProject: effectivePatchMz } : {}),
+        ...(cliInitMzDb || root.initMzDb === true ? { initMzDb: true } : {}),
       };
     } else {
       if (!sheetKind) {
@@ -1295,14 +1684,26 @@ export function cmdRpgMakerTiles(args: string[]): number {
         );
         return 1;
       }
+      const effectivePatchMz = cliPatchMzProject ? resolve(cliPatchMzProject) : undefined;
       job = {
         name: cliName ?? "Tileset",
-        outDir: resolve(cliOutDir ?? "out/rpgmaker-tilesets"),
+        outDir: cliOutDir
+          ? resolve(cliOutDir)
+          : effectivePatchMz
+            ? join(effectivePatchMz, "img", "tilesets")
+            : resolve("out/rpgmaker-tilesets"),
         tileSize: cliTileSize ?? 48,
         ...(cliScale !== undefined ? { defaultScale: cliScale } : {}),
         defaultAllVariants: cliAllVariants,
         baseDir: process.cwd(),
         sheets: { [sheetKind]: list },
+        strict,
+        ...(cliTilesetJson ? { tilesetJson: true } : {}),
+        ...(cliTilesetId !== undefined ? { tilesetId: cliTilesetId } : {}),
+        ...(cliTilesetMode !== undefined ? { tilesetMode: cliTilesetMode } : {}),
+        ...(cliTilesetNote !== undefined ? { tilesetNote: cliTilesetNote } : {}),
+        ...(effectivePatchMz ? { patchMzProject: effectivePatchMz } : {}),
+        ...(cliInitMzDb ? { initMzDb: true } : {}),
       };
     }
 
@@ -1318,6 +1719,14 @@ export function cmdRpgMakerTiles(args: string[]): number {
         for (const w of s.warnings) {
           process.stdout.write(`  WARN: ${w}\n`);
         }
+      }
+      if (summary.tilesetJsonPath) {
+        process.stdout.write(`  Tilesets.json エントリ: ${summary.tilesetJsonPath}\n`);
+      }
+      if (summary.patchedTilesetsJsonPath) {
+        process.stdout.write(
+          `  MZ DB 非破壊更新: ${summary.patchedTilesetsJsonPath} (id=${summary.patchedTilesetId}, flags=${summary.updatedTileFlagCount} タイル)\n`,
+        );
       }
       process.stdout.write(`所要時間: ${Date.now() - t0}ms\n`);
     }

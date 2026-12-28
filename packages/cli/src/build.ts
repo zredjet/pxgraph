@@ -11,6 +11,7 @@ import {
   isRpgMakerIconSize,
   isRpgMakerSheetKind,
   isRpgMakerTileSize,
+  isSceneLightingPreset,
   packSheet,
   parseJson,
   parseRpgMakerHexColor,
@@ -23,12 +24,16 @@ import {
   type JsonValue,
   type LookPreset,
   type PixelBuffer,
+  type RpgMakerBattlebackFit,
+  type RpgMakerBattlebackLayer,
   type RpgMakerCellAlign,
+  type RpgMakerEnemyView,
   type RpgMakerIconSize,
   type RpgMakerObjectAnimation,
   type RpgMakerSheetKind,
   type RpgMakerSvMotionName,
   type RpgMakerTileSize,
+  type SceneLightingPreset,
 } from "@pxgraph/core";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -86,6 +91,25 @@ import {
   type RpgMakerSvMotionOverrideConfig,
   type RpgMakerWindowJobConfig,
 } from "./rpgmaker-tier3";
+import {
+  collectBattlebackInputPaths,
+  collectRpgMakerEnemyInputPaths,
+  collectRpgMakerRowAnimInputPaths,
+  collectRpgMakerWeaponInputPaths,
+  parseRpgMakerEnemyEntries,
+  parseRpgMakerRowAnimEntries,
+  parseRpgMakerWeaponEntries,
+  predictRpgMakerEnemyOutputPaths,
+  predictRpgMakerWeaponOutputPaths,
+  runRpgMakerBattlebackJob,
+  runRpgMakerEnemiesJob,
+  runRpgMakerRowAnimJob,
+  runRpgMakerWeaponsJob,
+  type RpgMakerBattlebackJobConfig,
+  type RpgMakerEnemyEntryConfig,
+  type RpgMakerRowAnimEntryConfig,
+  type RpgMakerWeaponEntryConfig,
+} from "./rpgmaker-tier4";
 
 interface BuildTarget {
   name: string;
@@ -97,7 +121,12 @@ interface BuildTarget {
     | "rpgmaker-icons"
     | "rpgmaker-faces"
     | "rpgmaker-window"
-    | "rpgmaker-sv-actor";
+    | "rpgmaker-sv-actor"
+    | "rpgmaker-weapons"
+    | "rpgmaker-states"
+    | "rpgmaker-balloon"
+    | "rpgmaker-enemies"
+    | "rpgmaker-battleback";
   inputs: string[];
   out: string;
   format: ExportFormat;
@@ -146,6 +175,31 @@ interface BuildTarget {
   windowConfig?: Omit<RpgMakerWindowJobConfig, "name" | "outDir" | "baseDir">;
   /** Phase 32: kind="rpgmaker-sv-actor" 時の設定。 */
   svConfig?: Omit<RpgMakerSvActorJobConfig, "name" | "outDir" | "baseDir">;
+  /** Phase 33: kind="rpgmaker-tileset" 時の data/Tilesets.json 出力・MZ プロジェクト非破壊パッチ設定。 */
+  tilesetJson?: boolean;
+  tilesetId?: number;
+  tilesetMode?: 0 | 1;
+  tilesetNote?: string;
+  patchMzProject?: string;
+  initMzDb?: boolean;
+  /** Phase 33: kind="rpgmaker-weapons" 時の設定。 */
+  weaponEntries?: readonly RpgMakerWeaponEntryConfig[];
+  weaponCellW?: number;
+  weaponCellH?: number;
+  flipX?: boolean;
+  /** Phase 33: kind="rpgmaker-states" / "rpgmaker-balloon" 時の設定。 */
+  rowAnimEntries?: readonly RpgMakerRowAnimEntryConfig[];
+  rowAnimCellSize?: number;
+  minRows?: number;
+  /** Phase 33: kind="rpgmaker-enemies" 時の設定。 */
+  enemyEntries?: readonly RpgMakerEnemyEntryConfig[];
+  enemyView?: RpgMakerEnemyView;
+  targetHeight?: number;
+  trim?: boolean;
+  padPx?: number;
+  shadow?: boolean;
+  /** Phase 33: kind="rpgmaker-battleback" 時の設定。 */
+  battlebackConfig?: Omit<RpgMakerBattlebackJobConfig, "name" | "outDir" | "baseDir">;
 }
 
 interface BuildConfig {
@@ -185,6 +239,12 @@ function collectTargetInputs(t: BuildTarget): string[] {
   if (t.kind === "rpgmaker-faces" && t.faceEntries) return collectRpgMakerFaceInputPaths(t.faceEntries);
   if (t.kind === "rpgmaker-window" && t.windowConfig) return collectRpgMakerWindowInputPaths(t.windowConfig);
   if (t.kind === "rpgmaker-sv-actor" && t.svConfig) return collectRpgMakerSvActorInputPaths(t.svConfig);
+  if (t.kind === "rpgmaker-weapons" && t.weaponEntries) return collectRpgMakerWeaponInputPaths(t.weaponEntries);
+  if ((t.kind === "rpgmaker-states" || t.kind === "rpgmaker-balloon") && t.rowAnimEntries) {
+    return collectRpgMakerRowAnimInputPaths(t.rowAnimEntries, t.basePngPath);
+  }
+  if (t.kind === "rpgmaker-enemies" && t.enemyEntries) return collectRpgMakerEnemyInputPaths(t.enemyEntries);
+  if (t.kind === "rpgmaker-battleback" && t.battlebackConfig) return collectBattlebackInputPaths(t.battlebackConfig.file);
   return t.inputs;
 }
 
@@ -225,10 +285,15 @@ function parseBuildConfig(configPath: string): BuildConfig {
         raw.kind !== "rpgmaker-icons" &&
         raw.kind !== "rpgmaker-faces" &&
         raw.kind !== "rpgmaker-window" &&
-        raw.kind !== "rpgmaker-sv-actor"
+        raw.kind !== "rpgmaker-sv-actor" &&
+        raw.kind !== "rpgmaker-weapons" &&
+        raw.kind !== "rpgmaker-states" &&
+        raw.kind !== "rpgmaker-balloon" &&
+        raw.kind !== "rpgmaker-enemies" &&
+        raw.kind !== "rpgmaker-battleback"
       ) {
         throw new Error(
-          `targets[${idx}].kind "${String(raw.kind)}" は無効です（export / pack / rpgmaker-tileset / rpgmaker-characters / rpgmaker-icons / rpgmaker-faces / rpgmaker-window / rpgmaker-sv-actor のいずれかを指定してください）。`,
+          `targets[${idx}].kind "${String(raw.kind)}" は無効です（export / pack / rpgmaker-tileset / rpgmaker-characters / rpgmaker-icons / rpgmaker-faces / rpgmaker-window / rpgmaker-sv-actor / rpgmaker-weapons / rpgmaker-states / rpgmaker-balloon / rpgmaker-enemies / rpgmaker-battleback のいずれかを指定してください）。`,
         );
       }
       kind = raw.kind;
@@ -304,6 +369,26 @@ function parseBuildConfig(configPath: string): BuildConfig {
     let frame: number | undefined;
     let windowConfig: Omit<RpgMakerWindowJobConfig, "name" | "outDir" | "baseDir"> | undefined;
     let svConfig: Omit<RpgMakerSvActorJobConfig, "name" | "outDir" | "baseDir"> | undefined;
+    let tilesetJson: boolean | undefined;
+    let tilesetId: number | undefined;
+    let tilesetMode: 0 | 1 | undefined;
+    let tilesetNote: string | undefined;
+    let patchMzProject: string | undefined;
+    let initMzDb: boolean | undefined;
+    let weaponEntries: RpgMakerWeaponEntryConfig[] | undefined;
+    let weaponCellW: number | undefined;
+    let weaponCellH: number | undefined;
+    let flipX: boolean | undefined;
+    let rowAnimEntries: RpgMakerRowAnimEntryConfig[] | undefined;
+    let rowAnimCellSize: number | undefined;
+    let minRows: number | undefined;
+    let enemyEntries: RpgMakerEnemyEntryConfig[] | undefined;
+    let enemyView: RpgMakerEnemyView | undefined;
+    let targetHeight: number | undefined;
+    let trim: boolean | undefined;
+    let padPx: number | undefined;
+    let shadow: boolean | undefined;
+    let battlebackConfig: Omit<RpgMakerBattlebackJobConfig, "name" | "outDir" | "baseDir"> | undefined;
     let inputs: string[] = [];
 
     if (kind === "rpgmaker-tileset") {
@@ -318,12 +403,45 @@ function parseBuildConfig(configPath: string): BuildConfig {
             `targets[${idx}].sheets: 未知のシート種別 "${sk}" です（使用可能: ${RPGMAKER_SHEET_KINDS.join(", ")}）。`,
           );
         }
+        if (sheets[up] !== undefined) {
+          throw new Error(`targets[${idx}].sheets: シート種別 "${up}" が大文字・小文字違いで重複定義されています。`);
+        }
         sheets[up] = parseRpgMakerSheetEntries(sv, baseDir, `targets[${idx}].sheets.${sk}`, up);
       }
       if (Object.keys(sheets).length === 0) {
         throw new Error(`targets[${idx}].sheets に 1 つ以上のシート定義を書いてください。`);
       }
       tileSize = tileSize ?? 48;
+      if (raw.tilesetJson !== undefined) {
+        if (typeof raw.tilesetJson !== "boolean") throw new Error(`targets[${idx}].tilesetJson は true / false で指定してください。`);
+        tilesetJson = raw.tilesetJson;
+      }
+      if (raw.tilesetId !== undefined) {
+        if (typeof raw.tilesetId !== "number" || !Number.isInteger(raw.tilesetId) || raw.tilesetId < 1 || raw.tilesetId > 9999) {
+          throw new Error(`targets[${idx}].tilesetId は 1〜9999 の整数で指定してください。`);
+        }
+        tilesetId = raw.tilesetId;
+      }
+      if (raw.tilesetMode !== undefined) {
+        if (raw.tilesetMode !== 0 && raw.tilesetMode !== 1) {
+          throw new Error(`targets[${idx}].tilesetMode は 0（フィールド）または 1（エリア）で指定してください。`);
+        }
+        tilesetMode = raw.tilesetMode;
+      }
+      if (raw.tilesetNote !== undefined) {
+        if (typeof raw.tilesetNote !== "string") throw new Error(`targets[${idx}].tilesetNote は文字列で指定してください。`);
+        tilesetNote = raw.tilesetNote;
+      }
+      if (raw.patchMzProject !== undefined) {
+        if (typeof raw.patchMzProject !== "string" || !raw.patchMzProject.trim()) {
+          throw new Error(`targets[${idx}].patchMzProject は空でないプロジェクトパスを指定してください。`);
+        }
+        patchMzProject = resolve(baseDir, raw.patchMzProject.trim());
+      }
+      if (raw.initMzDb !== undefined) {
+        if (typeof raw.initMzDb !== "boolean") throw new Error(`targets[${idx}].initMzDb は true / false で指定してください。`);
+        initMzDb = raw.initMzDb;
+      }
     } else if (kind === "rpgmaker-characters") {
       charEntries = parseRpgMakerCharEntries(raw.entries ?? raw.inputs, baseDir, `targets[${idx}].entries`);
       if (charEntries.length === 0) {
@@ -442,6 +560,146 @@ function parseBuildConfig(configPath: string): BuildConfig {
         allVariants: allVariantsFlag,
         ...(lookVal ? { lookOverride: lookVal } : {}),
       };
+    } else if (kind === "rpgmaker-weapons") {
+      weaponEntries = parseRpgMakerWeaponEntries(raw.entries ?? raw.inputs, baseDir, `targets[${idx}].entries`);
+      if (raw.cellW !== undefined) {
+        if (typeof raw.cellW !== "number" || !Number.isInteger(raw.cellW) || raw.cellW < 16 || raw.cellW > 512) {
+          throw new Error(`targets[${idx}].cellW は 16〜512 の整数で指定してください。`);
+        }
+        weaponCellW = raw.cellW;
+      }
+      if (raw.cellH !== undefined) {
+        if (typeof raw.cellH !== "number" || !Number.isInteger(raw.cellH) || raw.cellH < 16 || raw.cellH > 512) {
+          throw new Error(`targets[${idx}].cellH は 16〜512 の整数で指定してください。`);
+        }
+        weaponCellH = raw.cellH;
+      }
+      if (raw.flipX !== undefined) {
+        if (typeof raw.flipX !== "boolean") throw new Error(`targets[${idx}].flipX は true / false で指定してください。`);
+        flipX = raw.flipX;
+      }
+    } else if (kind === "rpgmaker-states" || kind === "rpgmaker-balloon") {
+      rowAnimEntries = parseRpgMakerRowAnimEntries(raw.entries ?? raw.inputs, baseDir, `targets[${idx}].entries`);
+      if (raw.cellSize !== undefined) {
+        if (typeof raw.cellSize !== "number" || !Number.isInteger(raw.cellSize) || raw.cellSize < 16 || raw.cellSize > 256) {
+          throw new Error(`targets[${idx}].cellSize は 16〜256 の整数で指定してください。`);
+        }
+        rowAnimCellSize = raw.cellSize;
+      }
+      if (raw.minRows !== undefined) {
+        if (typeof raw.minRows !== "number" || !Number.isInteger(raw.minRows) || raw.minRows < 1 || raw.minRows > 256) {
+          throw new Error(`targets[${idx}].minRows は 1〜256 の整数で指定してください。`);
+        }
+        minRows = raw.minRows;
+      }
+      if (raw.base !== undefined) {
+        if (typeof raw.base !== "string" || !raw.base.trim()) {
+          throw new Error(`targets[${idx}].base は空でない PNG パスを指定してください。`);
+        }
+        basePngPath = resolve(baseDir, raw.base.trim());
+      }
+      if (raw.allowOverwriteBase !== undefined) {
+        if (typeof raw.allowOverwriteBase !== "boolean") {
+          throw new Error(`targets[${idx}].allowOverwriteBase は true / false で指定してください。`);
+        }
+        allowOverwriteBase = raw.allowOverwriteBase;
+      }
+    } else if (kind === "rpgmaker-enemies") {
+      enemyEntries = parseRpgMakerEnemyEntries(raw.entries ?? raw.inputs, baseDir, `targets[${idx}].entries`);
+      if (raw.view !== undefined) {
+        if (raw.view !== "front" && raw.view !== "sv") {
+          throw new Error(`targets[${idx}].view "${String(raw.view)}" は front / sv のいずれかを指定してください。`);
+        }
+        enemyView = raw.view;
+      } else {
+        enemyView = "front";
+      }
+      if (raw.targetHeight !== undefined) {
+        if (typeof raw.targetHeight !== "number" || !Number.isInteger(raw.targetHeight) || raw.targetHeight < 16 || raw.targetHeight > 1024) {
+          throw new Error(`targets[${idx}].targetHeight は 16〜1024 の整数で指定してください。`);
+        }
+        targetHeight = raw.targetHeight;
+      }
+      if (raw.trim !== undefined) {
+        if (typeof raw.trim !== "boolean") throw new Error(`targets[${idx}].trim は true / false で指定してください。`);
+        trim = raw.trim;
+      }
+      if (raw.padPx !== undefined) {
+        if (typeof raw.padPx !== "number" || !Number.isInteger(raw.padPx) || raw.padPx < 0 || raw.padPx > 64) {
+          throw new Error(`targets[${idx}].padPx は 0〜64 の整数で指定してください。`);
+        }
+        padPx = raw.padPx;
+      }
+      if (raw.flipX !== undefined) {
+        if (typeof raw.flipX !== "boolean") throw new Error(`targets[${idx}].flipX は true / false で指定してください。`);
+        flipX = raw.flipX;
+      }
+      if (raw.shadow !== undefined) {
+        if (typeof raw.shadow !== "boolean") throw new Error(`targets[${idx}].shadow は true / false で指定してください。`);
+        shadow = raw.shadow;
+      }
+    } else if (kind === "rpgmaker-battleback") {
+      if (typeof raw.file !== "string" || !raw.file.trim()) {
+        throw new Error(`targets[${idx}] (kind="rpgmaker-battleback") には "file" を指定してください。`);
+      }
+      let layer: RpgMakerBattlebackLayer = 1;
+      if (raw.layer !== undefined) {
+        if (raw.layer !== 1 && raw.layer !== 2) throw new Error(`targets[${idx}].layer は 1 または 2 で指定してください。`);
+        layer = raw.layer;
+      }
+      let bbW: number | undefined;
+      let bbH: number | undefined;
+      if (raw.width !== undefined) {
+        if (typeof raw.width !== "number" || !Number.isInteger(raw.width) || raw.width < 64 || raw.width > 2048) {
+          throw new Error(`targets[${idx}].width は 64〜2048 の整数で指定してください。`);
+        }
+        bbW = raw.width;
+      }
+      if (raw.height !== undefined) {
+        if (typeof raw.height !== "number" || !Number.isInteger(raw.height) || raw.height < 64 || raw.height > 2048) {
+          throw new Error(`targets[${idx}].height は 64〜2048 の整数で指定してください。`);
+        }
+        bbH = raw.height;
+      }
+      let fitVal: RpgMakerBattlebackFit | undefined;
+      if (raw.fit !== undefined) {
+        if (raw.fit !== "cover" && raw.fit !== "contain" && raw.fit !== "tile") {
+          throw new Error(`targets[${idx}].fit は cover / contain / tile のいずれかを指定してください。`);
+        }
+        fitVal = raw.fit;
+      }
+      let presetVal: SceneLightingPreset | undefined;
+      if (raw.scenePreset !== undefined) {
+        if (typeof raw.scenePreset !== "string" || !isSceneLightingPreset(raw.scenePreset)) {
+          throw new Error(`targets[${idx}].scenePreset "${String(raw.scenePreset)}" は無効です。`);
+        }
+        presetVal = raw.scenePreset;
+      }
+      if (raw.bgColor !== undefined) {
+        if (typeof raw.bgColor !== "string" || !parseRpgMakerHexColor(raw.bgColor)) {
+          throw new Error(`targets[${idx}].bgColor "${String(raw.bgColor)}" は #RRGGBB 形式で指定してください。`);
+        }
+        bgColor = raw.bgColor;
+      }
+      if (raw.frame !== undefined) {
+        if (typeof raw.frame !== "number" || !Number.isInteger(raw.frame) || raw.frame < 0) {
+          throw new Error(`targets[${idx}].frame は 0 以上の整数で指定してください。`);
+        }
+        frame = raw.frame;
+      }
+      battlebackConfig = {
+        file: resolve(baseDir, raw.file.trim()),
+        layer,
+        ...(bbW !== undefined ? { width: bbW } : {}),
+        ...(bbH !== undefined ? { height: bbH } : {}),
+        ...(scale !== undefined ? { scale } : {}),
+        ...(fitVal ? { fit: fitVal } : {}),
+        ...(bgColor ? { bgColor } : {}),
+        ...(typeof raw.clip === "string" ? { clip: raw.clip } : {}),
+        ...(typeof raw.variant === "string" ? { variant: raw.variant } : {}),
+        ...(frame !== undefined ? { frame } : {}),
+        ...(presetVal ? { scenePreset: presetVal } : {}),
+      };
     } else {
       if (!Array.isArray(raw.inputs) || raw.inputs.length === 0 || !raw.inputs.every((x): x is string => typeof x === "string")) {
         throw new Error(`targets[${idx}].inputs にはパスの配列を書いてください。`);
@@ -455,7 +713,12 @@ function parseBuildConfig(configPath: string): BuildConfig {
       kind === "rpgmaker-icons" ||
       kind === "rpgmaker-faces" ||
       kind === "rpgmaker-window" ||
-      kind === "rpgmaker-sv-actor";
+      kind === "rpgmaker-sv-actor" ||
+      kind === "rpgmaker-weapons" ||
+      kind === "rpgmaker-states" ||
+      kind === "rpgmaker-balloon" ||
+      kind === "rpgmaker-enemies" ||
+      kind === "rpgmaker-battleback";
     const fmt = typeof raw.format === "string" && (EXPORT_FORMATS as readonly string[]).includes(raw.format)
       ? (raw.format as ExportFormat)
       : kind === "pack"
@@ -473,7 +736,18 @@ function parseBuildConfig(configPath: string): BuildConfig {
       typeof raw.codegen === "string" && (CODEGEN_TARGETS as readonly string[]).includes(raw.codegen)
         ? (raw.codegen as CodegenTarget)
         : null;
-    const defaultAtlas = kind === "rpgmaker-icons" ? "IconSet" : kind === "rpgmaker-window" ? "Window" : name;
+    const defaultAtlas =
+      kind === "rpgmaker-icons"
+        ? "IconSet"
+        : kind === "rpgmaker-window"
+          ? "Window"
+          : kind === "rpgmaker-weapons"
+            ? "Weapons"
+            : kind === "rpgmaker-states"
+              ? "States"
+              : kind === "rpgmaker-balloon"
+                ? "Balloon"
+                : name;
     return {
       name,
       kind,
@@ -513,6 +787,26 @@ function parseBuildConfig(configPath: string): BuildConfig {
       ...(frame !== undefined ? { frame } : {}),
       ...(windowConfig ? { windowConfig } : {}),
       ...(svConfig ? { svConfig } : {}),
+      ...(tilesetJson ? { tilesetJson: true } : {}),
+      ...(tilesetId !== undefined ? { tilesetId } : {}),
+      ...(tilesetMode !== undefined ? { tilesetMode } : {}),
+      ...(tilesetNote !== undefined ? { tilesetNote } : {}),
+      ...(patchMzProject ? { patchMzProject } : {}),
+      ...(initMzDb ? { initMzDb: true } : {}),
+      ...(weaponEntries ? { weaponEntries } : {}),
+      ...(weaponCellW !== undefined ? { weaponCellW } : {}),
+      ...(weaponCellH !== undefined ? { weaponCellH } : {}),
+      ...(flipX !== undefined ? { flipX } : {}),
+      ...(rowAnimEntries ? { rowAnimEntries } : {}),
+      ...(rowAnimCellSize !== undefined ? { rowAnimCellSize } : {}),
+      ...(minRows !== undefined ? { minRows } : {}),
+      ...(enemyEntries ? { enemyEntries } : {}),
+      ...(enemyView ? { enemyView } : {}),
+      ...(targetHeight !== undefined ? { targetHeight } : {}),
+      ...(trim !== undefined ? { trim } : {}),
+      ...(padPx !== undefined ? { padPx } : {}),
+      ...(shadow !== undefined ? { shadow } : {}),
+      ...(battlebackConfig ? { battlebackConfig } : {}),
     };
   });
 
@@ -877,6 +1171,9 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
     reservedOutputs.set(key, owner);
   };
 
+  const patchedMzDbPaths = new Set<string>();
+  const patchedMzSheetSlots = new Set<string>();
+
   for (const t of active) {
     if (t.manifest) {
       reserveOutput(resolve(t.out, t.manifest), `${t.name}:manifest`);
@@ -887,7 +1184,45 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         : join(t.out, defaultCodegenFileName(t.codegen, t.kind === "export" ? undefined : t.atlas));
       reserveOutput(cgPath, `${t.name}:codegen`);
     }
-    if (t.kind === "rpgmaker-window") {
+    if (t.kind === "rpgmaker-tileset") {
+      const stem = validateRpgMakerFileStem(t.atlas || t.name, `targets[${t.name}].atlas`);
+      const declaredKinds = RPGMAKER_SHEET_KINDS.filter((k) => {
+        const list = t.sheets?.[k];
+        return Array.isArray(list) && list.length > 0;
+      });
+      for (const k of declaredKinds) {
+        for (const f of [`${stem}_${k}.png`, `${stem}_${k}.rpgmaker.json`, `${stem}_${k}.sim.contact.png`, `${stem}_${k}.sim.contact.light.png`]) {
+          reserveOutput(join(t.out, f), t.name);
+        }
+      }
+      if (t.tilesetJson || t.patchMzProject) {
+        reserveOutput(join(t.out, `${stem}.tileset.json`), t.name);
+      }
+      if (t.patchMzProject) {
+        const dbPath = join(resolve(t.patchMzProject), "data", "Tilesets.json");
+        const dbKey = normalizeBuildPathKey(dbPath);
+        if (protectedInputKeys.has(dbKey)) {
+          throw new Error(`ターゲット "${t.name}": パッチ対象 "${dbPath}" が設定ファイルまたは入力ファイルと衝突しています。`);
+        }
+        const existingOwner = reservedOutputs.get(dbKey);
+        if (existingOwner) {
+          throw new Error(
+            `ターゲット "${t.name}": MZ データベース "${dbPath}" が別出力（"${existingOwner}"）と衝突しています。manifest / codegen 出力先を変更してください。`,
+          );
+        }
+        patchedMzDbPaths.add(dbKey);
+        const idTag = t.tilesetId !== undefined ? `id:${t.tilesetId}` : `name:${stem}`;
+        for (const k of declaredKinds) {
+          const slotKey = `${dbKey}|${idTag}|${k}`;
+          if (patchedMzSheetSlots.has(slotKey)) {
+            throw new Error(
+              `ターゲット "${t.name}": 同一 MZ データベース（${dbPath}）の同一タイルセット（${idTag}）・シート ${k} に対するパッチが複数ターゲット間で衝突しています。`,
+            );
+          }
+          patchedMzSheetSlots.add(slotKey);
+        }
+      }
+    } else if (t.kind === "rpgmaker-window") {
       const stem = validateRpgMakerFileStem(t.atlas || "Window", `targets[${t.name}].atlas`);
       for (const f of [`${stem}.png`, `${stem}.window.json`, `${stem}.contact.png`, `${stem}.contact.light.png`]) {
         reserveOutput(join(t.out, f), t.name);
@@ -918,6 +1253,35 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           reserveOutput(join(t.out, f), t.name);
         }
       }
+    } else if (t.kind === "rpgmaker-states" || t.kind === "rpgmaker-balloon") {
+      const defStem = t.kind === "rpgmaker-states" ? "States" : "Balloon";
+      const ext = t.kind === "rpgmaker-states" ? "states" : "balloon";
+      const stem = validateRpgMakerFileStem(t.atlas || defStem, `targets[${t.name}].atlas`);
+      for (const f of [`${stem}.png`, `${stem}.${ext}.json`, `${stem}.contact.png`, `${stem}.contact.light.png`]) {
+        reserveOutput(join(t.out, f), t.name);
+      }
+    } else if (t.kind === "rpgmaker-battleback" && t.battlebackConfig) {
+      const stem = validateRpgMakerFileStem(t.atlas || stripExt(t.battlebackConfig.file), `targets[${t.name}].atlas`);
+      for (const f of [`${stem}.png`, `${stem}.battleback.json`, `${stem}.contact.png`, `${stem}.contact.light.png`]) {
+        reserveOutput(join(t.out, f), t.name);
+      }
+    } else if (t.kind === "rpgmaker-weapons") {
+      for (const p of predictRpgMakerWeaponOutputPaths(t.atlas || "Weapons", t.out, t.weaponEntries ?? [], t.allVariants)) {
+        reserveOutput(p, t.name);
+      }
+    } else if (t.kind === "rpgmaker-enemies") {
+      for (const p of predictRpgMakerEnemyOutputPaths(t.atlas, t.enemyView ?? "front", t.out, t.enemyEntries ?? [], t.allVariants)) {
+        reserveOutput(p, t.name);
+      }
+    }
+  }
+  // 後続ターゲットの manifest/codegen が先行ターゲットの patchMzProject DB パスを潰すケースも検出する
+  for (const dbKey of patchedMzDbPaths) {
+    const owner = reservedOutputs.get(dbKey);
+    if (owner) {
+      throw new Error(
+        `MZ データベースパスが別出力（"${owner}"）と衝突しています。manifest / codegen または出力先を分けてください。`,
+      );
     }
   }
 
@@ -930,7 +1294,15 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         ...(target.scale !== undefined ? { defaultScale: target.scale } : {}),
         defaultAllVariants: target.allVariants,
         baseDir: config.baseDir,
+        configFilePath: config.configPath,
+        strict,
         sheets: target.sheets ?? {},
+        ...(target.tilesetJson ? { tilesetJson: true } : {}),
+        ...(target.tilesetId !== undefined ? { tilesetId: target.tilesetId } : {}),
+        ...(target.tilesetMode !== undefined ? { tilesetMode: target.tilesetMode } : {}),
+        ...(target.tilesetNote !== undefined ? { tilesetNote: target.tilesetNote } : {}),
+        ...(target.patchMzProject ? { patchMzProject: target.patchMzProject } : {}),
+        ...(target.initMzDb ? { initMzDb: true } : {}),
       });
       for (const s of res.sheets) {
         process.stdout.write(
@@ -939,6 +1311,11 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         for (const w of s.warnings) {
           process.stdout.write(`  WARN: ${w}\n`);
         }
+      }
+      if (res.patchedTilesetsJsonPath) {
+        process.stdout.write(
+          `[rpgmaker-tileset:${target.name}] MZ DB 更新 -> ${res.patchedTilesetsJsonPath} (id=${res.patchedTilesetId}, flags=${res.updatedTileFlagCount})\n`,
+        );
       }
       if (target.manifest || target.codegen) {
         const tsEntries: ExportManifestEntry[] = res.sheets.map((s) => ({
@@ -1230,6 +1607,199 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
       if (strict && res.warnings.length > 0) {
         throw new Error(`ターゲット "${target.name}" で警告 ${res.warnings.length} 件が発生しました（--strict）。`);
       }
+    } else if (target.kind === "rpgmaker-weapons") {
+      const res = runRpgMakerWeaponsJob({
+        name: target.atlas,
+        outDir: target.out,
+        baseDir: config.baseDir,
+        configFilePath: config.configPath,
+        entries: target.weaponEntries ?? [],
+        ...(target.weaponCellW !== undefined ? { cellW: target.weaponCellW } : {}),
+        ...(target.weaponCellH !== undefined ? { cellH: target.weaponCellH } : {}),
+        ...(target.scale !== undefined ? { scale: target.scale } : {}),
+        ...(target.align ? { align: target.align } : {}),
+        ...(target.flipX !== undefined ? { flipX: target.flipX } : {}),
+        allVariants: target.allVariants,
+        strict,
+      });
+      for (const p of res.pages) {
+        process.stdout.write(
+          `[rpgmaker-weapons:${target.name}] ${basename(p.pngPath)} (${p.width}x${p.height}, ${p.count} 武器)\n`,
+        );
+      }
+      for (const w of res.warnings) process.stdout.write(`  WARN: ${w}\n`);
+      if (target.manifest || target.codegen) {
+        const wEntries: ExportManifestEntry[] = res.pages.map((p) => ({
+          name: basename(p.pngPath, ".png"),
+          source: relative(config.baseDir, config.configPath).replace(/\\/g, "/"),
+          image: basename(p.pngPath),
+          data: basename(res.jsonPath),
+          size: [p.width, p.height],
+          frameSize: res.cellSize,
+          frames: 36,
+          fps: 8,
+          loop: false,
+          tile: false,
+          anchor: [Math.floor(res.cellSize[0] / 2), Math.floor(res.cellSize[1] / 2)],
+        }));
+        if (target.manifest) {
+          const mPath = resolve(target.out, target.manifest);
+          mkdirSync(dirname(mPath), { recursive: true });
+          writeFileSync(mPath, buildManifestJson(wEntries, "rpgmaker", target.atlas), "utf8");
+        }
+        if (target.codegen) {
+          const gd = findGodotProject(target.out);
+          const code = generateCatalogCode(target.codegen, wEntries, { format: "rpgmaker", atlas: target.atlas, resDir: gd?.resDir ?? null });
+          const outCode = target.codegenOut
+            ? resolve(target.out, target.codegenOut)
+            : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
+          mkdirSync(dirname(outCode), { recursive: true });
+          writeFileSync(outCode, code, "utf8");
+        }
+      }
+    } else if (target.kind === "rpgmaker-states" || target.kind === "rpgmaker-balloon") {
+      const rowKind = target.kind === "rpgmaker-states" ? "states" : "balloon";
+      const res = runRpgMakerRowAnimJob({
+        kind: rowKind,
+        name: target.atlas,
+        outDir: target.out,
+        baseDir: config.baseDir,
+        configFilePath: config.configPath,
+        entries: target.rowAnimEntries ?? [],
+        ...(target.rowAnimCellSize !== undefined ? { cellSize: target.rowAnimCellSize } : {}),
+        ...(target.minRows !== undefined ? { minRows: target.minRows } : {}),
+        ...(target.scale !== undefined ? { scale: target.scale } : {}),
+        ...(target.align ? { align: target.align } : {}),
+        ...(target.basePngPath ? { basePngPath: target.basePngPath } : {}),
+        ...(target.allowOverwriteBase ? { allowOverwriteBase: true } : {}),
+        allVariants: target.allVariants,
+        strict,
+      });
+      process.stdout.write(
+        `[${target.kind}:${target.name}] ${basename(res.pngPath)} (${res.width}x${res.height}, cell=${res.cellSize}px, ${res.count}/${res.rows} 行)\n`,
+      );
+      for (const w of res.warnings) process.stdout.write(`  WARN: ${w}\n`);
+      if (target.manifest || target.codegen) {
+        const rowEntry: ExportManifestEntry = {
+          name: res.name,
+          source: relative(config.baseDir, config.configPath).replace(/\\/g, "/"),
+          image: basename(res.pngPath),
+          data: basename(res.jsonPath),
+          size: [res.width, res.height],
+          frameSize: [res.cellSize, res.cellSize],
+          frames: res.rows * 8,
+          fps: 8,
+          loop: true,
+          tile: false,
+          anchor: [Math.floor(res.cellSize / 2), Math.floor(res.cellSize / 2)],
+        };
+        if (target.manifest) {
+          const mPath = resolve(target.out, target.manifest);
+          mkdirSync(dirname(mPath), { recursive: true });
+          writeFileSync(mPath, buildManifestJson([rowEntry], "rpgmaker", target.atlas), "utf8");
+        }
+        if (target.codegen) {
+          const gd = findGodotProject(target.out);
+          const code = generateCatalogCode(target.codegen, [rowEntry], { format: "rpgmaker", atlas: target.atlas, resDir: gd?.resDir ?? null });
+          const outCode = target.codegenOut
+            ? resolve(target.out, target.codegenOut)
+            : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
+          mkdirSync(dirname(outCode), { recursive: true });
+          writeFileSync(outCode, code, "utf8");
+        }
+      }
+    } else if (target.kind === "rpgmaker-enemies") {
+      const res = runRpgMakerEnemiesJob({
+        name: target.atlas,
+        outDir: target.out,
+        baseDir: config.baseDir,
+        configFilePath: config.configPath,
+        view: target.enemyView ?? "front",
+        entries: target.enemyEntries ?? [],
+        ...(target.scale !== undefined ? { scale: target.scale } : {}),
+        ...(target.targetHeight !== undefined ? { targetHeight: target.targetHeight } : {}),
+        ...(target.trim !== undefined ? { trim: target.trim } : {}),
+        ...(target.padPx !== undefined ? { padPx: target.padPx } : {}),
+        ...(target.flipX !== undefined ? { flipX: target.flipX } : {}),
+        ...(target.shadow !== undefined ? { shadow: target.shadow } : {}),
+        allVariants: target.allVariants,
+        strict,
+      });
+      process.stdout.write(
+        `[rpgmaker-enemies:${target.name}] ${res.enemies.length} 体 -> ${target.out} (${res.folder})\n`,
+      );
+      for (const w of res.warnings) process.stdout.write(`  WARN: ${w}\n`);
+      if (target.manifest || target.codegen) {
+        const eEntries: ExportManifestEntry[] = res.enemies.map((e) => ({
+          name: e.name,
+          source: relative(config.baseDir, config.configPath).replace(/\\/g, "/"),
+          image: basename(e.pngPath),
+          data: basename(res.jsonPath),
+          size: [e.width, e.height],
+          frameSize: [e.width, e.height],
+          frames: 1,
+          fps: 1,
+          loop: false,
+          tile: false,
+          anchor: [Math.floor(e.width / 2), e.height],
+        }));
+        if (target.manifest) {
+          const mPath = resolve(target.out, target.manifest);
+          mkdirSync(dirname(mPath), { recursive: true });
+          writeFileSync(mPath, buildManifestJson(eEntries, "rpgmaker", target.atlas), "utf8");
+        }
+        if (target.codegen) {
+          const gd = findGodotProject(target.out);
+          const code = generateCatalogCode(target.codegen, eEntries, { format: "rpgmaker", atlas: target.atlas, resDir: gd?.resDir ?? null });
+          const outCode = target.codegenOut
+            ? resolve(target.out, target.codegenOut)
+            : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
+          mkdirSync(dirname(outCode), { recursive: true });
+          writeFileSync(outCode, code, "utf8");
+        }
+      }
+    } else if (target.kind === "rpgmaker-battleback" && target.battlebackConfig) {
+      const res = runRpgMakerBattlebackJob({
+        ...target.battlebackConfig,
+        name: target.atlas,
+        outDir: target.out,
+        baseDir: config.baseDir,
+        configFilePath: config.configPath,
+        strict,
+      });
+      process.stdout.write(
+        `[rpgmaker-battleback:${target.name}] ${basename(res.pngPath)} (${res.width}x${res.height}, ${res.scale}x, fit=${res.fit}, ${res.folder})\n`,
+      );
+      for (const w of res.warnings) process.stdout.write(`  WARN: ${w}\n`);
+      if (target.manifest || target.codegen) {
+        const bbEntry: ExportManifestEntry = {
+          name: res.name,
+          source: relative(config.baseDir, target.battlebackConfig.file).replace(/\\/g, "/"),
+          image: basename(res.pngPath),
+          data: basename(res.jsonPath),
+          size: [res.width, res.height],
+          frameSize: [res.width, res.height],
+          frames: 1,
+          fps: 1,
+          loop: false,
+          tile: res.fit === "tile",
+          anchor: [Math.floor(res.width / 2), Math.floor(res.height / 2)],
+        };
+        if (target.manifest) {
+          const mPath = resolve(target.out, target.manifest);
+          mkdirSync(dirname(mPath), { recursive: true });
+          writeFileSync(mPath, buildManifestJson([bbEntry], "rpgmaker", target.atlas), "utf8");
+        }
+        if (target.codegen) {
+          const gd = findGodotProject(target.out);
+          const code = generateCatalogCode(target.codegen, [bbEntry], { format: "rpgmaker", atlas: target.atlas, resDir: gd?.resDir ?? null });
+          const outCode = target.codegenOut
+            ? resolve(target.out, target.codegenOut)
+            : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
+          mkdirSync(dirname(outCode), { recursive: true });
+          writeFileSync(outCode, code, "utf8");
+        }
+      }
     } else if (target.kind === "pack") {
       const res = runPack({
         inputs: target.inputs,
@@ -1321,6 +1891,9 @@ export async function cmdBuild(args: string[]): Promise<number> {
           : join(t.out, defaultCodegenFileName(t.codegen, t.kind === "export" ? undefined : t.atlas));
         genFiles.add(normalizeBuildPathKey(cgPath));
       }
+      if (t.patchMzProject) {
+        genFiles.add(normalizeBuildPathKey(join(resolve(t.patchMzProject), "data", "Tilesets.json")));
+      }
       const paths = collectTargetInputs(t);
       for (const inp of paths) {
         if (existsSync(inp)) {
@@ -1352,6 +1925,13 @@ export async function cmdBuild(args: string[]): Promise<number> {
       lower.endsWith(".faces.json") ||
       lower.endsWith(".window.json") ||
       lower.endsWith(".sv_actor.json") ||
+      lower.endsWith(".tileset.json") ||
+      lower.endsWith(".weapons.json") ||
+      lower.endsWith(".states.json") ||
+      lower.endsWith(".balloon.json") ||
+      lower.endsWith(".enemies.json") ||
+      lower.endsWith(".battleback.json") ||
+      lower.includes(".pxtmp.") ||
       lower.includes(".sim.contact") ||
       lower.endsWith(".contact.png") ||
       lower.endsWith(".contact.light.png") ||

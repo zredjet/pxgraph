@@ -9,8 +9,8 @@ AI（CLI 経由）と人間（GUI エディタ経由）が、同じグラフフ�
 
 ## 現在のフェーズ
 
-**Phase 32（RPG ツクール MZ Tier 3: `Window.png` 192×192 ウィンドウスキン `rpgmaker-window`・`img/sv_actors/` 9×6 サイドビュー戦闘キャラ `rpgmaker-sv-actor`・`render --rpg-window`・`build`/`mcp` 統合）** 実装・検証済み。
-Phase 0〜31 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE28_REPORT.md` / `docs/SPEC.md` 22 章参照）。
+**Phase 33（RPG ツクール MZ Tier 4: `Weapons1~3.png` / `States.png` / `Balloon.png` / `enemies`・`sv_enemies` / `battlebacks1~2`、`data/Tilesets.json` 8192 長通行フラグ生成＆原子的非破壊パッチ、MCP v4 全 27 ツール・AI スキル完全同期）** 実装・検証済み。
+Phase 0〜32 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `docs/SPEC.md` 末尾決定記録参照）。
 
 フェーズが進んだらこの節を書き換える。
 

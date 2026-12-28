@@ -79,6 +79,13 @@ import { cmdPresets } from "./presets";
 import { cmdPreview } from "./preview";
 import { cmdPrompt } from "./prompt";
 import { cmdRpgMakerSvActor, cmdRpgMakerWindow } from "./rpgmaker-tier3";
+import {
+  cmdRpgMakerBalloon,
+  cmdRpgMakerBattleback,
+  cmdRpgMakerEnemies,
+  cmdRpgMakerStates,
+  cmdRpgMakerWeapons,
+} from "./rpgmaker-tier4";
 import { cmdCheckWorld } from "./world";
 
 const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
@@ -104,9 +111,9 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
   pxgraph pack <inputs...> --out <dir> [--name <atlas>] [--format texturepacker|godot|aseprite|unity|rpgmaker|sheet] [--dedupe] [--padding <px>] [--pot] [--tile-size 48] [--scale <N>] [--all-clips] [--all-variants] [--manifest <file>] [--codegen ts|gd|cs]
       複数グラフを 1 枚のメガアトラスへ決定的パッキングする（重複排除・法線/自発光/光沢同期・カタログ生成・RPG ツクール B シート対応）。
   pxgraph build [pxgraph.config.json] [--target <name>] [--strict] [--watch]
-      プロジェクト設定ファイルに従って複数ターゲット（export / pack / rpgmaker-tileset / rpgmaker-characters / rpgmaker-icons / rpgmaker-faces / rpgmaker-window / rpgmaker-sv-actor）を一括ビルドする。
-  pxgraph rpgmaker-tiles (--sheet A1|A2|A3|A4|A5|B|C|D|E <files...> | --config <file.json>) [--tile-size 48] [--name <prefix>] [--out <dir>] [--scale <N>] [--align bottom-center|center|top-left] [--all-variants] [--water <f>] [--shore <f>] [--waterfall <f>] [--pair <top>:<wall>] [--top <f>] [--wall <f>] [--strict] [--json]
-      RPG ツクール MZ 規格（既定 48px）のタイルセットシート（A1〜A5・B〜E）と MZ 実機オートタイル結合シミュレーション確認シートを生成する。
+      プロジェクト設定ファイルに従って複数ターゲット（export / pack / rpgmaker-tileset / rpgmaker-characters / rpgmaker-icons / rpgmaker-faces / rpgmaker-window / rpgmaker-sv-actor / rpgmaker-weapons / rpgmaker-states / rpgmaker-balloon / rpgmaker-enemies / rpgmaker-battleback）を一括ビルドする。
+  pxgraph rpgmaker-tiles (--sheet A1|A2|A3|A4|A5|B|C|D|E <files...> | --config <file.json>) [--tile-size 48] [--name <prefix>] [--out <dir>] [--scale <N>] [--align bottom-center|center|top-left] [--all-variants] [--tileset-json] [--tileset-id <N>] [--tileset-mode 0|1] [--tileset-note <text>] [--patch-mz-project <dir>] [--init-db] [--water <f>] [--shore <f>] [--waterfall <f>] [--pair <top>:<wall>] [--top <f>] [--wall <f>] [--strict] [--json]
+      RPG ツクール MZ 規格（既定 48px）のタイルセットシート（A1〜A5・B〜E）と MZ 実機オートタイル結合シミュレーション確認シート、および data/Tilesets.json 通行フラグ・非破壊パッチを生成する。
   pxgraph rpgmaker-chars (<files...> | --config <file.json>) [--name <sheet>] [--out <dir>] [--object] [--object-anim loop|step4] [--tile-size 48] [--scale <N>] [--clip <name>] [--all-variants] [--look <era>] [--strict] [--json]
       最大 8 体のキャラクター（または '!' 付きオブジェクト）を RPG ツクール MZ 標準 8 キャラシート（12×8 コマ）へ結合する。
   pxgraph rpgmaker-icons (<files...> | --config <file.json>) [--name IconSet] [--out <dir>] [--icon-size 32] [--base <IconSet.png>] [--allow-overwrite] [--no-reserve-zero] [--start-index <N>] [--scale <N>] [--align center|bottom-center|top-left] [--all-variants] [--look <era>] [--strict] [--json]
@@ -117,6 +124,16 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
       RPG ツクール MZ の img/system/Window.png（192×192px ウィンドウスキン）を生成し、実機メッセージ／コマンドウィンドウのシミュレーション確認シートを出力する。
   pxgraph rpgmaker-sv-actor [<actor.px.json>] [--name Actor1_1] [--cell-size 64] [--scale <N>] [--direction left|right|down|up] [--flip-x] [--motion <name>=<clip|file>]... [--variant <v>] [--all-variants] [--out <dir>] [--config <file.json>] [--strict] [--json]
       RPG ツクール MZ の img/sv_actors/ サイドビュー戦闘キャラ（9×6 = 18 モーション × 3 コマ、列優先レイアウト）を自動クリップ割当＆補完で生成する。
+  pxgraph rpgmaker-weapons <files...> [--name Weapons] [--out <dir>] [--cell-size 96x64] [--scale <N>] [--align center|bottom-center|top-left] [--flip-x] [--all-variants] [--strict] [--json]
+      RPG ツクール MZ の img/system/Weapons1~3.png（576×384、96×64 セル、3 コマ × 12 武器/ページ）を生成する。
+  pxgraph rpgmaker-states <files...> [--name States] [--out <dir>] [--cell-size 96] [--rows <N>] [--base <States.png>] [--allow-overwrite-base] [--scale <N>] [--all-variants] [--strict] [--json]
+      RPG ツクール MZ の img/system/States.png（8 列 × N 行 @ 96×96）を生成・既存追記する。
+  pxgraph rpgmaker-balloon <files...> [--name Balloon] [--out <dir>] [--cell-size 48] [--rows <N>] [--base <Balloon.png>] [--allow-overwrite-base] [--scale <N>] [--all-variants] [--strict] [--json]
+      RPG ツクール MZ の img/system/Balloon.png（8 列 × N 行 @ 48×48）を生成・既存追記する。
+  pxgraph rpgmaker-enemies <files...> [--view front|sv] [--name <sheet>] [--out <dir>] [--scale <N>] [--target-height <px>] [--no-trim] [--pad <px>] [--flip-x] [--shadow] [--all-variants] [--strict] [--json]
+      RPG ツクール MZ の img/enemies/・img/sv_enemies/ 敵キャラ PNG と共通足元ライン確認シートを生成する。
+  pxgraph rpgmaker-battleback <file.px.json|scene.px.json> [--layer 1|2] [--name <stem>] [--out <dir>] [--size 1000x740] [--scale <N>] [--fit cover|contain|tile] [--bg #RRGGBB] [--preset day|sunset|twilight|midnight] [--strict] [--json]
+      RPG ツクール MZ の img/battlebacks1/・battlebacks2/（既定 1000×740、816×624 安全枠確認シート付き）を厳密整数拡大で生成する。
   pxgraph preview <inputs...> [--out <file.html>] [--title <text>]
       外部通信ゼロの自己完結 HTML ギャラリー＋インタラクティブタイル確認画面を生成する。
   pxgraph editor <file|dir> [--port <n>] [--no-open]
@@ -174,7 +191,7 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
   pxgraph ci-diff --base <git-ref> [--head <git-ref>] [--dir <dir>] [--out <dir>] [--md <report.md>]
       Git PR や 2 フォルダ間の全 *.px.json 視覚差分ボード・スコア増減・PR レビュー用 Markdown を自動生成する。
   pxgraph mcp
-      AI エージェント向けネイティブ Stdio JSON-RPC 2.0 MCP v3 サーバー（全 20 ツール＋3 リソース）を起動する。
+      AI エージェント向けネイティブ Stdio JSON-RPC 2.0 MCP v4 サーバー（全 27 ツール＋3 リソース）を起動する。
 
 render オプション:
   --out <dir>              出力先フォルダ（既定: out/<ファイル名>/）
@@ -2339,6 +2356,11 @@ async function main(): Promise<void> {
   else if (cmd === "rpgmaker-faces") code = cmdRpgMakerFaces(args.slice(1));
   else if (cmd === "rpgmaker-window") code = cmdRpgMakerWindow(args.slice(1));
   else if (cmd === "rpgmaker-sv-actor") code = cmdRpgMakerSvActor(args.slice(1));
+  else if (cmd === "rpgmaker-weapons") code = cmdRpgMakerWeapons(args.slice(1));
+  else if (cmd === "rpgmaker-states") code = cmdRpgMakerStates(args.slice(1));
+  else if (cmd === "rpgmaker-balloon") code = cmdRpgMakerBalloon(args.slice(1));
+  else if (cmd === "rpgmaker-enemies") code = cmdRpgMakerEnemies(args.slice(1));
+  else if (cmd === "rpgmaker-battleback") code = cmdRpgMakerBattleback(args.slice(1));
   else if (cmd === "preview") code = cmdPreview(args.slice(1));
   else if (cmd === "editor") code = await cmdEditor(args.slice(1));
   else if (cmd === "part") code = cmdPart(args.slice(1));
@@ -2385,6 +2407,11 @@ async function main(): Promise<void> {
       "rpgmaker-faces",
       "rpgmaker-window",
       "rpgmaker-sv-actor",
+      "rpgmaker-weapons",
+      "rpgmaker-states",
+      "rpgmaker-balloon",
+      "rpgmaker-enemies",
+      "rpgmaker-battleback",
       "preview",
       "editor",
       "part",

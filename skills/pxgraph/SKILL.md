@@ -66,7 +66,17 @@ pxgraph は、単一の JSON ノードグラフ（`*.px.json`）から、純粋 
 | `pxgraph check-world <dir> [--out <dir>] [--style <file>]` | フォルダ横断で光源・輪郭・共有スタイル一貫性を検査し、1:1 実寸比並べ比較シートを生成 |
 | `pxgraph trace <png> [--out <file>] [--frames N]` | 既存 PNG / 横並びストリップを編集可能な `*.px.json` へ逆変換 |
 | `pxgraph import-aseprite <file.aseprite> [--out <file>]` | `.aseprite` バイナリ（レイヤー合成・パレット・フレーム・タグ→`clips`）を `*.px.json` へ取り込む |
-| `pxgraph mcp` | ネイティブ Stdio MCP サーバー v3（全 20 ツール: `px_nodes` / `px_validate` / `px_render` / `px_score` / `px_critique` / `px_decompose` / `px_export_rom` / `px_ingest` / `px_prompt_pack` / `px_scene_inspect` / `px_set` / `px_diff` / `px_check_world` / `px_sweep` / `px_recolor` / `px_export` / `px_trace` / `px_import_fx` / `px_compose` / `px_optimize_tiles`＋3 リソース） |
+| `pxgraph rpgmaker-tiles` | RPG ツクール MZ 48px タイルセット（A1〜A5/B〜E）・`blob47`/`wall16` 変換・継ぎ目シミュレーション・`data/Tilesets.json` 通行フラグ生成＆`--patch-mz-project` 非破壊パッチ |
+| `pxgraph rpgmaker-chars` | 最大 8 体の 4 方向キャラまたは `!` オブジェクト（`step4` 宝箱/扉含む）を MZ 12×8 シートへ結合 |
+| `pxgraph rpgmaker-icons` | `img/system/IconSet.png`（16 列固定・既定 32px・index 0 透過保護・`--base` 非破壊追記）へパッキング |
+| `pxgraph rpgmaker-faces` | `img/faces/`（4×2 = 576×288 @ 144px）へ表情クリップ/バリアント展開付きでパッキング |
+| `pxgraph rpgmaker-window` | `img/system/Window.png`（192×192・6 テーマまたは `draw.nineSlice` 直接変換・WCAG コントラスト検査）を生成 |
+| `pxgraph rpgmaker-sv-actor` | `img/sv_actors/`（9×6 列優先・18 モーション × 3 コマ・自動クリップ割当＆補完）を生成 |
+| `pxgraph rpgmaker-weapons` | `img/system/Weapons1~3.png`（576×384・96×64 セル・3 コマ × 12 武器/ページ自動分割）を生成 |
+| `pxgraph rpgmaker-states` / `rpgmaker-balloon` | `img/system/States.png`（8 列 × N 行 @ 96px） / `Balloon.png`（8 列 × N 行 @ 48px）を生成・`--base` 非破壊追記 |
+| `pxgraph rpgmaker-enemies` | `img/enemies/`・`img/sv_enemies/` 敵キャラ（余白トリム・厳密整数拡大・足元影・SV 反転・共通ベースライン確認シート）を生成 |
+| `pxgraph rpgmaker-battleback` | `img/battlebacks1/2/`（既定 1000×740・816×624 安全枠付き、`*.px.json` ＆ `*.scene.px.json` 両対応）を生成 |
+| `pxgraph mcp` | ネイティブ Stdio MCP サーバー v4（全 27 ツール: 既存 20 ツール＋`px_rpgmaker_tiles` / `px_rpgmaker_chars` / `px_rpgmaker_icons` / `px_rpgmaker_faces` / `px_rpgmaker_window` / `px_rpgmaker_sv_actor` / `px_rpgmaker_tier4`＋3 リソース） |
 
 `render` が出す確認画像（**必ず両方 Read で開いて見る**）:
 - `<名前>.contact.png`（暗背景）
@@ -332,3 +342,7 @@ pxgraph は、単一の JSON ノードグラフ（`*.px.json`）から、純粋 
   - **`image.load` v2**（`pixelize: true`, `targetSize`, `sampleMode`, `removeBg`, `paletteLock`, `maxColors`, `dither`, `cleanOrphans`, `stabilize`）: 高解像度 AI 生成画像やスプライトシートを非破壊でミクセル除去・背景透過浄化・OKLCH パレットロック・足元安定化しつつ後段ノードへ接続できる（`examples/hybrid-ai-knight-aura.px.json`）。
   - **`pixel.autoNormal`**（106 番目ノード）: `hybrid` / `inflated` / `bevel` / `luma` の 4 モードで厳密ユークリッド SDF 膨張＋明度マイクロ凹凸から HD-2D 3D 法線（`normalOverride`）と自動自発光（`emissiveMap`）・光沢（`specularMap`）を生成し、取り込みドット絵へ 2D 動的ライティング＆Scene Engine v4 照明を即座に乗せる。
   - **`pxgraph ingest` / `import-ref` / `prompt` / `--from-chara`**: Nano Banana 3 の透過 PNG・クロマキー・偽市松模様背景・マルチフレームシート・分解レイヤー群を 1 コマンドで決定的 `*.px.json` / パララックス `*.scene.px.json` へコンパイル。姉妹ツール `charagraph` の OKLCH 5 色 `AnimeRamp` パレット統一（`--from-chara`）や厳密 HEX パレット付きプロンプトパック生成にも対応。
+- **RPG ツクール MZ 48px フルアセットパイプライン ＆ `data/Tilesets.json` 自動連携（Phase 30〜33・MCP v4 全 27 ツール）**:
+  - **タイルセット & 通行フラグ自動化**: `pxgraph rpgmaker-tiles`（`build` `kind: "rpgmaker-tileset"`）で A1〜A5・B〜E シートと MZ 実機オートタイル結合確認シートを生成。各エントリの `flags`（`passable` / `passDirs` / `star` / `ladder` / `bush` / `counter` / `damage` / `terrainTag` / `topRowsStar` / `cellOverrides`）から `rmmz_core.js` / `rmmz_objects.js` 準拠の 8192 長 `flags` 配列を構築する。`--tileset-json` で単体エントリ `<name>.tileset.json` を書き出し、`--patch-mz-project <mzDir>`（未存在 DB の初期化時は `--init-db` 併用）で既存 `data/Tilesets.json` へ原子的に非破壊反映できる。
+  - **歩行キャラ・オブジェクト・アイコン・顔グラ・ウィンドウ・SV 戦闘キャラ**: `rpgmaker-chars`（`!`/`!$` オブジェクト・`step4` 4 段階開閉・12×8 8 体シート）、`rpgmaker-icons`（`--base` 非破壊追記・index 0 透過保護）、`rpgmaker-faces`（4×2 枠 576×288 @ 144px）、`rpgmaker-window`（192×192 ウィンドウスキン・6 テーマ・`draw.nineSlice` 変換・`render --format rpgmaker --rpg-window`）、`rpgmaker-sv-actor`（9×6 列優先・18 モーション × 3 コマ）。
+  - **Tier 4 残存 MZ 規格**: `rpgmaker-weapons`（`Weapons1~3.png` 576×384）、`rpgmaker-states`（`States.png` 8×N @ 96px）、`rpgmaker-balloon`（`Balloon.png` 8×N @ 48px）、`rpgmaker-enemies`（`img/enemies/`・`sv_enemies/`）、`rpgmaker-battleback`（`img/battlebacks1/2/` 1000×740、`*.scene.px.json` 直接変換対応）。全ターゲットは `pxgraph build` および MCP v4 ツール（`px_rpgmaker_*`）から一気通貫で実行・確認シート画像検証できる。
