@@ -1381,6 +1381,8 @@ export interface BuildIngestGraphOptions {
   mode?: "embed" | "link";
   /** mode="link" 時に image.load へ記述する相対画像パス。 */
   sourceFileRel?: string;
+  /** true のとき sourceFileRel は既に量子化・背景処理済み PNG であり、image.load 側の二重 pixelize を無効化する。 */
+  prePixelized?: boolean;
   cellCols?: number;
   cellRows?: number;
   sampleMode?: PixelizeSampleMode;
@@ -1446,6 +1448,11 @@ export function buildIngestedGraph(result: PixelizeResult, opts: BuildIngestGrap
   const palette: Record<string, string> = {};
   const hexToChar = new Map<string, string>();
   const hexToPalToken = new Map<string, string>();
+  if (mode !== "link" && result.paletteHexes.length > GRID_CHARS.length) {
+    throw new Error(
+      `draw.grid 埋め込みの上限（${GRID_CHARS.length} 色）を超えています（現在 ${result.paletteHexes.length} 色）。パレット減色を有効にするか link 形式で保存してください。`,
+    );
+  }
   result.paletteHexes.slice(0, GRID_CHARS.length).forEach((hex, idx) => {
     const token = `c${idx}`;
     palette[token] = hex;
@@ -1457,24 +1464,37 @@ export function buildIngestedGraph(result: PixelizeResult, opts: BuildIngestGrap
   let tailId = "sprite";
 
   if (mode === "link" && opts.sourceFileRel) {
-    const loadNode: Record<string, unknown> = {
-      type: "image.load",
-      file: opts.sourceFileRel,
-      pixelize: true,
-      targetSize: [w, h],
-      sampleMode: opts.sampleMode ?? "edgeAware",
-      removeBg: opts.removeBg ?? "auto",
-      cleanOrphans: true,
-    };
-    if ((opts.cellCols ?? 1) > 1) loadNode.cellCols = opts.cellCols;
-    if ((opts.cellRows ?? 1) > 1) loadNode.cellRows = opts.cellRows;
-    if (frameCount > 1) loadNode.cell = "frame";
-    if (opts.paletteLock && opts.paletteLock !== "none") loadNode.paletteLock = opts.paletteLock;
-    if (opts.maxColors && opts.maxColors > 0) loadNode.maxColors = opts.maxColors;
-    if (opts.dither && opts.dither !== "none") loadNode.dither = opts.dither;
-    if (opts.stabilize && opts.stabilize !== "none") loadNode.stabilize = opts.stabilize;
-    nodes.sprite = loadNode;
-    tailId = "sprite";
+    if (opts.prePixelized) {
+      const loadNode: Record<string, unknown> = {
+        type: "image.load",
+        file: opts.sourceFileRel,
+        center: false,
+      };
+      if ((opts.cellCols ?? 1) > 1) loadNode.cellCols = opts.cellCols;
+      if ((opts.cellRows ?? 1) > 1) loadNode.cellRows = opts.cellRows;
+      if (frameCount > 1) loadNode.cell = "frame";
+      nodes.sprite = loadNode;
+      tailId = "sprite";
+    } else {
+      const loadNode: Record<string, unknown> = {
+        type: "image.load",
+        file: opts.sourceFileRel,
+        pixelize: true,
+        targetSize: [w, h],
+        sampleMode: opts.sampleMode ?? "edgeAware",
+        removeBg: opts.removeBg ?? "auto",
+        cleanOrphans: true,
+      };
+      if ((opts.cellCols ?? 1) > 1) loadNode.cellCols = opts.cellCols;
+      if ((opts.cellRows ?? 1) > 1) loadNode.cellRows = opts.cellRows;
+      if (frameCount > 1) loadNode.cell = "frame";
+      if (opts.paletteLock && opts.paletteLock !== "none") loadNode.paletteLock = opts.paletteLock;
+      if (opts.maxColors && opts.maxColors > 0) loadNode.maxColors = opts.maxColors;
+      if (opts.dither && opts.dither !== "none") loadNode.dither = opts.dither;
+      if (opts.stabilize && opts.stabilize !== "none") loadNode.stabilize = opts.stabilize;
+      nodes.sprite = loadNode;
+      tailId = "sprite";
+    }
   } else if (frameCount === 1) {
     const g = encodeBufferToGrid(result.frames[0]!, hexToChar, hexToPalToken);
     nodes.sprite = {

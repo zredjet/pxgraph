@@ -105,6 +105,8 @@ export interface CompiledSceneTileset {
 }
 
 export interface CompiledSceneTilemap {
+  /** 元 JSON の `tilemaps[]` 配列における宣言インデックス（z ソート前）。 */
+  sourceIndex: number;
   name: string;
   offsetX: number;
   offsetY: number;
@@ -357,6 +359,8 @@ export interface ComposedSceneResult {
   specularFrames: PixelBuffer[];
   resolvedTilemaps: ResolvedTilemapLayer[];
   resolvedEntities: ResolvedEntityPlacement[];
+  /** 各フレームの評価済みカメラ座標 `[camX, camY]`（シェイク込み）。 */
+  cameraOffsets?: ReadonlyArray<readonly [number, number]>;
   loadedAssets: ReadonlyMap<string, LoadedSceneAsset>;
   stats: {
     width: number;

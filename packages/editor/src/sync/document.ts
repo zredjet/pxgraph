@@ -158,13 +158,15 @@ export class DocumentStore {
     void this.flush();
   }
 
-  async switchFile(name: string): Promise<void> {
-    if (!this.transport.switchFile || name === this.state.name) return;
+  async switchFile(name: string): Promise<boolean> {
+    if (!this.transport.switchFile) return false;
+    if (name === this.state.name) return true;
     await this.settled();
     try {
       const next = await this.transport.switchFile(name);
       this.offline = false;
       this.accept(next);
+      return true;
     } catch (error) {
       this.publish({
         notices: this.notice({
@@ -173,7 +175,13 @@ export class DocumentStore {
           lines: [error instanceof Error ? error.message : String(error)],
         }),
       });
+      return false;
     }
+  }
+
+  /** 新規ファイル保存時などにトップバーのファイル一覧を即時更新する。 */
+  updateFiles(files: readonly string[]): void {
+    this.publish({ files: [...files] });
   }
 
   undo(): void {

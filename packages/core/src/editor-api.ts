@@ -128,7 +128,33 @@ export interface SceneEntitySummary {
   graph: string;
   x: number;
   y: number;
+  animatedX?: boolean;
+  animatedY?: boolean;
   clip?: string;
+}
+
+/** Phase 36: シーン内タイルマップの直接ペイント用サマリ。 */
+export interface SceneTilemapSummary {
+  index: number;
+  name: string;
+  offsetX: number;
+  offsetY: number;
+  z: number;
+  legend: Record<string, string | null>;
+  rows: string[];
+}
+
+/** Phase 36: シーン内点光源の直接ドラッグ用サマリ。 */
+export interface SceneLightSummary {
+  index: number;
+  id: string;
+  x: number;
+  y: number;
+  animatedX?: boolean;
+  animatedY?: boolean;
+  radius: number;
+  color: string;
+  intensity: number;
 }
 
 export interface SceneRenderRequest {
@@ -142,12 +168,17 @@ export interface SceneRenderResponse {
   description?: string;
   width: number;
   height: number;
+  tileSize: number;
   fps: number;
   preset: string;
   look: string;
   /** 各フレームの PNG Data URL（"data:image/png;base64,..."）。 */
   frames: string[];
+  /** 各フレームの評価済みカメラ座標 `[camX, camY]`（シェイク込み）。 */
+  camera?: Array<[number, number]>;
   entities: SceneEntitySummary[];
+  tilemaps: SceneTilemapSummary[];
+  lights: SceneLightSummary[];
   lightsCount: number;
   tilemapsCount: number;
   renderMs: number;
@@ -160,4 +191,48 @@ export interface SceneMoveEntityRequest {
   y: number;
   preset?: "day" | "sunset" | "twilight" | "midnight";
   look?: "none" | "fc" | "gb" | "snes" | "hd2d" | "pico8" | "sweetie16";
+}
+
+/** Phase 36: シーンタイル直接ペイントリクエスト（複数セル一括更新対応）。 */
+export interface ScenePaintTileRequest {
+  file: string;
+  tilemapIndex: number;
+  edits: ReadonlyArray<{ tx: number; ty: number; ch: string }>;
+  preset?: "day" | "sunset" | "twilight" | "midnight";
+  look?: "none" | "fc" | "gb" | "snes" | "hd2d" | "pico8" | "sweetie16";
+}
+
+/** Phase 36: シーン点光源位置移動リクエスト。 */
+export interface SceneMoveLightRequest {
+  file: string;
+  lightIndex: number;
+  x: number;
+  y: number;
+  preset?: "day" | "sunset" | "twilight" | "midnight";
+  look?: "none" | "fc" | "gb" | "snes" | "hd2d" | "pico8" | "sweetie16";
+}
+
+/** Phase 36: GUI Ingest Studio 保存リクエスト。 */
+export interface IngestSaveRequest {
+  /** 保存ベース名（拡張子なし、`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`）。 */
+  name: string;
+  /** "embed"=draw.grid 単一ファイル、"link"=assets/<name>.png + image.load、"asset-only"=PNG のみ保存。 */
+  mode: "embed" | "link" | "asset-only";
+  /** mode="embed"|"link" 時に保存する `*.px.json` テキスト。 */
+  graphText?: string;
+  /** mode="link"|"asset-only" 時に保存する量子化済み PNG 画素（RGBA8888 base64）。 */
+  image?: {
+    width: number;
+    height: number;
+    rgbaBase64: string;
+  };
+  /** 既存ファイルの上書きを明示許可するか（既定 false → 409）。 */
+  overwrite?: boolean;
+}
+
+export interface IngestSaveResponse {
+  ok: true;
+  file?: string;
+  imagePath?: string;
+  files: string[];
 }

@@ -1,6 +1,14 @@
 // pxgraph エディタ本体（上部バー・テーマ切替・同期通知・調整/グラフ画面切替・書き出し）。
 
-import type { DecodedImage, Direction4, LineupAssetItem, LookPreset } from "@pxgraph/core";
+import {
+  addNode,
+  connectInput,
+  setNodeValue,
+  type DecodedImage,
+  type Direction4,
+  type LineupAssetItem,
+  type LookPreset,
+} from "@pxgraph/core";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Alert, Badge, Dialog } from "../aizome/components";
 import type { PreviewBg } from "../model/canvas";
@@ -9,12 +17,13 @@ import { DocumentStore } from "../sync/document";
 import { httpTransport } from "../sync/transport";
 import { EngineExportModal } from "./EngineExportModal";
 import { GraphScreen } from "./GraphScreen";
+import { IngestScreen } from "./IngestScreen";
 import { LineupScreen } from "./LineupScreen";
 import { SceneScreen } from "./SceneScreen";
 import { TuneScreen } from "./TuneScreen";
 import { ChevronDownIcon, DownloadIcon, MoonIcon, RedoIcon, SunIcon, UndoIcon } from "./icons";
 
-type Mode = "tune" | "graph" | "lineup" | "scene";
+type Mode = "tune" | "graph" | "lineup" | "scene" | "ingest";
 type Theme = "dark" | "light";
 
 export function App() {
@@ -159,6 +168,15 @@ export function App() {
   const errorCount = allIssues.filter((i) => i.severity === "error").length;
   const warnCount = allIssues.filter((i) => i.severity === "warning").length;
 
+  useEffect(() => {
+    if (!fileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fileMenuOpen]);
+
   const handleExport = async (kind: "sheet" | "gif") => {
     if (!model.compiled || !model.render || !transport.exportFile) return;
     const blob = await transport.exportFile({
@@ -222,6 +240,15 @@ export function App() {
             data-testid="tab-scene"
           >
             シーン
+          </button>
+          <button
+            type="button"
+            className="px-bar__tab"
+            aria-pressed={mode === "ingest"}
+            onClick={() => setMode("ingest")}
+            data-testid="tab-ingest"
+          >
+            取込
           </button>
         </div>
 
@@ -436,6 +463,54 @@ export function App() {
         />
       ) : mode === "scene" ? (
         <SceneScreen transport={transport} />
+      ) : mode === "ingest" ? (
+        <IngestScreen
+          transport={transport}
+          editable={doc.editable}
+          currentFile={doc.name}
+          currentRevision={doc.revision}
+          canInsertIntoGraph={Boolean(model.raw && model.raw.nodes && typeof model.raw.nodes === "object" && !Array.isArray(model.raw.nodes))}
+          bg={bg}
+          onFilesChanged={(files) => store.updateFiles(files)}
+          onOpenSavedFile={async (savedFile) => {
+            const ok = await store.switchFile(savedFile);
+            if (!ok) return false;
+            setActiveClip("");
+            setActiveVariant("");
+            setActiveDirection("");
+            setFrame(0);
+            setMode("tune");
+            return true;
+          }}
+          onInsertIntoGraph={({ expectedFile, expectedRevision, imageRelPath, imageData, autoNormal: withAutoNormal, autoNormalMode, normalDepth }) => {
+            const latest = store.getState();
+            if (latest.name !== expectedFile || latest.revision !== expectedRevision || !latest.editable) {
+              return false;
+            }
+            // 一時的な E_IMAGE フラッシュを防ぐため、保存直後の PNG バッファをローカルキャッシュへ即時注入
+            setDecodedImages((prev) => {
+              const next = new Map(prev);
+              next.set(imageRelPath, imageData);
+              return next;
+            });
+            store.edit({
+              label: `取込画像 "${imageRelPath}" をグラフへ挿入`,
+              apply: (src) => {
+                const imgRes = addNode(src, "image.load");
+                let cur = setNodeValue(imgRes.text, imgRes.id, "file", imageRelPath);
+                if (withAutoNormal) {
+                  const nrmRes = addNode(cur, "pixel.autoNormal");
+                  cur = connectInput(nrmRes.text, nrmRes.id, "in", imgRes.id);
+                  cur = setNodeValue(cur, nrmRes.id, "mode", autoNormalMode);
+                  cur = setNodeValue(cur, nrmRes.id, "depth", Number(normalDepth.toFixed(2)));
+                }
+                return cur;
+              },
+            });
+            setMode("graph");
+            return true;
+          }}
+        />
       ) : (
         <LineupScreen
           items={lineupItems}

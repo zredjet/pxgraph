@@ -483,3 +483,26 @@
 
 - [x] 透過カットアウト・4F クロマキー足元ブレ・偽市松模様背景・`pixel.autoNormal` 4 モード標本、および代表作 `examples/hybrid-ai-knight-aura.px.json`（**100/100 S**・`--strict` 警告 0・職人批評 v3 **92/100 S**）を視覚検証（`docs/PHASE29_REPORT.md`）。
 - [x] 全 **106 ノード**・全 **72 基準画像**（既存 71 基準画像 0 バイト一致）・全 **67 プリセット**監査 0 エラー・MCP v3 全 **20 ツール**・`pnpm test`（53 ファイル 178 テスト）がすべて通る。
+
+---
+
+## Phase 30〜33 RPG ツクール MZ 48px フル規格完結 & `data/Tilesets.json` 自動生成・パッチ（完了）
+
+- **Phase 30**: MZ 48px A1〜A5/B〜E タイルセットパッカー（`pxgraph rpgmaker-tiles`・`blob47`/`wall16`・継ぎ目実機シミュレータ・4 方向歩行 `build`）。
+- **Phase 31**: Tier 2 規格（`rpgmaker-chars` `!`/`!$` オブジェクト＆8 体まとめ＆`step4` 開閉、`rpgmaker-icons` `IconSet.png` 非破壊追記、`rpgmaker-faces` 4×2 顔グラ）。
+- **Phase 32**: Tier 3 規格（`rpgmaker-window` 192×192 `Window.png` 6 テーマ＆`draw.nineSlice` 直接変換＆WCAG 検査、`rpgmaker-sv-actor` 9×6 18 モーション戦闘アクター）。
+- **Phase 33**: Tier 4 規格（`rpgmaker-weapons` `Weapons1~3.png`・`rpgmaker-states`・`rpgmaker-balloon`・`rpgmaker-enemies`・`rpgmaker-battleback`）、`data/Tilesets.json` 8192 通行フラグ生成＆原子的 `--patch-mz-project`、MCP v4 全 27 ツール統合。
+
+---
+
+## Phase 34 グラフ言語＆CLI `fxgraph` パリティ・増分ビルドキャッシュ・MCP v5（完了）
+
+- `canvas.frameDurations` / `clips.*.frameDurations`（ms 単位フレーム別再生時間：GIF / `.aseprite` / Godot 4 / Aseprite JSON / `preview` 全伝播）、ノード `disabled: true` 非破壊バイパス、トップレベル `groups`（Mermaid `subgraph`・`extends` 継承対応）。
+- 静的 `lint`・`clean`・`part extract`（`partPlan`/`extractPartCst`＆0px 等価検証）・`compare`・`evolve`、`build` SHA-256 増分キャッシュ（`.pxgraph-cache.json`）、MCP v5 全 **30 ツール**。
+
+---
+
+## Phase 35〜36 `pxgraph editor` 大改修（Studio v4 完結・完了）
+
+- **Phase 35（Part 1）**: マルチエンジン一括書き出しモーダル（`EngineExportModal`＋`POST /api/export-engine` 全 16 形式・ステージング原子公開＆symlink 遮断）、調整画面の 4 方向切替＆4 方向並列ストリップ・ライブ `critique` v3（pixel-crawl SVG 座標ハイライト＋4 背景 1x 実寸チップ）・`frameDurations` インライン編集、グラフ画面の検索可能 106 ノード折りたたみパレット・エッジ上挿入（`insertNodeOnEdge`）・ノードバイパス＆`M` キー・13 ブレンドモード＆`replaceNodeType`・折りたたみ可能 `groups`・GUI `部品化`。
+- **Phase 36（Part 2）**: GUI Ingest Studio（`取込` タブ：ブラウザ完結 AI PNG → `pixelizeImage` ＋ `pixel.autoNormal` ＋ リアルタイム 2D ライト確認 → 新規 `*.px.json` 保存＆現グラフへ挿入）および Scene Studio 直接オートタイルペイント（`setSceneTileCell` / `PUT /api/scene/tile`）＆HD-2D 点光源ドラッグ（`setSceneLightPos` / `PUT /api/scene/light`）。

@@ -30,6 +30,7 @@ import {
   compileSceneText,
   composeScene,
   exportRomBinary,
+  formatHexColor,
   isDirection4,
   isLookPreset,
   isRpgMakerTileSize,
@@ -39,6 +40,8 @@ import {
   renderGraph,
   scoreRender,
   setSceneEntityPos,
+  setSceneLightPos,
+  setSceneTileCell,
   type ChangeEvent,
   type Direction4,
   type EditorEngineFormat,
@@ -49,16 +52,22 @@ import {
   type ExportFileRequest,
   type GraphResponse,
   type ImageEntry,
+  type IngestSaveRequest,
+  type IngestSaveResponse,
   type LineupAssetItem,
   type LookPreset,
   type RomTarget,
   type SceneAssetLoader,
   type SceneEntitySummary,
   type SceneFileEntry,
+  type SceneLightSummary,
   type SceneLightingPreset,
   type SceneMoveEntityRequest,
+  type SceneMoveLightRequest,
+  type ScenePaintTileRequest,
   type SceneRenderRequest,
   type SceneRenderResponse,
+  type SceneTilemapSummary,
 } from "@pxgraph/core";
 import { collectTransitiveFileDeps, normalizePathKey, writeFileAtomic } from "../build-cache";
 import { detectPixelMetadata, writeEngineExport, type ExportAssetSheet, type ExportClipSpec, type ExportFormat } from "../export";
@@ -444,6 +453,55 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
       return map;
     };
 
+    // 編集可能なシーンファイルか検証（親ディレクトリの symlink 脱出・リーフ symlink・非通常ファイルを遮断）
+    const assertEditableScenePath = (absScene: string): { ok: true } | { ok: false; status: number; error: string } => {
+      const realWs = realpathSync(dir);
+      const approvedRoots = new Set<string>([normalizePathKey(realWs)]);
+      const addIfRealDir = (candidate: string) => {
+        try {
+          const lst = lstatSync(candidate);
+          if (!lst.isSymbolicLink() && lst.isDirectory()) {
+            approvedRoots.add(normalizePathKey(realpathSync(candidate)));
+          }
+        } catch {
+          // 存在しないディレクトリは無視
+        }
+      };
+      addIfRealDir(join(realWs, "scenes"));
+      const parentScenes = join(dirname(realWs), "scenes");
+      if (parentScenes !== join(realWs, "scenes")) addIfRealDir(parentScenes);
+
+      const parentDir = dirname(absScene);
+      try {
+        const parentLst = lstatSync(parentDir);
+        if (parentLst.isSymbolicLink() || !parentLst.isDirectory()) {
+          return { ok: false, status: 403, error: "シンボリックリンク経由のシーンディレクトリは編集できません。" };
+        }
+        const realParent = realpathSync(parentDir);
+        if (!approvedRoots.has(normalizePathKey(realParent))) {
+          return { ok: false, status: 403, error: "許可されたシーンディレクトリ外のファイルは編集できません。" };
+        }
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+          return { ok: false, status: 404, error: "シーンディレクトリが見つかりません。" };
+        }
+        return { ok: false, status: 403, error: "シーンディレクトリの検証に失敗しました。" };
+      }
+
+      try {
+        const leafLst = lstatSync(absScene);
+        if (leafLst.isSymbolicLink() || !leafLst.isFile()) {
+          return { ok: false, status: 403, error: "シンボリックリンクのシーンファイルは編集できません。" };
+        }
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+          return { ok: false, status: 404, error: "シーンファイルが見つかりません。" };
+        }
+        return { ok: false, status: 403, error: "シーンファイルの検証に失敗しました。" };
+      }
+      return { ok: true };
+    };
+
     const composeSceneResponse = (
       relKey: string,
       absScenePath: string,
@@ -492,7 +550,7 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
         };
       };
       const composed = composeScene(compiledScene.scene, loader, {
-        ...(presetOpt ? { lightingPreset: presetOpt } : {}),
+        ...(presetOpt ? { lightingPresetOverride: presetOpt } : {}),
         ...(lookOpt && lookOpt !== "none" ? { lookOverride: lookOpt } : {}),
       });
       if (composed.issues.some((i) => i.severity === "error") && composed.frames.length === 0) {
@@ -509,20 +567,46 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
         graph: e.graph,
         x: Math.round(trackVal0(e.x)),
         y: Math.round(trackVal0(e.y)),
+        ...(e.x.kind !== "const" ? { animatedX: true } : {}),
+        ...(e.y.kind !== "const" ? { animatedY: true } : {}),
         ...(e.clip ? { clip: e.clip } : {}),
+      }));
+      const tilemaps: SceneTilemapSummary[] = compiledScene.scene.tilemaps.map((tm) => ({
+        index: tm.sourceIndex,
+        name: tm.name,
+        offsetX: tm.offsetX,
+        offsetY: tm.offsetY,
+        z: tm.z,
+        legend: Object.fromEntries(tm.legend.entries()),
+        rows: [...tm.rows],
+      }));
+      const lights: SceneLightSummary[] = (compiledScene.scene.lighting?.lights ?? []).map((lt, idx) => ({
+        index: idx,
+        id: lt.id,
+        x: Math.round(trackVal0(lt.x)),
+        y: Math.round(trackVal0(lt.y)),
+        ...(lt.x.kind !== "const" ? { animatedX: true } : {}),
+        ...(lt.y.kind !== "const" ? { animatedY: true } : {}),
+        radius: lt.radius,
+        color: formatHexColor(lt.color),
+        intensity: lt.intensity,
       }));
       return {
         file: relKey,
         ...(compiledScene.scene.description ? { description: compiledScene.scene.description } : {}),
         width: compiledScene.scene.canvas.width,
         height: compiledScene.scene.canvas.height,
+        tileSize: compiledScene.scene.canvas.tileSize,
         fps: compiledScene.scene.canvas.fps,
         preset: presetOpt ?? compiledScene.scene.lighting?.preset ?? "day",
         look: lookOpt ?? "none",
         frames,
+        ...(composed.cameraOffsets ? { camera: composed.cameraOffsets.map(([cx, cy]) => [cx, cy] as [number, number]) } : {}),
         entities,
-        lightsCount: compiledScene.scene.lighting?.lights.length ?? 0,
-        tilemapsCount: compiledScene.scene.tilemaps.length,
+        tilemaps,
+        lights,
+        lightsCount: lights.length,
+        tilemapsCount: tilemaps.length,
         renderMs: Date.now() - t0,
       };
     };
@@ -564,6 +648,10 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
       if (origin !== undefined && !origins.includes(origin)) {
         return json(response, 403, { error: "このページからは編集できません。" });
       }
+      const mediaType = request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase();
+      if (mediaType !== "application/json") {
+        return json(response, 415, { error: "Content-Type は application/json にしてください。" });
+      }
       const body = await readBody(request, 16384);
       let payload: Partial<SceneMoveEntityRequest> | null = null;
       try {
@@ -575,18 +663,26 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
       const targetKey = typeof payload?.file === "string" ? payload.file : "";
       const absScene = map.get(targetKey);
       if (!absScene) return json(response, 404, { error: `シーン "${targetKey}" が見つかりません。` });
+      const editCheck = assertEditableScenePath(absScene);
+      if (!editCheck.ok) return json(response, editCheck.status, { error: editCheck.error });
       if (
         typeof payload?.entityIndex !== "number" ||
         !Number.isInteger(payload.entityIndex) ||
         typeof payload?.x !== "number" ||
-        typeof payload?.y !== "number"
+        !Number.isFinite(payload.x) ||
+        typeof payload?.y !== "number" ||
+        !Number.isFinite(payload.y)
       ) {
-        return json(response, 400, { error: "entityIndex, x, y を数値で指定してください。" });
+        return json(response, 400, { error: "entityIndex, x, y を有限数値で指定してください。" });
       }
       try {
         const beforeText = readFileSync(absScene, "utf8");
         const nextText = setSceneEntityPos(beforeText, payload.entityIndex, payload.x, payload.y);
-        writeAtomic(absScene, nextText);
+        const check = compileSceneText(nextText);
+        if (!check.scene) {
+          return json(response, 422, { error: check.issues.map((i) => i.message).join("; ") || "シーン検証に失敗しました。" });
+        }
+        writeFileAtomic(absScene, nextText);
       } catch (err) {
         return json(response, 422, { error: err instanceof Error ? err.message : String(err) });
       }
@@ -595,6 +691,302 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
       const out = composeSceneResponse(targetKey, absScene, preset, look);
       if ("error" in out) return json(response, 422, out);
       return json(response, 200, out);
+    }
+
+    // Phase 36: シーンのオートタイル直接ペイント（複数セル一括 CST 書き戻し）
+    if (method === "PUT" && url.pathname === "/api/scene/tile") {
+      const origin = request.headers.origin;
+      if (origin !== undefined && !origins.includes(origin)) {
+        return json(response, 403, { error: "このページからは編集できません。" });
+      }
+      const mediaType = request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase();
+      if (mediaType !== "application/json") {
+        return json(response, 415, { error: "Content-Type は application/json にしてください。" });
+      }
+      const body = await readBody(request, 65536);
+      let payload: Partial<ScenePaintTileRequest> | null = null;
+      try {
+        payload = body === null ? null : (JSON.parse(body) as Partial<ScenePaintTileRequest>);
+      } catch {
+        payload = null;
+      }
+      const map = discoverSceneFiles();
+      const targetKey = typeof payload?.file === "string" ? payload.file : "";
+      const absScene = map.get(targetKey);
+      if (!absScene) return json(response, 404, { error: `シーン "${targetKey}" が見つかりません。` });
+      const editCheck = assertEditableScenePath(absScene);
+      if (!editCheck.ok) return json(response, editCheck.status, { error: editCheck.error });
+      if (
+        typeof payload?.tilemapIndex !== "number" ||
+        !Number.isInteger(payload.tilemapIndex) ||
+        payload.tilemapIndex < 0 ||
+        !Array.isArray(payload?.edits) ||
+        payload.edits.length === 0 ||
+        payload.edits.length > 256
+      ) {
+        return json(response, 400, { error: "tilemapIndex と 1〜256 件の edits を指定してください。" });
+      }
+      for (const ed of payload.edits) {
+        if (
+          !ed ||
+          typeof ed !== "object" ||
+          typeof ed.tx !== "number" ||
+          !Number.isInteger(ed.tx) ||
+          typeof ed.ty !== "number" ||
+          !Number.isInteger(ed.ty) ||
+          typeof ed.ch !== "string" ||
+          ed.ch.length !== 1
+        ) {
+          return json(response, 400, { error: "edits の各要素には整数 tx, ty と 1 文字の ch を指定してください。" });
+        }
+      }
+      try {
+        let nextText = readFileSync(absScene, "utf8");
+        for (const ed of payload.edits) {
+          nextText = setSceneTileCell(nextText, payload.tilemapIndex, ed.tx, ed.ty, ed.ch);
+        }
+        const check = compileSceneText(nextText);
+        if (!check.scene) {
+          return json(response, 422, { error: check.issues.map((i) => i.message).join("; ") || "シーン検証に失敗しました。" });
+        }
+        writeFileAtomic(absScene, nextText);
+      } catch (err) {
+        return json(response, 422, { error: err instanceof Error ? err.message : String(err) });
+      }
+      const preset = typeof payload?.preset === "string" && isSceneLightingPreset(payload.preset) ? payload.preset : undefined;
+      const look = typeof payload?.look === "string" && isLookPreset(payload.look) ? payload.look : undefined;
+      const out = composeSceneResponse(targetKey, absScene, preset, look);
+      if ("error" in out) return json(response, 422, out);
+      return json(response, 200, out);
+    }
+
+    // Phase 36: シーンの点光源座標移動（CST 最小差分書き戻し）
+    if (method === "PUT" && url.pathname === "/api/scene/light") {
+      const origin = request.headers.origin;
+      if (origin !== undefined && !origins.includes(origin)) {
+        return json(response, 403, { error: "このページからは編集できません。" });
+      }
+      const mediaType = request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase();
+      if (mediaType !== "application/json") {
+        return json(response, 415, { error: "Content-Type は application/json にしてください。" });
+      }
+      const body = await readBody(request, 16384);
+      let payload: Partial<SceneMoveLightRequest> | null = null;
+      try {
+        payload = body === null ? null : (JSON.parse(body) as Partial<SceneMoveLightRequest>);
+      } catch {
+        payload = null;
+      }
+      const map = discoverSceneFiles();
+      const targetKey = typeof payload?.file === "string" ? payload.file : "";
+      const absScene = map.get(targetKey);
+      if (!absScene) return json(response, 404, { error: `シーン "${targetKey}" が見つかりません。` });
+      const editCheck = assertEditableScenePath(absScene);
+      if (!editCheck.ok) return json(response, editCheck.status, { error: editCheck.error });
+      if (
+        typeof payload?.lightIndex !== "number" ||
+        !Number.isInteger(payload.lightIndex) ||
+        payload.lightIndex < 0 ||
+        typeof payload?.x !== "number" ||
+        !Number.isFinite(payload.x) ||
+        typeof payload?.y !== "number" ||
+        !Number.isFinite(payload.y)
+      ) {
+        return json(response, 400, { error: "lightIndex, x, y を有限数値で指定してください。" });
+      }
+      try {
+        const beforeText = readFileSync(absScene, "utf8");
+        const nextText = setSceneLightPos(beforeText, payload.lightIndex, payload.x, payload.y);
+        const check = compileSceneText(nextText);
+        if (!check.scene) {
+          return json(response, 422, { error: check.issues.map((i) => i.message).join("; ") || "シーン検証に失敗しました。" });
+        }
+        writeFileAtomic(absScene, nextText);
+      } catch (err) {
+        return json(response, 422, { error: err instanceof Error ? err.message : String(err) });
+      }
+      const preset = typeof payload?.preset === "string" && isSceneLightingPreset(payload.preset) ? payload.preset : undefined;
+      const look = typeof payload?.look === "string" && isLookPreset(payload.look) ? payload.look : undefined;
+      const out = composeSceneResponse(targetKey, absScene, preset, look);
+      if ("error" in out) return json(response, 422, out);
+      return json(response, 200, out);
+    }
+
+    // Phase 36: GUI Ingest Studio 保存エンドポイント（新規 *.px.json / assets/<name>.png 原子的保存）
+    if (method === "POST" && url.pathname === "/api/ingest/save") {
+      const origin = request.headers.origin;
+      if (origin !== undefined && !origins.includes(origin)) {
+        return json(response, 403, { error: "このページからは保存できません。" });
+      }
+      const mediaType = request.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase();
+      if (mediaType !== "application/json") {
+        return json(response, 415, { error: "Content-Type は application/json にしてください。" });
+      }
+      // 最大 4MB（512×512 RGBA base64 ≈ 1.4MB + グラフ JSON）
+      const body = await readBody(request, 4 * 1024 * 1024);
+      if (body === null) return json(response, 413, { error: "保存データが大きすぎます（上限 4MB）。" });
+      let payload: Partial<IngestSaveRequest> | null = null;
+      try {
+        payload = JSON.parse(body) as Partial<IngestSaveRequest>;
+      } catch {
+        payload = null;
+      }
+      const rawName = typeof payload?.name === "string" ? payload.name.trim() : "";
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(rawName)) {
+        return json(response, 400, {
+          error: "アセット名は英数字で始まり、英数字・ハイフン・アンダースコアのみ（最大64文字）にしてください。",
+        });
+      }
+      const saveMode = payload?.mode;
+      if (saveMode !== "embed" && saveMode !== "link" && saveMode !== "asset-only") {
+        return json(response, 400, { error: 'mode は "embed" / "link" / "asset-only" のいずれかを指定してください。' });
+      }
+      const overwrite = payload?.overwrite === true;
+      const realWorkspace = realpathSync(dir);
+      const graphFileName = `${rawName}.px.json`;
+      const graphDest = join(realWorkspace, graphFileName);
+      const assetsDir = join(realWorkspace, "assets");
+      const imageRel = `assets/${rawName}.png`;
+      const imageDest = join(assetsDir, `${rawName}.png`);
+
+      const assertNoSymlink = (p: string): boolean => {
+        try {
+          return !lstatSync(p).isSymbolicLink();
+        } catch (err) {
+          return (err as NodeJS.ErrnoException).code === "ENOENT";
+        }
+      };
+
+      const needsImage = saveMode === "link" || saveMode === "asset-only";
+      const needsGraph = saveMode === "embed" || saveMode === "link";
+
+      if (needsImage) {
+        if (!assertNoSymlink(assetsDir) || !assertNoSymlink(imageDest)) {
+          return json(response, 403, { error: `保存先 "${imageRel}" にシンボリックリンクが存在するため拒否しました。` });
+        }
+        if (existsSync(assetsDir) && !statSync(assetsDir).isDirectory()) {
+          return json(response, 400, { error: "assets がディレクトリではないため画像を保存できません。" });
+        }
+        if (existsSync(imageDest) && lstatSync(imageDest).isDirectory()) {
+          return json(response, 400, { error: `"${imageRel}" に同名ディレクトリが存在するため保存できません。` });
+        }
+        if (!overwrite && existsSync(imageDest)) {
+          return json(response, 409, { error: `"${imageRel}" は既に存在します。別名にするか上書きを許可してください。` });
+        }
+      }
+      if (needsGraph) {
+        if (!assertNoSymlink(graphDest)) {
+          return json(response, 403, { error: `保存先 "${graphFileName}" にシンボリックリンクが存在するため拒否しました。` });
+        }
+        if (existsSync(graphDest) && lstatSync(graphDest).isDirectory()) {
+          return json(response, 400, { error: `"${graphFileName}" に同名ディレクトリが存在するため保存できません。` });
+        }
+        if (!overwrite && existsSync(graphDest)) {
+          return json(response, 409, { error: `"${graphFileName}" は既に存在します。別名にするか上書きを許可してください。` });
+        }
+      }
+
+      let pngBytes: Uint8Array | null = null;
+      let decodedUploaded: { width: number; height: number; rgba: Uint8Array } | null = null;
+      if (needsImage) {
+        const img = payload?.image;
+        if (
+          !img ||
+          typeof img.width !== "number" ||
+          !Number.isInteger(img.width) ||
+          img.width < 1 ||
+          img.width > 512 ||
+          typeof img.height !== "number" ||
+          !Number.isInteger(img.height) ||
+          img.height < 1 ||
+          img.height > 512 ||
+          typeof img.rgbaBase64 !== "string"
+        ) {
+          return json(response, 400, { error: "画像サイズ（1〜512px）と RGBA データが不正です。" });
+        }
+        const rawBytes = new Uint8Array(Buffer.from(img.rgbaBase64, "base64"));
+        if (rawBytes.length !== img.width * img.height * 4) {
+          return json(response, 400, { error: "画像データのバイト数が width × height × 4 と一致しません。" });
+        }
+        decodedUploaded = { width: img.width, height: img.height, rgba: rawBytes };
+        pngBytes = encodePng(img.width, img.height, rawBytes);
+      }
+
+      let graphTextToSave: string | null = null;
+      if (needsGraph) {
+        if (typeof payload?.graphText !== "string" || payload.graphText.length === 0 || payload.graphText.length > MAX_GRAPH_BYTES) {
+          return json(response, 400, { error: "graphText が空またはサイズ上限を超えています。" });
+        }
+        const parsed = parseJson(payload.graphText);
+        if (parsed.value === undefined) {
+          return json(response, 422, { error: "保存しようとしたグラフ JSON に構文エラーがあります。" });
+        }
+        // Ingest 保存グラフは外部ファイル参照・ワークスペース外読み込みを許可しない（link モードのみアップロード画像に限定）
+        const compiled = compileGraphText(payload.graphText, {
+          loadImage: (relPath) => {
+            const norm = relPath.replace(/^(\.\/)+/, "");
+            if (saveMode === "link" && decodedUploaded && norm === imageRel) {
+              return decodedUploaded;
+            }
+            return {
+              error: `取込保存グラフでは外部画像パス "${relPath}" を参照できません（link モードでは "./${imageRel}" のみ許可されます）。`,
+            };
+          },
+          loadStyle: (relPath) => ({ error: `取込保存グラフでは外部スタイル "${relPath}" を参照できません。` }),
+          loadGraph: (relPath) => ({ error: `取込保存グラフでは外部親グラフ "${relPath}" を参照できません。` }),
+          basePath: graphDest,
+        });
+        if (!compiled.graph) {
+          const first = compiled.issues.find((i) => i.severity === "error");
+          return json(response, 422, {
+            error: first ? `${first.code}: ${first.message}` : "取り込みグラフの検証に失敗しました。",
+          });
+        }
+        graphTextToSave = payload.graphText.endsWith("\n") ? payload.graphText : `${payload.graphText}\n`;
+      }
+
+      // 書込み直前の再検証（TOCTOU 対策）＆ link モード部分失敗時のロールバック保護
+      if (needsImage && (!assertNoSymlink(assetsDir) || !assertNoSymlink(imageDest))) {
+        return json(response, 403, { error: `保存先 "${imageRel}" にシンボリックリンクが検出されたため中止しました。` });
+      }
+      if (needsGraph && !assertNoSymlink(graphDest)) {
+        return json(response, 403, { error: `保存先 "${graphFileName}" にシンボリックリンクが検出されたため中止しました。` });
+      }
+      const prevImageBytes = needsImage && existsSync(imageDest) && lstatSync(imageDest).isFile() ? readFileSync(imageDest) : null;
+      let wroteImage = false;
+      try {
+        if (needsImage && pngBytes) {
+          mkdirSync(assetsDir, { recursive: true });
+          if (lstatSync(assetsDir).isSymbolicLink() || !lstatSync(assetsDir).isDirectory()) {
+            return json(response, 403, { error: "assets ディレクトリの状態が不正なため中止しました。" });
+          }
+          writeFileAtomic(imageDest, pngBytes);
+          wroteImage = true;
+        }
+        if (needsGraph && graphTextToSave) {
+          writeFileAtomic(graphDest, graphTextToSave);
+        }
+        // 兄弟ファイル一覧や画像スナップショットを最新化
+        refresh();
+      } catch (err) {
+        if (wroteImage) {
+          try {
+            if (prevImageBytes !== null) writeFileAtomic(imageDest, prevImageBytes);
+            else rmSync(imageDest, { force: true });
+          } catch {
+            // best-effort rollback
+          }
+        }
+        return json(response, 422, { error: err instanceof Error ? err.message : String(err) });
+      }
+
+      const outBody: IngestSaveResponse = {
+        ok: true,
+        ...(needsGraph ? { file: graphFileName } : {}),
+        ...(needsImage ? { imagePath: imageRel } : {}),
+        files: siblingFiles(),
+      };
+      return json(response, 200, outBody);
     }
 
     if (method === "GET" && url.pathname.startsWith("/api/image/")) {

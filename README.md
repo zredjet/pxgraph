@@ -82,6 +82,8 @@
 | `img/faces/` | 4×2 枠 = `576×288` @ 144px | `pxgraph rpgmaker-faces`<br>`kind: "rpgmaker-faces"` | `allClips` / `allVariants` 表情一括展開、`--bg` アルファ合成、MZ メッセージ枠プレビュー確認シート |
 | `img/system/` | `Window.png`（`192×192` 固定） | `pxgraph rpgmaker-window`<br>`render --format rpgmaker --rpg-window`<br>`kind: "rpgmaker-window"` | 6 テーマ、`draw.nineSlice` 直接変換、4 方向矢印・9-slice カーソル・4F ポーズサイン・32 文字色、WCAG コントラスト検査＋実機ウィンドウ確認シート |
 | `img/sv_actors/` | 9×6 = 18 モーション × 3 コマ（既定 64px = `576×384`） | `pxgraph rpgmaker-sv-actor`<br>`kind: "rpgmaker-sv-actor"` | 列優先 18 モーション完全対応、クリップ名エイリアス自動割当＆段階補完、左向き標準・逃走右反転、`--all-variants` 一括出力 |
+| `img/system/` | `Weapons1~3.png`（`576×384`）・`States.png`・`Balloon.png` | `pxgraph rpgmaker-weapons`<br>`pxgraph rpgmaker-states`<br>`pxgraph rpgmaker-balloon` | 96×64 武器 3 コマ × 12 種/ページ自動分割、96px ステート・48px フキダシの 8 列シート＆`--base` 非破壊追記 |
+| `img/enemies/`<br>`img/battlebacks1~2/`<br>`data/Tilesets.json` | 敵キャラ・SV 敵・戦闘背景 (`1000×740`)・通行フラグ DB | `pxgraph rpgmaker-enemies`<br>`pxgraph rpgmaker-battleback`<br>`rpgmaker-tiles --patch-mz-project` | 余白トリム＆1x 接地影、Front/SV 安全枠付き戦闘背景（シーン対応）、8192 通行フラグ生成＆原子的 MZ プロジェクトパッチ |
 
 ```sh
 # タイルセット（A2 地面 / A3 壁 wall16 / B プロップ）
@@ -104,6 +106,12 @@ pnpm pxgraph rpgmaker-sv-actor examples/rpg-sv-hero.px.json --cell-size 64 --nam
 ## GUI エディタ & 静的プレイグラウンド & RPG デモ
 
 `pxgraph editor` はローカル専用サーバー（`127.0.0.1` 限定、外部通信ゼロ）を起動し、未編集行の書式を保ったまま CST 最小差分で `*.px.json` / `*.scene.px.json` へ書き戻します。AI 側の編集も SSE で即時反映され、ワンクリックで元に戻せます。
+
+- **調整画面（Tune）**: 1px タッチアップ・リアルタイム 2D 法線ライト・4 方向切替＆4 方向並列ストリップ・ライブ `critique` v3（pixel-crawl SVG 座標ハイライト＆4 背景 1x 実寸視認チップ）・`frameDurations` インライン ms 編集・A/B 比較・ギズモ＆ドープシート。
+- **グラフ画面（Graph）**: 検索可能 106 ノード折りたたみパレット（クリック＆D&D／エッジ上挿入）・ノード `disabled` バイパス＆`M` キー・13 ブレンドモード＆`replaceNodeType`・折りたたみ可能 `groups`・GUI `部品化`（`part extract`）・中間サムネイル＆画素テレメトリ。
+- **シーン画面（Scene）**: 4 時間帯ライティング・エンティティ直接ドラッグ・**47 枚オートタイル直接ペイント**・**HD-2D 点光源ピン直接ドラッグ**（すべて CST 最小差分書戻し＆即時再合成）。
+- **取込画面（Ingest Studio）**: AI 生成 PNG のドラッグ＆ドロップから、ブラウザ完結の自動グリッド検出・背景除去・OKLCH 減色・`pixel.autoNormal` 3D 法線＆2D ライト確認を経て、新規 `*.px.json` 保存または現在グラフへ挿入。
+- **マルチエンジン書き出しモーダル**: Unity / Godot 4 / Aseprite バイナリ / RPG ツクール MZ（歩行・`Window.png`・SV アクター）/ 全 6 レトロ実機 ROM / GIF をワークスペースへ直接一括書き出し。
 
 ### ノードグラフ（中間サムネイル＆画素テレメトリ）
 全ノードの現在フレーム出力をカード内にサムネイル表示し、画素数・使用色数テレメトリ・選択ノード拡大プレビュー・右インスペクタから直接パラメータ編集とノード追加・接続を行えます。
@@ -176,7 +184,7 @@ pnpm pxgraph pack samples/ --out out/mega --format texturepacker --dedupe --all-
 pnpm pxgraph export-rom examples/hero-base.px.json --target all --out out/rom-hero
 pnpm pxgraph playground examples/supernova-aura-paladin.px.json examples/voxel-tank.px.json --out out/playground.html
 
-# 8. AI エージェント向けネイティブ MCP サーバー v3（全 20 ツール）を起動
+# 8. AI エージェント向けネイティブ MCP サーバー v5（全 30 ツール）を起動
 pnpm pxgraph mcp
 ```
 
@@ -218,7 +226,7 @@ pnpm pxgraph mcp
 
 ## AI エージェントとの協業 & MCP サーバー
 
-[`skills/pxgraph/`](skills/pxgraph/) には、手順書・形式リファレンス・67 種のプリセット・62 種のレシピが自己完結で収められています。また、`pnpm pxgraph mcp` は外部依存ゼロの Stdio JSON-RPC 2.0 **MCP サーバー v3（全 20 ツール＋3 リソース）** として動作し、確認シート・職人批評・分解・シーン合成・VRAM 最適化・実機 ROM 書き出し結果を base64 PNG 付きで AI エージェントへ直接インライン返却します。
+[`skills/pxgraph/`](skills/pxgraph/) には、手順書・形式リファレンス・67 種のプリセット・62 種のレシピが自己完結で収められています。また、`pnpm pxgraph mcp` は外部依存ゼロの Stdio JSON-RPC 2.0 **MCP サーバー v5（全 30 ツール＋3 リソース）** として動作し、確認シート・職人批評・静的リント・並列比較・進化探索・分解・シーン合成・RPG ツクール MZ フル規格・VRAM 最適化・実機 ROM 書き出し結果を base64 PNG 付きで AI エージェントへ直接インライン返却します。
 
 1. `pxgraph presets` / `pxgraph nodes` でプリセット・ノード仕様を確認（既存画像や AI 生成画像から始める場合は `pxgraph ingest` / `decompose` / `trace`）
 2. `*.px.json` を編集し、`pxgraph validate` で高速検証
@@ -248,8 +256,10 @@ pnpm pxgraph mcp
 | `pxgraph render <file>` | 描画・確認シート（暗／明）・HD-2D 4ch・`--all-clips`・`--all-variants`・`--all-directions`・`--all-looks`・`--all-locales`・`--split-slots`・`--show-sockets`・`--check-a11y`・エンジン書き出し（`--rpg-tile-size` / `--rpg-object` / `--rpg-object-anim` / `--rpg-window` 対応） |
 | `pxgraph compose <scene.px.json>` | 宣言的 2D シーン合成（47 枚オートタイル・パララックス・HD-2D 照明・`--time-of-day`・Tiled / LDtk 双方向変換） |
 | `pxgraph wardrobe <files...>` | 継承ファミリー／4 方向マトリクス着せ替え一括生成（Unity `SpriteLibraryAsset`・RPG ツクール 8 キャラシート自動ページ分割対応） |
-| `pxgraph editor <file\|dir>` | ローカル GUI エディタ v3（調整・グラフ・並置 1:1・ライブ 2D シーン）を起動 |
-| `pxgraph part list\|import` | 再利用部品（`parts`）の一覧表示・別ファイルからの取り込み |
+| `pxgraph editor <file\|dir>` | ローカル GUI エディタ v4（調整・グラフ・並置 1:1・ライブ 2D シーン［タイル塗り＆光源移動］・取込スタジオ・全 16 形式マルチエンジン書き出し）を起動 |
+| `pxgraph part list\|import\|extract` | 再利用部品（`parts`）の一覧表示・別ファイルからの取り込み・選択/自動クラスタの CST 部品抽出（0px 等価検証付き） |
+| `pxgraph lint <file>` / `clean <file>` | 静的グラフ診断（未使用ノード・単一出口部品候補・冗長バイパス等）＆安全自動掃除（CST 最小差分） |
+| `pxgraph compare <files...>` / `evolve <file>` | 複数グラフ/バリアントの並列比較ボード＆シード決定的パラメータ変異探索ボード |
 | `pxgraph motions` | 共通モーションライブラリ（`idle_breathe` / `walk_rpg4` / `slash_combo3` 等）の一覧を表示 |
 
 ### 取り込み・AI ハイブリッド・姉妹ツール連携

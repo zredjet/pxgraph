@@ -243,6 +243,7 @@ export function Switch({
   onChange,
   disabled,
   "aria-label": ariaLabel,
+  "data-testid": testId,
 }: {
   label?: ReactNode;
   description?: ReactNode;
@@ -250,6 +251,7 @@ export function Switch({
   onChange: (checked: boolean) => void;
   disabled?: boolean;
   "aria-label"?: string;
+  "data-testid"?: string;
 }): ReactNode {
   const id = useId();
   return (
@@ -262,6 +264,7 @@ export function Switch({
         aria-label={label ? undefined : ariaLabel}
         aria-describedby={description ? `${id}-desc` : undefined}
         disabled={disabled}
+        data-testid={testId}
         className="az-switch__track"
         onClick={() => onChange(!checked)}
       >

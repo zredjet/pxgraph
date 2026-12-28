@@ -424,7 +424,7 @@ export function compileSceneText(text: string): SceneCompileResult {
         } else {
           error("E_SCENE", `${tmPath}.rows`, 'tilemap には文字列配列 "rows" が必要です。');
         }
-        tilemaps.push({ name, offsetX, offsetY, z, legend, rows });
+        tilemaps.push({ sourceIndex: i, name, offsetX, offsetY, z, legend, rows });
       }
       tilemaps.sort((a, b) => a.z - b.z);
     }
@@ -1235,6 +1235,7 @@ export function composeScene(
   const normalFrames: PixelBuffer[] = [];
   const emissiveFrames: PixelBuffer[] = [];
   const specularFrames: PixelBuffer[] = [];
+  const cameraOffsets: Array<readonly [number, number]> = [];
 
   const lightingEnabled = options?.lightingEnabledOverride ?? scene.lighting.enabled;
   const effectiveLook = options?.lookOverride ?? scene.look;
@@ -1253,6 +1254,7 @@ export function composeScene(
     }
     const camX = Math.round(evalSceneTrack(scene.camera.x, t)) + shakeDx;
     const camY = Math.round(evalSceneTrack(scene.camera.y, t)) + shakeDy;
+    cameraOffsets.push([camX, camY]);
 
     const albedo = new PixelBuffer(width, height);
     const normal = new PixelBuffer(width, height);
@@ -1739,6 +1741,7 @@ export function composeScene(
     specularFrames,
     resolvedTilemaps,
     resolvedEntities,
+    cameraOffsets,
     loadedAssets,
     stats: {
       width,

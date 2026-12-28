@@ -7,8 +7,12 @@ import type {
   EngineExportResponse,
   ExportFileRequest,
   GraphResponse,
+  IngestSaveRequest,
+  IngestSaveResponse,
   LineupResponse,
   SceneMoveEntityRequest,
+  SceneMoveLightRequest,
+  ScenePaintTileRequest,
   SceneRenderRequest,
   SceneRenderResponse,
   ScenesListResponse,
@@ -31,6 +35,9 @@ export interface Transport {
   listScenes?(): Promise<ScenesListResponse>;
   renderScene?(req: SceneRenderRequest): Promise<SceneRenderResponse>;
   moveSceneEntity?(req: SceneMoveEntityRequest): Promise<SceneRenderResponse>;
+  paintSceneTile?(req: ScenePaintTileRequest): Promise<SceneRenderResponse>;
+  moveSceneLight?(req: SceneMoveLightRequest): Promise<SceneRenderResponse>;
+  saveIngest?(req: IngestSaveRequest): Promise<IngestSaveResponse>;
   subscribe(onChange: (event: ChangeEvent) => void, onConnection: (connected: boolean) => void): () => void;
 }
 
@@ -141,6 +148,36 @@ export function httpTransport(): Transport {
       });
       if (!response.ok) throw new Error(await errorMessage(response));
       return (await response.json()) as SceneRenderResponse;
+    },
+
+    async paintSceneTile(req) {
+      const response = await fetch("/api/scene/tile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(req),
+      });
+      if (!response.ok) throw new Error(await errorMessage(response));
+      return (await response.json()) as SceneRenderResponse;
+    },
+
+    async moveSceneLight(req) {
+      const response = await fetch("/api/scene/light", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(req),
+      });
+      if (!response.ok) throw new Error(await errorMessage(response));
+      return (await response.json()) as SceneRenderResponse;
+    },
+
+    async saveIngest(req) {
+      const response = await fetch("/api/ingest/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(req),
+      });
+      if (!response.ok) throw new Error(await errorMessage(response));
+      return (await response.json()) as IngestSaveResponse;
     },
 
     subscribe(onChange, onConnection) {

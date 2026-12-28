@@ -76,7 +76,12 @@ pxgraph は、単一の JSON ノードグラフ（`*.px.json`）から、純粋 
 | `pxgraph rpgmaker-states` / `rpgmaker-balloon` | `img/system/States.png`（8 列 × N 行 @ 96px） / `Balloon.png`（8 列 × N 行 @ 48px）を生成・`--base` 非破壊追記 |
 | `pxgraph rpgmaker-enemies` | `img/enemies/`・`img/sv_enemies/` 敵キャラ（余白トリム・厳密整数拡大・足元影・SV 反転・共通ベースライン確認シート）を生成 |
 | `pxgraph rpgmaker-battleback` | `img/battlebacks1/2/`（既定 1000×740・816×624 安全枠付き、`*.px.json` ＆ `*.scene.px.json` 両対応）を生成 |
-| `pxgraph mcp` | ネイティブ Stdio MCP サーバー v4（全 27 ツール: 既存 20 ツール＋`px_rpgmaker_tiles` / `px_rpgmaker_chars` / `px_rpgmaker_icons` / `px_rpgmaker_faces` / `px_rpgmaker_window` / `px_rpgmaker_sv_actor` / `px_rpgmaker_tier4`＋3 リソース） |
+| `pxgraph lint <file>` / `clean <file> [--write]` | 静的品質・構造リント（未使用ノード・部品抽出候補等）および安全自動掃除（CST 最小差分） |
+| `pxgraph part list\|import\|extract` | 再利用部品（`parts`）の一覧・取込・部分グラフの CST 部品抽出（`--nodes` / `--auto`、0px 等価検証付き） |
+| `pxgraph compare <files...>` / `evolve <file>` | 複数グラフ/バリアントの並列比較シート生成・シード決定的パラメータ変異探索 |
+| `pxgraph build [--no-cache\|--clean-cache]` | `pxgraph.config.json` の一括ビルド（SHA-256 増分キャッシュ `.pxgraph-cache.json` 付き） |
+| `pxgraph editor <file\|dir>` | ローカル GUI エディタ v4（調整・グラフ・並置 1:1・シーン［エンティティ/オートタイル塗り/光源ドラッグ］・取込スタジオ・全 16 形式マルチエンジン書き出し） |
+| `pxgraph mcp` | ネイティブ Stdio MCP サーバー v5（全 30 ツール: 既存 20 ツール＋RPG ツクール MZ 7 ツール＋`px_compare` / `px_lint` / `px_evolve`＋3 リソース） |
 
 `render` が出す確認画像（**必ず両方 Read で開いて見る**）:
 - `<名前>.contact.png`（暗背景）

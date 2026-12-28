@@ -1284,9 +1284,102 @@ export function setKeysArrayAtPath(
 }
 
 const SCENE_ENTITY_ORDER = ["id", "graph", "x", "y", "anchor", "clip", "variant", "direction", "flipX", "z", "speed"] as const;
+const SCENE_LIGHT_ORDER = [
+  "id",
+  "x",
+  "y",
+  "z",
+  "radius",
+  "color",
+  "intensity",
+  "flicker",
+  "phase",
+  "angle",
+  "cone",
+  "softness",
+  "volumetric",
+] as const;
 
-/** `*.scene.px.json` の `entities[index]` の x / y 座標を CST 最小差分で書き換える。 */
+/**
+ * シーン要素（entity / light）の x または y メンバをアニメーション（tween / keys）を壊さず更新する。
+ * - スカラー数値: 値が同じなら 0 バイト無変更、異なれば setMember で置換。
+ * - tween `{ from, to }`: 差分 delta = next - from が 0 なら無変更、非 0 なら from / to を共に delta だけ平行移動。
+ * - keys `{ keys: [...] }`: 先頭キーとの差分 delta が 0 なら無変更、非 0 なら全キーの値を delta だけ平行移動。
+ */
+function updateSceneCoordMember(
+  sceneText: string,
+  item: CstObject,
+  keyOrder: readonly string[],
+  axis: "x" | "y",
+  nextVal: number,
+): string {
+  const target = Math.round(nextVal);
+  const member = findMember(item, axis);
+  if (!member) {
+    return setMember(sceneText, item, keyOrder, axis, target);
+  }
+  if (member.value.kind === "object") {
+    const objVal = valueOf(sceneText, member.value);
+    if (objVal && typeof objVal === "object" && !Array.isArray(objVal)) {
+      const rec = objVal as JsonObject;
+      if (typeof rec.from === "number" && typeof rec.to === "number") {
+        const delta = target - Math.round(rec.from);
+        if (delta === 0) return sceneText;
+        const fromM = findMember(member.value, "from");
+        const toM = findMember(member.value, "to");
+        if (fromM && toM) {
+          // 後ろ側のメンバから置換して文字オフセットずれを防ぐ
+          const patches = [
+            { node: fromM.value, val: Math.round(rec.from + delta) },
+            { node: toM.value, val: Math.round(rec.to + delta) },
+          ].sort((a, b) => b.node.start - a.node.start);
+          let out = sceneText;
+          for (const p of patches) out = replaceValue(out, p.node, p.val);
+          return out;
+        }
+      }
+      if (Array.isArray(rec.keys) && rec.keys.length > 0) {
+        const first = rec.keys[0];
+        let base0: number | null = null;
+        if (Array.isArray(first) && typeof first[1] === "number") base0 = first[1];
+        else if (first && typeof first === "object" && !Array.isArray(first) && typeof (first as JsonObject).value === "number") {
+          base0 = (first as JsonObject).value as number;
+        }
+        if (base0 !== null) {
+          const delta = target - Math.round(base0);
+          if (delta === 0) return sceneText;
+          const keysM = findMember(member.value, "keys");
+          if (keysM && keysM.value.kind === "array") {
+            const shifted: JsonValue[] = rec.keys.map((k) => {
+              if (Array.isArray(k) && typeof k[1] === "number") {
+                const copy = [...k];
+                copy[1] = Math.round(k[1] + delta);
+                return copy;
+              }
+              if (k && typeof k === "object" && !Array.isArray(k) && typeof (k as JsonObject).value === "number") {
+                return { ...(k as JsonObject), value: Math.round(((k as JsonObject).value as number) + delta) };
+              }
+              return k;
+            });
+            return replaceValue(sceneText, keysM.value, shifted);
+          }
+        }
+      }
+    }
+    throw new EditError("E_EDIT_TARGET", `"${axis}" はアニメーション形式のため直接スカラー上書きできません。`);
+  }
+  const curScalar = valueOf(sceneText, member.value);
+  if (typeof curScalar === "number" && Math.round(curScalar) === target) {
+    return sceneText;
+  }
+  return setMember(sceneText, item, keyOrder, axis, target);
+}
+
+/** `*.scene.px.json` の `entities[index]` の x / y 座標を CST 最小差分で書き換える（アニメーション平行移動対応）。 */
 export function setSceneEntityPos(sceneText: string, entityIndex: number, x: number, y: number): string {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new EditError("E_EDIT_TARGET", "座標 x, y は有限数値にしてください。");
+  }
   const root = rootObject(sceneText);
   const entM = findMember(root, "entities");
   if (!entM || entM.value.kind !== "array") {
@@ -1296,13 +1389,89 @@ export function setSceneEntityPos(sceneText: string, entityIndex: number, x: num
   if (!item || item.kind !== "object") {
     throw new EditError("E_EDIT_TARGET", `entities[${entityIndex}] が見つかりません。`);
   }
-  let out = setMember(sceneText, item, SCENE_ENTITY_ORDER, "x", Math.round(x));
-  // 再パースして同じインデックスの y を更新（文字オフセットずれ防止）
+  let out = updateSceneCoordMember(sceneText, item, SCENE_ENTITY_ORDER, "x", x);
   const root2 = rootObject(out);
   const entM2 = findMember(root2, "entities");
   const item2 = entM2?.value.kind === "array" ? entM2.value.items[entityIndex] : undefined;
   if (item2?.kind === "object") {
-    out = setMember(out, item2, SCENE_ENTITY_ORDER, "y", Math.round(y));
+    out = updateSceneCoordMember(out, item2, SCENE_ENTITY_ORDER, "y", y);
+  }
+  return out;
+}
+
+/** `*.scene.px.json` の `tilemaps[tilemapIndex].rows[ty]` の列 `tx` を 1 文字 `ch` へ CST 最小差分で書き換える。 */
+export function setSceneTileCell(sceneText: string, tilemapIndex: number, tx: number, ty: number, ch: string): string {
+  if (!Number.isInteger(tilemapIndex) || tilemapIndex < 0) {
+    throw new EditError("E_EDIT_TARGET", `tilemapIndex (${tilemapIndex}) が不正です。`);
+  }
+  if (!Number.isInteger(tx) || !Number.isInteger(ty) || tx < 0 || ty < 0) {
+    throw new EditError("E_EDIT_TARGET", `タイル座標 (${tx}, ${ty}) が範囲外です。`);
+  }
+  if (ch.length !== 1 || ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f) {
+    throw new EditError("E_EDIT_TARGET", `タイル文字 "${ch}" は 1 文字の印字可能文字にしてください。`);
+  }
+  const root = rootObject(sceneText);
+  const tmM = findMember(root, "tilemaps");
+  if (!tmM || tmM.value.kind !== "array") {
+    throw new EditError("E_EDIT_TARGET", 'シーンに "tilemaps" 配列がありません。');
+  }
+  const tm = tmM.value.items[tilemapIndex];
+  if (!tm || tm.kind !== "object") {
+    throw new EditError("E_EDIT_TARGET", `tilemaps[${tilemapIndex}] が見つかりません。`);
+  }
+  const legendM = findMember(tm, "legend");
+  if (legendM && legendM.value.kind === "object") {
+    const allowed = new Set(legendM.value.members.map((m) => m.key));
+    allowed.add(".");
+    if (!allowed.has(ch)) {
+      throw new EditError("E_EDIT_TARGET", `タイル文字 "${ch}" は tilemaps[${tilemapIndex}].legend に定義されていません。`);
+    }
+  }
+  const rowsM = findMember(tm, "rows");
+  if (!rowsM || rowsM.value.kind !== "array") {
+    throw new EditError("E_EDIT_TARGET", `tilemaps[${tilemapIndex}] に "rows" 配列がありません。`);
+  }
+  const rowNode = rowsM.value.items[ty];
+  if (!rowNode || rowNode.kind !== "string") {
+    throw new EditError("E_EDIT_TARGET", `tilemaps[${tilemapIndex}].rows[${ty}] が見つかりません。`);
+  }
+  const rawRow = JSON.parse(sceneText.slice(rowNode.start, rowNode.end)) as string;
+  if (tx >= rawRow.length) {
+    throw new EditError("E_EDIT_TARGET", `タイル X 座標 (${tx}) が行幅 (${rawRow.length}) を超えています。`);
+  }
+  if (rawRow[tx] === ch) return sceneText;
+  const nextRow = rawRow.slice(0, tx) + ch + rawRow.slice(tx + 1);
+  return replaceValue(sceneText, rowNode, nextRow);
+}
+
+/** `*.scene.px.json` の `lighting.lights[lightIndex]` の x / y 座標を CST 最小差分で書き換える。 */
+export function setSceneLightPos(sceneText: string, lightIndex: number, x: number, y: number): string {
+  if (!Number.isInteger(lightIndex) || lightIndex < 0) {
+    throw new EditError("E_EDIT_TARGET", `lightIndex (${lightIndex}) が不正です。`);
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new EditError("E_EDIT_TARGET", "光源座標 x, y は有限数値にしてください。");
+  }
+  const root = rootObject(sceneText);
+  const lightRootM = findMember(root, "lighting");
+  if (!lightRootM || lightRootM.value.kind !== "object") {
+    throw new EditError("E_EDIT_TARGET", 'シーンに "lighting" オブジェクトがありません。');
+  }
+  const lightsM = findMember(lightRootM.value, "lights");
+  if (!lightsM || lightsM.value.kind !== "array") {
+    throw new EditError("E_EDIT_TARGET", 'シーンに "lighting.lights" 配列がありません。');
+  }
+  const item = lightsM.value.items[lightIndex];
+  if (!item || item.kind !== "object") {
+    throw new EditError("E_EDIT_TARGET", `lighting.lights[${lightIndex}] が見つかりません。`);
+  }
+  let out = updateSceneCoordMember(sceneText, item, SCENE_LIGHT_ORDER, "x", x);
+  const root2 = rootObject(out);
+  const lightRootM2 = findMember(root2, "lighting");
+  const lightsM2 = lightRootM2?.value.kind === "object" ? findMember(lightRootM2.value, "lights") : undefined;
+  const item2 = lightsM2?.value.kind === "array" ? lightsM2.value.items[lightIndex] : undefined;
+  if (item2?.kind === "object") {
+    out = updateSceneCoordMember(out, item2, SCENE_LIGHT_ORDER, "y", y);
   }
   return out;
 }
