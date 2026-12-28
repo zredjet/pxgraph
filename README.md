@@ -56,7 +56,13 @@
 | 4 時間帯ライティング自動比較（`--time-of-day`） | HD-2D 4 チャンネル同期出力（Albedo / Normal / Emissive / Specular） |
 | :---: | :---: |
 | ![4 時間帯比較シート](docs/images/scene-aurora-tod.png) | ![HD-2D 4 チャンネル同期出力](docs/images/channels-hd2d.png) |
-| `day` / `sunset` / `twilight` / `midnight` の 4 時間帯を 1 コマンドで比較 | 法線・自発光・光沢マップを同期生成し、Unity URP 2D・Godot 4・`@pxgraph/runtime` へそのまま投入 |
+| `day` / `sunset` / `twilight` / `midnight` の 4 時間帯を 1 コマンドで比較 | 法線・自発光・光沢マップを同期生成し、Unity URP 2D・Godot 4・RPG ツクール MZ（4ch サイドカー＋統合 `hd2dManifest`）・`@pxgraph/runtime` へそのまま投入 |
+
+<p align="center">
+  <img src="docs/images/hd2d-audit-contact.png" alt="HD-2D 4ch 品質監査＆2D 点光源ブルーム合成プレビューシート（crystal-shrine.hd2d.contact.png）" width="640">
+  <br>
+  <sub><code>pxgraph critique --hd2d-channels</code> および <code>--hd2d-channels</code> ビルド時が出力する 6 パネル 4ch 監査シート（<code>*.hd2d.contact.png</code>）— Albedo / Normal / Emissive / Specular 並置・CPU 2D 点光源＋ブルーム合成プレビュー・発光過多／透明領域漏れ／平坦法線の自動品質監査。</sub>
+</p>
 
 ---
 
@@ -66,39 +72,41 @@
 - **純粋 TypeScript CPU 整数グリッドレンダラ（全 106 ノード・実行時外部依存ゼロ）**: ヘッドレスブラウザ不要で数十ミリ秒で描画でき、OS・CPU を問わず出力がバイト単位で完全に再現されます。既定では半透明・ミクセルを発生させないピクセル規律を保ちつつ、3D ボクセル投影（`draw.voxel`）・Sprite Stacking（`pixel.stack`）・2D ブーリアン SDF（`draw.sdf`）・Verlet 物理布＆鎖（`vfx.cloth`）・4 段階立体爆発（`vfx.explosion`）・オーラ＆前後 Z ラップ軌道リボン（`vfx.aura` / `vfx.trail`）・日本語かな＋RPG アイコン内蔵ドットフォント（`draw.text` `jp7`）まで 1 本のパイプラインで扱えます。
 - **パレット＆OKLCH ランプ第一主義＋職人シェーディング**: OKLCH 知覚均等ランプ（`oklchRamp(...)`）・色相ブリッジ調和パレット（`bridgeRamp(...)`）・8 ムードカラーグレーディング（`pixel.grade`）・色覚多様性チェック（`--check-a11y`）・部位別 8 材質シェーディング（`pixel.shade` v2）・曲率／AO 駆動ウェザリング（`pixel.weather`）・1px 内部セルアウト線画（`pixel.crease`）・9 種芸術ディザ（`pixel.dither` v2）・時代別ルック変換（`--look fc|gb|snes|hd2d|pico8|sweetie16`）を内蔵します。
 - **高解像度 AI 画像ハイブリッド取り込み & 構造化リバースエンジニアリング**: `pxgraph ingest` / `import-ref` / `prompt` により、高解像度 AI 生成画像（Nano Banana 3 等）・スプライトシート・分解レイヤー群を自動グリッド検出（ミクセル除去）・スマート背景除去・足元アンカー安定化・OKLCH パレットロック（`--from-chara` 姉妹ツール連携含む）・`pixel.autoNormal` 3D 自動法線付きの決定的 `*.px.json` へコンパイルできます。さらに `pxgraph decompose` で既存ドット絵 PNG を輪郭／影分離＋パラメトリック `oklchRamp` グラフへ逆コンパイル可能です。
-- **ゲームエンジン即投入・RPG ツクール MZ 48px フル対応・実機 ROM バイナリ・Live HMR・`@pxgraph/runtime`**: Unity URP 2D（`.meta`＋`SpriteLibraryAsset`＋C# `PxCatalog.cs`）、Godot 4（`.tres` / `.tileset.tres`＋`px_catalog.gd`）、ネイティブ `.aseprite` バイナリ往復（`--format aseprite-bin` / `import-aseprite`）、Tiled / LDtk 双方向連携、**RPG ツクール MZ 48px 全規格**（A1〜A5/B〜E タイルセット＆実機オートタイル検証・`$`/`!$`/`!` オブジェクト＆8 キャラシート・`IconSet.png` 非破壊追記・`img/faces/`・192×192 `Window.png`・9×6 `img/sv_actors/`）、TexturePacker、メガアトラス（`pack --dedupe`）、レトロ実機 ROM バイナリ（`export-rom`：NES `.chr`・GB `.2bpp`・SNES/GBA `.4bpp`/BGR555 `.pal`・PICO-8 `.p8`・Playdate 1-bit）、BMFont 等フォント書き出し（`pxgraph font`）、Live HMR 開発サーバー（`pxgraph dev`）、ゼロ依存 HD-2D ブラウザランタイム `@pxgraph/runtime` を完備します。
+- **ゲームエンジン即投入・RPG ツクール MZ 48px フル対応・実機 ROM バイナリ・Live HMR・`@pxgraph/runtime`**: Unity URP 2D（`.meta`＋`SpriteLibraryAsset`＋C# `PxCatalog.cs`）、Godot 4（`.tres` / `.tileset.tres`＋`px_catalog.gd`）、ネイティブ `.aseprite` バイナリ往復（`--format aseprite-bin` / `import-aseprite`）、Tiled / LDtk 双方向連携、**RPG ツクール MZ 48px 全規格＆4ch HD-2D サイドカー**（A1〜A5/B〜E タイルセット＆実機オートタイル検証・`$`/`!$`/`!` オブジェクト＆8 キャラシート・`IconSet.png` 非破壊追記・`img/faces/`・192×192 `Window.png`・9×6 `img/sv_actors/`・汎用静止画 `kind: "image"`・`reportDir`/`noContact` 分離出力・統合 `hd2dManifest`）、TexturePacker、メガアトラス（`pack --dedupe`）、レトロ実機 ROM バイナリ（`export-rom`：NES `.chr`・GB `.2bpp`・SNES/GBA `.4bpp`/BGR555 `.pal`・PICO-8 `.p8`・Playdate 1-bit）、BMFont 等フォント書き出し（`pxgraph font`）、Live HMR 開発サーバー（`pxgraph dev`）、ゼロ依存 HD-2D ブラウザランタイム `@pxgraph/runtime` を完備します。
 
 ---
 
 ## RPG ツクール MZ 専用パイプライン（48px 規格）
 
-`pxgraph` の 16px / 24px / 32px / 48px グラフ資産を、**ミクセルゼロの厳密整数倍** で RPG ツクール MZ の各フォルダ規格へ直接パッキング＆実機シミュレーション検証できます（`pxgraph build` の統一設定で全ターゲットを一括ビルド・`--watch` 自動再ビルド可能）。
+`pxgraph` の 16px / 24px / 32px / 48px グラフ資産を、**ミクセルゼロの厳密整数倍** で RPG ツクール MZ の各フォルダ規格へ直接パッキング＆実機シミュレーション検証できます。全エクスポータが **HD-2D 4ch サイドカー（`.normal` / `.emissive` / `.specular`）** に対応し、`pxgraph build` では `reportDir` / `noContact` による確認シート・メタ JSON の分離出力（MZ の `img/` をクリーンに維持）や、統合 `hd2dManifest` JSON 出力、SHA-256 増分キャッシュ＆`--watch` 自動再ビルドを一括運用できます。
 
 | 出力先フォルダ | 規格・サイズ | コマンド / `build` ターゲット | 主な機能 |
 | --- | --- | --- | --- |
-| `img/tilesets/` | A1〜A5・B〜E（既定 48px、`768×576` 等） | `pxgraph rpgmaker-tiles`<br>`kind: "rpgmaker-tileset"` | `blob47`→2T×3T 床、`wall16`→2T×2T 壁、A1 水辺/滝アニメ、MZ 結合継ぎ目シミュレーション確認シート |
-| `img/characters/` | 単体 `$`/`!$` (3×4)・8 体まとめ (12×8) | `pxgraph rpgmaker-chars`<br>`render --format rpgmaker`<br>`wardrobe --format rpgmaker`<br>`kind: "rpgmaker-characters"` | 実 4 方向歩行、`!` / `!$` 6px ずらし無効オブジェクト、扉・宝箱 4 段階開閉（`step4`）、着せ替え 8 体自動ページ分割 |
+| `img/tilesets/` | A1〜A5・B〜E（既定 48px、`768×576` 等） | `pxgraph rpgmaker-tiles`<br>`kind: "rpgmaker-tileset"` | `blob47`→2T×3T 床、`wall16`→2T×2T 壁、A1 水辺/滝アニメ、MZ 結合継ぎ目シミュレーション確認シート、4ch サイドカー |
+| `img/characters/` | 単体 `$`/`!$` (3×4)・8 体まとめ (12×8) | `pxgraph rpgmaker-chars`<br>`render --format rpgmaker`<br>`wardrobe --format rpgmaker`<br>`kind: "rpgmaker-characters"` | 実 4 方向歩行、`!` / `!$` 6px ずらし無効オブジェクト（接頭辞保持 4ch サイドカー）、扉・宝箱 4 段階開閉（`step4`）、着せ替え 8 体自動ページ分割 |
 | `img/system/` | `IconSet.png`（16 列固定・既定 32px = 幅 512px） | `pxgraph rpgmaker-icons`<br>`kind: "rpgmaker-icons"` | インデックス 0 透過予約、既存 `IconSet.png` への非破壊追記（`--base`）、番号付き確認シート＋`indexByName` JSON |
 | `img/faces/` | 4×2 枠 = `576×288` @ 144px | `pxgraph rpgmaker-faces`<br>`kind: "rpgmaker-faces"` | `allClips` / `allVariants` 表情一括展開、`--bg` アルファ合成、MZ メッセージ枠プレビュー確認シート |
 | `img/system/` | `Window.png`（`192×192` 固定） | `pxgraph rpgmaker-window`<br>`render --format rpgmaker --rpg-window`<br>`kind: "rpgmaker-window"` | 6 テーマ、`draw.nineSlice` 直接変換、4 方向矢印・9-slice カーソル・4F ポーズサイン・32 文字色、WCAG コントラスト検査＋実機ウィンドウ確認シート |
-| `img/sv_actors/` | 9×6 = 18 モーション × 3 コマ（既定 64px = `576×384`） | `pxgraph rpgmaker-sv-actor`<br>`kind: "rpgmaker-sv-actor"` | 列優先 18 モーション完全対応、クリップ名エイリアス自動割当＆段階補完、左向き標準・逃走右反転、`--all-variants` 一括出力 |
-| `img/system/` | `Weapons1~3.png`（`576×384`）・`States.png`・`Balloon.png` | `pxgraph rpgmaker-weapons`<br>`pxgraph rpgmaker-states`<br>`pxgraph rpgmaker-balloon` | 96×64 武器 3 コマ × 12 種/ページ自動分割、96px ステート・48px フキダシの 8 列シート＆`--base` 非破壊追記 |
-| `img/enemies/`<br>`img/battlebacks1~2/`<br>`data/Tilesets.json` | 敵キャラ・SV 敵・戦闘背景 (`1000×740`)・通行フラグ DB | `pxgraph rpgmaker-enemies`<br>`pxgraph rpgmaker-battleback`<br>`rpgmaker-tiles --patch-mz-project` | 余白トリム＆1x 接地影、Front/SV 安全枠付き戦闘背景（シーン対応）、8192 通行フラグ生成＆原子的 MZ プロジェクトパッチ |
+| `img/sv_actors/` | 9×6 = 18 モーション × 3 コマ（既定 64px = `576×384`） | `pxgraph rpgmaker-sv-actor`<br>`kind: "rpgmaker-sv-actor"` | 列優先 18 モーション完全対応、クリップ名エイリアス自動割当＆段階補完、左向き標準・逃走右反転、`variants`＋`nameTemplate` / `--all-variants` 一括命名展開、4ch サイドカー |
+| `img/system/` | `Weapons1~3.png`（`576×384`）・`States.png`・`Balloon.png` | `pxgraph rpgmaker-weapons`<br>`pxgraph rpgmaker-states`<br>`pxgraph rpgmaker-balloon` | 96×64 武器 3 コマ × 12 種/ページ自動分割、96px ステート・48px フキダシの 8 列シート＆`--base` 非破壊追記、4ch サイドカー |
+| `img/enemies/`<br>`img/battlebacks1~2/`<br>`data/Tilesets.json` | 敵キャラ・SV 敵・戦闘背景 (`1000×740` / `1280×720` ワイド対応)・通行フラグ DB | `pxgraph rpgmaker-enemies`<br>`pxgraph rpgmaker-battleback`<br>`rpgmaker-tiles --patch-mz-project` | 余白トリム＆1x 接地影（4ch 影除外・`--flip-x` 法線 X 反転）、Front/SV 安全枠＆`--screen-size` 指定付き戦闘背景（シーン対応）、8192 通行フラグ生成＆原子的 MZ プロジェクトパッチ |
+| `img/titles1/`<br>`img/pictures/`<br>`img/system/` 等 | タイトル画面・GameOver・ButtonSet・汎用静止画・UI | `kind: "image"`（`pxgraph build`） | 既定 `trim: false, padPx: 0` の単体 PNG 書き出し、整数スケール、`width`/`height`/`fit`/`bgColor`、`.px.json`/`.scene.px.json`/`.png` 入力、`variants`＋`nameTemplate`、4ch サイドカー |
 
 ```sh
-# タイルセット（A2 地面 / A3 壁 wall16 / B プロップ）
-pnpm pxgraph rpgmaker-tiles --sheet A2 examples/grass-autotile.px.json --all-variants --out out/mz/tilesets
-pnpm pxgraph rpgmaker-tiles --sheet A3 examples/rpg-dungeon-wall.px.json --all-variants --out out/mz/tilesets
+# タイルセット（A2 地面 / A3 壁 wall16 / 4ch サイドカー＋確認シートを reports/ へ分離）
+pnpm pxgraph rpgmaker-tiles --sheet A2 examples/grass-autotile.px.json --all-variants --hd2d-channels --out out/mz/img/tilesets --report-dir out/mz/reports
+pnpm pxgraph rpgmaker-tiles --sheet A3 examples/rpg-dungeon-wall.px.json --all-variants --out out/mz/img/tilesets --no-contact
 
 # 宝箱 4 段階開閉（!$ 単体 / ! 8 体まとめ）＆パーティ 8 キャラシート
 pnpm pxgraph render examples/rpg-chest-object.px.json --format rpgmaker --rpg-object-anim step4 --rpg-tile-size 48 --out out/mz/characters
 pnpm pxgraph rpgmaker-chars examples/hero-4dir.px.json examples/knight-clips.px.json --name Party --out out/mz/characters
 
-# IconSet.png / 顔グラ / Window.png / サイドビュー戦闘キャラ（全 18 モーション）
+# IconSet.png / 顔グラ / Window.png / サイドビュー戦闘キャラ（variants＋nameTemplate 一括展開） / 1280x720 ワイド戦闘背景
 pnpm pxgraph rpgmaker-icons examples/sword.px.json examples/potion.px.json examples/gem.px.json --out out/mz/system
 pnpm pxgraph rpgmaker-faces examples/rpg-portrait-heroine.px.json --all-clips --name Heroine --out out/mz/faces
 pnpm pxgraph rpgmaker-window --frame examples/ui-panel.px.json --variant classicBlue --out out/mz/system
-pnpm pxgraph rpgmaker-sv-actor examples/rpg-sv-hero.px.json --cell-size 64 --name Hero_SV --out out/mz/sv_actors
+pnpm pxgraph rpgmaker-sv-actor examples/rpg-sv-hero.px.json --cell-size 64 --variants knight,mage --name-template "HD2D_{variant}" --hd2d-channels --out out/mz/sv_actors --report-dir out/mz/reports
+pnpm pxgraph rpgmaker-battleback examples/scenes/aurora-sky-sanctum.scene.px.json --size 1280x720 --screen-size 1280x720 --hd2d-channels --out out/mz/battlebacks1 --report-dir out/mz/reports
 ```
 
 ---
@@ -171,8 +179,9 @@ pnpm pxgraph editor out/try-paladin.px.json
 pnpm pxgraph compose examples/scenes/aurora-sky-sanctum.scene.px.json \
   --out out/scene --time-of-day --export-tiled out/tiled --export-ldtk out/ldtk
 
-# 5. AI 職人批評 v3・品質スコア・一括監査・プロジェクト横断世界観チェック
+# 5. AI 職人批評 v3（＋HD-2D 4ch 監査シート）・品質スコア・一括監査・プロジェクト横断世界観チェック
 pnpm pxgraph critique examples/hero-base.px.json --clip walk --out out/critique
+pnpm pxgraph critique examples/crystal-shrine.px.json --hd2d-channels --out out/critique-hd2d
 pnpm pxgraph score examples/knight-clips.px.json --critique
 pnpm pxgraph audit samples/
 pnpm pxgraph check-world samples/ --out out/world-check
@@ -264,7 +273,7 @@ pnpm pxgraph mcp
 | `pxgraph wardrobe <files...>` | 継承ファミリー／4 方向マトリクス着せ替え一括生成（Unity `SpriteLibraryAsset`・RPG ツクール 8 キャラシート自動ページ分割対応） |
 | `pxgraph editor <file\|dir>` | ローカル GUI エディタ v4（調整・グラフ・並置 1:1・ライブ 2D シーン［タイル塗り＆光源移動］・取込スタジオ・全 16 形式マルチエンジン書き出し）を起動 |
 | `pxgraph part list\|import\|extract` | 再利用部品（`parts`）の一覧表示・別ファイルからの取り込み・選択/自動クラスタの CST 部品抽出（0px 等価検証付き） |
-| `pxgraph lint <file>` / `clean <file>` | 静的グラフ診断（未使用ノード・単一出口部品候補・冗長バイパス等）＆安全自動掃除（CST 最小差分） |
+| `pxgraph lint <file>` / `clean <file>` | 静的グラフ診断（未使用ノード・単一出口部品候補・冗長バイパス・`W_EXPR_*` 式引数静的検証・`L_LAYER_OCCLUDED` 全面遮蔽ノイズ検知・`lintIgnore` / `canvas.allowBottomEdge` 対応）＆安全自動掃除（CST 最小差分） |
 | `pxgraph compare <files...>` / `evolve <file>` | 複数グラフ/バリアントの並列比較ボード＆シード決定的パラメータ変異探索ボード |
 | `pxgraph motions` | 共通モーションライブラリ（`idle_breathe` / `walk_rpg4` / `slash_combo3` 等）の一覧を表示 |
 
@@ -283,32 +292,32 @@ pnpm pxgraph mcp
 ### 書き出し・実機 ROM・開発サーバー・品質監査・MCP
 | コマンド | 概要 |
 | --- | --- |
-| `pxgraph pack <inputs...>` | 複数グラフを 1 枚のメガアトラスへ決定的パッキング（重複排除・HD-2D 同期・`--codegen ts\|gd\|cs`） |
-| `pxgraph build [config.json]` | プロジェクト設定に従い複数ターゲット（`export` / `pack` / `rpgmaker-tileset` / `rpgmaker-characters` / `rpgmaker-icons` / `rpgmaker-faces` / `rpgmaker-window` / `rpgmaker-sv-actor` / `rpgmaker-weapons` / `rpgmaker-states` / `rpgmaker-balloon` / `rpgmaker-enemies` / `rpgmaker-battleback`）を SHA-256 増分キャッシュ付きで一括ビルド（`--watch` / `--strict` / `--no-cache` / `--clean-cache` 対応） |
+| `pxgraph pack <inputs...>` | 複数グラフを 1 枚のメガアトラスへ決定的パッキング（重複排除・HD-2D 同期・`--report-dir` / `--no-contact`・`--codegen ts\|gd\|cs`） |
+| `pxgraph build [config.json]` | プロジェクト設定に従い複数ターゲット（`export` / `pack` / `image` / `rpgmaker-tileset` / `rpgmaker-characters` / `rpgmaker-icons` / `rpgmaker-faces` / `rpgmaker-window` / `rpgmaker-sv-actor` / `rpgmaker-weapons` / `rpgmaker-states` / `rpgmaker-balloon` / `rpgmaker-enemies` / `rpgmaker-battleback`）を SHA-256 増分キャッシュ付きで一括ビルド（`reportDir` / `noContact` / `hd2dManifest` / `rpgmaker.{screenWidth,screenHeight}`・`--watch` / `--strict` / `--no-cache` / `--clean-cache` 対応） |
 | `pxgraph font <3x5\|5x7\|8x8\|jp7>` | 内蔵ドットフォントから BMFont (`.fnt`) / Godot 4 / Unity / Web アトラス＆標本シートを書き出し |
 | `pxgraph export-rom <input>` | 実機レトロ ROM バイナリ（NES / GB / SNES / GBA / PICO-8 / Playdate）と逆デコード検証シートを書き出し |
 | `pxgraph optimize-tiles <input>` | 実機ハード制約（8×8 色数・属性ブロック・VRAM 上限）検証と 4 方向反転 VRAM 重複排除＋C ヘッダ出力 |
 | `pxgraph dev <dir\|file>` | Live HMR 開発サーバー（`127.0.0.1`・SSE・`@pxgraph/runtime` `PxHotReload` 連携）を起動 |
 | `pxgraph playground <files...>` | 外部通信ゼロの単一 HTML 静的プレイグラウンド（CPU レンダラ内蔵）を生成 |
 | `pxgraph preview <inputs...>` | 外部通信ゼロの単一 HTML ギャラリー＆タイル確認画面を生成 |
-| `pxgraph critique <file>` | AI 職人批評エンジン v3（時間軸ちらつき・体積保存・モーションアーク・1x 4 背景視認性・OKLCH 調和） |
+| `pxgraph critique <file>` | AI 職人批評エンジン v3（時間軸ちらつき・体積保存・モーションアーク・1x 4 背景視認性・OKLCH 調和・`--hd2d-channels` 4ch 品質監査＆`*.hd2d.contact.png` 出力） |
 | `pxgraph score / diff / ci-diff` | 100 点品質採点・視覚差分シート・Git PR 視覚差分ボード＆Markdown レポート生成 |
 | `pxgraph recolor / fix / analyze` | 組み込みパレット／`--from-chara`／HSL リカラー・孤立ドット／二重線自動修正・PNG 色解析 |
 | `pxgraph audit / check-world` | フォルダ一括検証・採点と、プロジェクト横断の光源・輪郭・スタイル一貫性＋1:1 比較シート生成 |
 | `pxgraph mcp` | AI エージェント向け Stdio JSON-RPC 2.0 MCP サーバー v5（全 30 ツール＋3 リソース）を起動 |
 
-### RPG ツクール MZ（48px 規格・一括パッカー）
+### RPG ツクール MZ（48px 規格・一括パッカー／全コマンド `--hd2d-channels`・`--report-dir`・`--no-contact` 対応）
 | コマンド | 概要 |
 | --- | --- |
 | `pxgraph rpgmaker-tiles` | MZ 48px タイルセット（A1〜A5・B〜E）一括結合・`blob47`/`wall16` 変換・継ぎ目シミュレーション・`data/Tilesets.json` 8192 通行フラグ生成＆原子的パッチ（`--tileset-json` / `--patch-mz-project`） |
-| `pxgraph rpgmaker-chars` | 最大 8 体の 4 方向キャラまたは `!` オブジェクト（`step4` 扉/宝箱含む）を 12×8 シートへ結合 |
+| `pxgraph rpgmaker-chars` | 最大 8 体の 4 方向キャラまたは `!` オブジェクト（`step4` 扉/宝箱含む・`!` 接頭辞保持 4ch サイドカー）を 12×8 シートへ結合 |
 | `pxgraph rpgmaker-icons` | `IconSet.png`（16 列固定・既定 32px・index 0 保護）へパッキング・既存 `IconSet.png` 非破壊追記（`--base`） |
 | `pxgraph rpgmaker-faces` | 最大 8 枠の顔グラ（`img/faces/` 4×2 = 576×288 @ 144px）を表情クリップ・バリアント展開付きでパッキング |
 | `pxgraph rpgmaker-window` | `img/system/Window.png`（192×192）を 6 テーマまたは `draw.nineSlice` から生成し実機プレビュー確認シートを出力 |
-| `pxgraph rpgmaker-sv-actor` | `img/sv_actors/`（9×6 列優先・18 モーション × 3 コマ）を自動クリップ割当＆段階補完で生成 |
+| `pxgraph rpgmaker-sv-actor` | `img/sv_actors/`（9×6 列優先・18 モーション × 3 コマ）を自動クリップ割当＆段階補完で生成（`--variants`＋`--name-template` / `--all-variants` 対応） |
 | `pxgraph rpgmaker-weapons` | `img/system/Weapons1~3.png`（576×384・96×64 武器 3 コマ × 12 種/ページ）を自動ページ分割出力 |
 | `pxgraph rpgmaker-states` / `rpgmaker-balloon` | `img/system/States.png`（96px×8 列）・`Balloon.png`（48px×8 列）の生成＆既存ファイルへの非破壊追記（`--base`） |
-| `pxgraph rpgmaker-enemies` / `rpgmaker-battleback` | `img/enemies/`・`img/sv_enemies/`（余白トリム＋1x 接地影）および `img/battlebacks1~2/`（1000×740・Front/SV 安全枠）を生成 |
+| `pxgraph rpgmaker-enemies` / `rpgmaker-battleback` | `img/enemies/`・`img/sv_enemies/`（余白トリム＋1x 接地影・4ch 影除外・`--flip-x` 法線 X 反転）および `img/battlebacks1~2/`（`1000×740` / `1280×720` ワイド＆`--screen-size`・Front/SV 安全枠）を生成 |
 
 ---
 
