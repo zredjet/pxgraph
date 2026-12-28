@@ -108,6 +108,10 @@ export function mergeGraphObjects(parent: JsonObject, child: JsonObject): JsonOb
         ) {
           delete mergedCanvas.frameDurations;
         }
+        // 子が allowEdges を明示上書きし allowBottomEdge を未指定のとき、親の allowBottomEdge を引き継がない
+        if (childVal.allowEdges !== undefined && childVal.allowBottomEdge === undefined) {
+          delete mergedCanvas.allowBottomEdge;
+        }
         out.canvas = mergedCanvas;
       } else {
         out.canvas = cloneJson(childVal);
@@ -190,6 +194,21 @@ export function mergeGraphObjects(parent: JsonObject, child: JsonObject): JsonOb
         out[key] = mergedDict;
       } else {
         out[key] = cloneJson(childVal);
+      }
+      continue;
+    }
+
+    if (key === "lintIgnore") {
+      if (Array.isArray(out.lintIgnore) && Array.isArray(childVal)) {
+        const merged = [...out.lintIgnore];
+        for (const item of childVal) {
+          if (!merged.some((existing) => existing === item)) {
+            merged.push(cloneJson(item));
+          }
+        }
+        out.lintIgnore = merged;
+      } else {
+        out.lintIgnore = cloneJson(childVal);
       }
       continue;
     }

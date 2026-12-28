@@ -1334,7 +1334,9 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
             ...(variantOpt ? { variant: variantOpt } : {}),
             ...(effectiveLook ? { lookOverride: effectiveLook } : {}),
           });
-          emitted.push(basename(res.pngPath), basename(res.jsonPath), basename(res.contactDarkPath), basename(res.contactLightPath));
+          emitted.push(basename(res.pngPath), basename(res.jsonPath));
+          if (res.contactDarkPath) emitted.push(basename(res.contactDarkPath));
+          if (res.contactLightPath) emitted.push(basename(res.contactLightPath));
           warnings.push(...res.warnings);
         } else if (fmt === "rpgmaker-sv-actor") {
           const res = runRpgMakerSvActorJob({
@@ -1348,7 +1350,9 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
             ...(effectiveLook ? { lookOverride: effectiveLook } : {}),
           });
           for (const sh of res.sheets) {
-            emitted.push(basename(sh.pngPath), basename(sh.jsonPath), basename(sh.contactDarkPath), basename(sh.contactLightPath));
+            emitted.push(basename(sh.pngPath), basename(sh.jsonPath));
+            if (sh.contactDarkPath) emitted.push(basename(sh.contactDarkPath));
+            if (sh.contactLightPath) emitted.push(basename(sh.contactLightPath));
           }
           warnings.push(...res.warnings);
         } else {

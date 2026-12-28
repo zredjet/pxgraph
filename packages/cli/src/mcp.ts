@@ -2024,7 +2024,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
       });
       const content: McpContent[] = [];
       for (const s of summary.sheets.slice(0, 3)) {
-        if (existsSync(s.simDark)) {
+        if (s.simDark && existsSync(s.simDark)) {
           content.push({ type: "image", mimeType: "image/png", data: readFileSync(s.simDark).toString("base64") });
         }
       }
@@ -2077,7 +2077,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         allVariants: allVarRes.value === true,
       });
       const content: McpContent[] = [];
-      if (existsSync(res.contactDarkPath)) {
+      if (res.contactDarkPath && existsSync(res.contactDarkPath)) {
         content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.contactDarkPath).toString("base64") });
       }
       content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });
@@ -2128,7 +2128,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         allVariants: allVarRes.value === true,
       });
       const content: McpContent[] = [];
-      if (existsSync(res.contactDarkPath)) {
+      if (res.contactDarkPath && existsSync(res.contactDarkPath)) {
         content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.contactDarkPath).toString("base64") });
       }
       content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });
@@ -2172,7 +2172,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         allVariants: allVarRes.value === true,
       });
       const content: McpContent[] = [];
-      if (existsSync(res.contactDarkPath)) {
+      if (res.contactDarkPath && existsSync(res.contactDarkPath)) {
         content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.contactDarkPath).toString("base64") });
       }
       content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });
@@ -2214,7 +2214,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         ...(varRes.value ? { variant: varRes.value } : {}),
       });
       const content: McpContent[] = [];
-      if (existsSync(res.contactDarkPath)) {
+      if (res.contactDarkPath && existsSync(res.contactDarkPath)) {
         content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.contactDarkPath).toString("base64") });
       }
       content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });
@@ -2260,7 +2260,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         allVariants: allVarRes.value === true,
       });
       const content: McpContent[] = [];
-      if (res.sheets[0] && existsSync(res.sheets[0].contactDarkPath)) {
+      if (res.sheets[0]?.contactDarkPath && existsSync(res.sheets[0].contactDarkPath)) {
         content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.sheets[0].contactDarkPath).toString("base64") });
       }
       content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });
@@ -2312,7 +2312,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
           ...(flipXRes.value !== undefined ? { flipX: flipXRes.value } : {}),
           allVariants: allVarRes.value === true,
         });
-        if (res.pages[0] && existsSync(res.pages[0].contactDarkPath)) {
+        if (res.pages[0]?.contactDarkPath && existsSync(res.pages[0].contactDarkPath)) {
           content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.pages[0].contactDarkPath).toString("base64") });
         }
         content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });
@@ -2340,7 +2340,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
           ...(scaleRes.value !== undefined ? { scale: scaleRes.value } : {}),
           allVariants: allVarRes.value === true,
         });
-        if (existsSync(res.contactDarkPath)) {
+        if (res.contactDarkPath && existsSync(res.contactDarkPath)) {
           content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.contactDarkPath).toString("base64") });
         }
         content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });
@@ -2372,7 +2372,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
           ...(shadowRes.value !== undefined ? { shadow: shadowRes.value } : {}),
           allVariants: allVarRes.value === true,
         });
-        if (existsSync(res.contactDarkPath)) {
+        if (res.contactDarkPath && existsSync(res.contactDarkPath)) {
           content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.contactDarkPath).toString("base64") });
         }
         content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });
@@ -2412,7 +2412,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
           ...(scaleRes.value !== undefined ? { scale: scaleRes.value } : {}),
           ...(args.scenePreset ? { scenePreset: args.scenePreset as SceneLightingPreset } : {}),
         });
-        if (existsSync(res.contactDarkPath)) {
+        if (res.contactDarkPath && existsSync(res.contactDarkPath)) {
           content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.contactDarkPath).toString("base64") });
         }
         content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });

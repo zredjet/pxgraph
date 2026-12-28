@@ -9,8 +9,8 @@ AI（CLI 経由）と人間（GUI エディタ経由）が、同じグラフフ�
 
 ## 現在のフェーズ
 
-**Phase 36（`pxgraph editor` 大改修 Part 2: GUI Ingest Studio［AI 画像ドラッグ＆ドロップ→純粋 TS `pixelize` + `pixel.autoNormal` + ライブ 2D ライト→新規保存/現グラフ挿入］、Scene Studio 直接オートタイルペイント `setSceneTileCell` & HD-2D 点光源ドラッグ `setSceneLightPos`、ドキュメント・スキル最終同期）** 実装・検証済み。
-Phase 0〜35 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `docs/SPEC.md` 末尾決定記録参照）。
+**Phase 38〜40（MZ 実戦量産フィードバック #1〜#9 統合改修：`--report-dir`/`--no-contact` 確認シート＆メタ JSON 分離、汎用単体画像ターゲット `kind: "image"`、1280×720 ワイド戦闘背景＆`screenWidth`/`screenHeight`、統合 `hd2dManifest`、式関数静的検証 `W_EXPR_*`、`pattern.noise` `threshold`/`mask`＋`L_LAYER_OCCLUDED`、`rpgmaker-sv-actor`/`image` `variants`＋`nameTemplate`、`canvas.allowEdges`/`allowBottomEdge`＋グラフ単位 `lintIgnore`、4ch 並置＋2D 点光源プレビュー確認シート `*.hd2d.contact.png`＆4ch 品質監査）** 実装・検証済み。
+Phase 0〜37 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `docs/SPEC.md` 末尾決定記録参照）。
 
 フェーズが進んだらこの節を書き換える。
 

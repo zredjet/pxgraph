@@ -112,40 +112,40 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
       2 つのグラフまたは --set 前後の視覚差分シート（diff.contact.png）と統計（diff.json）を出力する。
   pxgraph render <file> [オプション]
       グラフを描画し、成果物（sheet / normal / gif / sequence / エンジン別形式）・確認シート（暗/明）・統計を出力する。
-  pxgraph pack <inputs...> --out <dir> [--name <atlas>] [--format texturepacker|godot|aseprite|unity|rpgmaker|sheet] [--dedupe] [--padding <px>] [--pot] [--tile-size 48] [--scale <N>] [--all-clips] [--all-variants] [--manifest <file>] [--codegen ts|gd|cs]
+  pxgraph pack <inputs...> --out <dir> [--name <atlas>] [--format texturepacker|godot|aseprite|unity|rpgmaker|sheet] [--dedupe] [--padding <px>] [--pot] [--tile-size 48] [--scale <N>] [--all-clips] [--all-variants] [--manifest <file>] [--codegen ts|gd|cs] [--report-dir <dir>] [--no-contact]
       複数グラフを 1 枚のメガアトラスへ決定的パッキングする（重複排除・法線/自発光/光沢同期・カタログ生成・RPG ツクール B シート対応）。
-  pxgraph build [pxgraph.config.json] [--target <name>] [--strict] [--no-cache] [--clean-cache] [--watch]
-      プロジェクト設定ファイルに従って複数ターゲット（export / pack / rpgmaker-*）を SHA-256 増分キャッシュ付きで一括ビルドする。
+  pxgraph build [pxgraph.config.json] [--target <name>] [--report-dir <dir>] [--no-contact] [--strict] [--no-cache] [--clean-cache] [--watch]
+      プロジェクト設定ファイルに従って複数ターゲット（export / pack / image / rpgmaker-*）を SHA-256 増分キャッシュ付きで一括ビルドする（reportDir・noContact・hd2dManifest 対応）。
   pxgraph compare <files|dirs...> --out <grid.png> [--mode peak|strip] [--all-variants] [--all-looks] [--all-directions] [--cols N] [--scale N] [--json]
       複数グラフ・バリアント・時代ルック・4 方向を 1 枚の決定的比較グリッド PNG（暗＋明）＋ JSON へ並置出力する。
   pxgraph lint <files|dirs...> [--strict] [--json]
-      コンパイル検証・未使用要素・直書き色・ループ非周期式・disabled ノード・自動パーツ化候補を静的解析する。
+      コンパイル検証・式関数の静的検証（clamp/lerp/0 除算）・未使用要素・直書き色・レイヤー遮蔽・ループ非周期式・disabled ノード・自動パーツ化候補を静的解析する。
   pxgraph clean <files|dirs...> [--write] [--no-layout] [--no-groups] [--no-palette] [--json]
       未使用ノード・未使用 params / palette・孤立 layout / groups 参照を CST 最小差分で安全に掃除する（既定はドライラン）。
   pxgraph evolve <file> [--count N] [--mutate 0.3] [--seed 1] [--save-variants K] [--out <dir>] [--json]
       params を決定的に変異させ score + critique 自動採点ランキング＆比較シート生成・上位案 variants 保存を行う。
-  pxgraph rpgmaker-tiles (--sheet A1|A2|A3|A4|A5|B|C|D|E <files...> | --config <file.json>) [--tile-size 48] [--name <prefix>] [--out <dir>] [--scale <N>] [--align bottom-center|center|top-left] [--all-variants] [--tileset-json] [--tileset-id <N>] [--tileset-mode 0|1] [--tileset-note <text>] [--patch-mz-project <dir>] [--init-db] [--water <f>] [--shore <f>] [--waterfall <f>] [--pair <top>:<wall>] [--top <f>] [--wall <f>] [--strict] [--json]
+  pxgraph rpgmaker-tiles (--sheet A1|A2|A3|A4|A5|B|C|D|E <files...> | --config <file.json>) [--tile-size 48] [--name <prefix>] [--out <dir>] [--report-dir <dir>] [--no-contact] [--scale <N>] [--align bottom-center|center|top-left] [--all-variants] [--hd2d-channels] [--tileset-json] [--tileset-id <N>] [--tileset-mode 0|1] [--tileset-note <text>] [--patch-mz-project <dir>] [--init-db] [--water <f>] [--shore <f>] [--waterfall <f>] [--pair <top>:<wall>] [--top <f>] [--wall <f>] [--strict] [--json]
       RPG ツクール MZ 規格（既定 48px）のタイルセットシート（A1〜A5・B〜E）と MZ 実機オートタイル結合シミュレーション確認シート、および data/Tilesets.json 通行フラグ・非破壊パッチを生成する。
-  pxgraph rpgmaker-chars (<files...> | --config <file.json>) [--name <sheet>] [--out <dir>] [--object] [--object-anim loop|step4] [--tile-size 48] [--scale <N>] [--clip <name>] [--all-variants] [--look <era>] [--strict] [--json]
+  pxgraph rpgmaker-chars (<files...> | --config <file.json>) [--name <sheet>] [--out <dir>] [--report-dir <dir>] [--no-contact] [--object] [--object-anim loop|step4] [--tile-size 48] [--scale <N>] [--clip <name>] [--all-variants] [--hd2d-channels] [--look <era>] [--strict] [--json]
       最大 8 体のキャラクター（または '!' 付きオブジェクト）を RPG ツクール MZ 標準 8 キャラシート（12×8 コマ）へ結合する。
-  pxgraph rpgmaker-icons (<files...> | --config <file.json>) [--name IconSet] [--out <dir>] [--icon-size 32] [--base <IconSet.png>] [--allow-overwrite] [--no-reserve-zero] [--start-index <N>] [--scale <N>] [--align center|bottom-center|top-left] [--all-variants] [--look <era>] [--strict] [--json]
+  pxgraph rpgmaker-icons (<files...> | --config <file.json>) [--name IconSet] [--out <dir>] [--report-dir <dir>] [--no-contact] [--icon-size 32] [--base <IconSet.png>] [--allow-overwrite] [--no-reserve-zero] [--start-index <N>] [--scale <N>] [--align center|bottom-center|top-left] [--all-variants] [--look <era>] [--strict] [--json]
       アイコン素材群を RPG ツクール MZ の IconSet.png（横 16 列固定・既定 32px）へ整数拡大パッキングし、番号付き確認シートと対応 JSON を出力する（既存 IconSet 追記対応）。
-  pxgraph rpgmaker-faces (<files...> | --config <file.json>) [--name <sheet>] [--out <dir>] [--face-size 144] [--scale <N>] [--align bottom-center|center|top-left] [--bg #RRGGBB] [--clip <name>] [--all-clips] [--all-variants] [--frame <N>] [--look <era>] [--strict] [--json]
+  pxgraph rpgmaker-faces (<files...> | --config <file.json>) [--name <sheet>] [--out <dir>] [--report-dir <dir>] [--no-contact] [--face-size 144] [--scale <N>] [--align bottom-center|center|top-left] [--bg #RRGGBB] [--clip <name>] [--all-clips] [--all-variants] [--frame <N>] [--look <era>] [--strict] [--json]
       最大 8 枠の顔グラフィックを RPG ツクール MZ の img/faces/ 規格（4×2 = 576×288px @ 144px）へ整数拡大パッキングし、メッセージ枠プレビュー付き確認シートを出力する。
-  pxgraph rpgmaker-window [<frame.px.json>] [--theme classic|ornate|parchment|stone|crimson|cyber] [--pixel-scale 1|2|3] [--pattern none|dots|diag|checker|grid|weave|<file>] [--frame <file>] [--bg <file>] [--cursor <file>] [--pause <file>] [--bg-top #RRGGBB] [--bg-bottom #RRGGBB] [--text-color N=#RRGGBB] [--variant <v>] [--name Window] [--out <dir>] [--config <file.json>] [--strict] [--json]
+  pxgraph rpgmaker-window [<frame.px.json>] [--theme classic|ornate|parchment|stone|crimson|cyber] [--pixel-scale 1|2|3] [--pattern none|dots|diag|checker|grid|weave|<file>] [--frame <file>] [--bg <file>] [--cursor <file>] [--pause <file>] [--bg-top #RRGGBB] [--bg-bottom #RRGGBB] [--text-color N=#RRGGBB] [--variant <v>] [--name Window] [--out <dir>] [--report-dir <dir>] [--no-contact] [--config <file.json>] [--strict] [--json]
       RPG ツクール MZ の img/system/Window.png（192×192px ウィンドウスキン）を生成し、実機メッセージ／コマンドウィンドウのシミュレーション確認シートを出力する。
-  pxgraph rpgmaker-sv-actor [<actor.px.json>] [--name Actor1_1] [--cell-size 64] [--scale <N>] [--direction left|right|down|up] [--flip-x] [--motion <name>=<clip|file>]... [--variant <v>] [--all-variants] [--out <dir>] [--config <file.json>] [--strict] [--json]
+  pxgraph rpgmaker-sv-actor [<actor.px.json>] [--name Actor1_1] [--cell-size 64] [--scale <N>] [--direction left|right|down|up] [--flip-x] [--motion <name>=<clip|file>]... [--variant <v>] [--variants v1,v2] [--all-variants] [--name-template <tpl>] [--hd2d-channels] [--out <dir>] [--report-dir <dir>] [--no-contact] [--config <file.json>] [--strict] [--json]
       RPG ツクール MZ の img/sv_actors/ サイドビュー戦闘キャラ（9×6 = 18 モーション × 3 コマ、列優先レイアウト）を自動クリップ割当＆補完で生成する。
-  pxgraph rpgmaker-weapons <files...> [--name Weapons] [--out <dir>] [--cell-size 96x64] [--scale <N>] [--align center|bottom-center|top-left] [--flip-x] [--all-variants] [--strict] [--json]
+  pxgraph rpgmaker-weapons <files...> [--name Weapons] [--out <dir>] [--report-dir <dir>] [--no-contact] [--cell-size 96x64] [--scale <N>] [--align center|bottom-center|top-left] [--flip-x] [--all-variants] [--hd2d-channels] [--strict] [--json]
       RPG ツクール MZ の img/system/Weapons1~3.png（576×384、96×64 セル、3 コマ × 12 武器/ページ）を生成する。
-  pxgraph rpgmaker-states <files...> [--name States] [--out <dir>] [--cell-size 96] [--rows <N>] [--base <States.png>] [--allow-overwrite-base] [--scale <N>] [--all-variants] [--strict] [--json]
+  pxgraph rpgmaker-states <files...> [--name States] [--out <dir>] [--report-dir <dir>] [--no-contact] [--cell-size 96] [--rows <N>] [--base <States.png>] [--allow-overwrite-base] [--scale <N>] [--all-variants] [--strict] [--json]
       RPG ツクール MZ の img/system/States.png（8 列 × N 行 @ 96×96）を生成・既存追記する。
-  pxgraph rpgmaker-balloon <files...> [--name Balloon] [--out <dir>] [--cell-size 48] [--rows <N>] [--base <Balloon.png>] [--allow-overwrite-base] [--scale <N>] [--all-variants] [--strict] [--json]
+  pxgraph rpgmaker-balloon <files...> [--name Balloon] [--out <dir>] [--report-dir <dir>] [--no-contact] [--cell-size 48] [--rows <N>] [--base <Balloon.png>] [--allow-overwrite-base] [--scale <N>] [--all-variants] [--strict] [--json]
       RPG ツクール MZ の img/system/Balloon.png（8 列 × N 行 @ 48×48）を生成・既存追記する。
-  pxgraph rpgmaker-enemies <files...> [--view front|sv] [--name <sheet>] [--out <dir>] [--scale <N>] [--target-height <px>] [--no-trim] [--pad <px>] [--flip-x] [--shadow] [--all-variants] [--strict] [--json]
+  pxgraph rpgmaker-enemies <files...> [--view front|sv] [--name <sheet>] [--out <dir>] [--report-dir <dir>] [--no-contact] [--screen-size WxH] [--scale <N>] [--target-height <px>] [--no-trim] [--pad <px>] [--flip-x] [--shadow] [--all-variants] [--hd2d-channels] [--strict] [--json]
       RPG ツクール MZ の img/enemies/・img/sv_enemies/ 敵キャラ PNG と共通足元ライン確認シートを生成する。
-  pxgraph rpgmaker-battleback <file.px.json|scene.px.json> [--layer 1|2] [--name <stem>] [--out <dir>] [--size 1000x740] [--scale <N>] [--fit cover|contain|tile] [--bg #RRGGBB] [--preset day|sunset|twilight|midnight] [--strict] [--json]
-      RPG ツクール MZ の img/battlebacks1/・battlebacks2/（既定 1000×740、816×624 安全枠確認シート付き）を厳密整数拡大で生成する。
+  pxgraph rpgmaker-battleback <file.px.json|scene.px.json> [--layer 1|2] [--name <stem>] [--out <dir>] [--report-dir <dir>] [--no-contact] [--size 1000x740] [--screen-size WxH] [--scale <N>] [--fit cover|contain|tile] [--bg #RRGGBB] [--preset day|sunset|twilight|midnight] [--hd2d-channels] [--strict] [--json]
+      RPG ツクール MZ の img/battlebacks1/・battlebacks2/（既定 1000×740 / 16:9 ワイド対応、安全枠確認シート付き）を厳密整数拡大で生成する。
   pxgraph preview <inputs...> [--out <file.html>] [--title <text>]
       外部通信ゼロの自己完結 HTML ギャラリー＋インタラクティブタイル確認画面を生成する。
   pxgraph editor <file|dir> [--port <n>] [--no-open]
@@ -154,8 +154,8 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
       再利用部品（parts）の一覧表示・CST 最小差分取り込み・既存ノード群の部品抽出を行う。
   pxgraph score <file> [--clip <name>] [--variant <name>] [--critique] [--json]
       ピクセルアート品質スコア（0〜100 点・S〜D ランク）と改善ヒントを表示する（--critique で v3 職人批評併記）。
-  pxgraph critique <file> [--out <dir>] [--clip <name>] [--direction <dir>] [--json] [--strict]
-      AI 職人批評エンジン v3（時間軸ピクセルクロール・体積保存・モーションアーク・1x 視認性・OKLCH 色相シフト診断＋診断シート生成）。
+  pxgraph critique <file> [--out <dir>] [--clip <name>] [--direction <dir>] [--hd2d-channels] [--json] [--strict]
+      AI 職人批評エンジン v3（時間軸ピクセルクロール・体積保存・モーションアーク・1x 視認性・OKLCH 色相シフト・HD-2D 4ch 品質診断＋診断シート生成）。
   pxgraph decompose <image.png> [--snap WxH|auto] [--remove-bg auto|chroma|checker] [--palette <preset>] [--from-chara <hero.chara.json>] [--out <file.px.json>] [--preview <dir>] [--max-ramps <n>] [--json]
       既存ドット絵 PNG（または高解像度 AI 生成画像）を輪郭分離・接地影分離・OKLCH ランプ化・幾何プリミティブ当てはめ済みの編集可能な *.px.json へ逆コンパイルする。
   pxgraph ingest <png|dir...> [--size WxH] [--grid CxR] [--stabilize foot|center] [--remove-bg auto|chroma|checker] [--palette <preset>] [--style <style.json>] [--from-chara <hero.chara.json>] [--selout] [--clean-jaggies] [--tileable] [--fit contain|stretch] [--layers] [--scene] [-o|--out <file.px.json>] [--preview <dir>] [--json]

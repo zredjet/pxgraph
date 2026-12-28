@@ -1307,6 +1307,10 @@ export interface RpgMakerEnemyOptions {
   readonly flipX?: boolean;
   /** 足元に 1x ピクセルグリッド準拠の接地楕円影を描画するか（既定 false）。 */
   readonly shadow?: boolean;
+  /** Phase 38: サイズ超過警告の基準とする画面幅（既定 816）。 */
+  readonly screenWidth?: number;
+  /** Phase 38: サイズ超過警告の基準とする画面高さ（既定 624）。 */
+  readonly screenHeight?: number;
 }
 
 export interface RpgMakerEnemyResult {
@@ -1366,8 +1370,18 @@ export function assembleRpgMakerEnemy(
   if (projW > 2048 || projH > 2048) {
     throw new Error(`敵キャラ "${options.name}" の出力サイズ（${projW}x${projH}）が上限 2048px を超えています。`);
   }
-  if (projW > 816 || projH > 624) {
-    warnings.push(`敵キャラ "${options.name}" の出力サイズ（${projW}x${projH}）が MZ 標準画面（816x624）より大きいです。`);
+  const hasExplicitScreen = options.screenWidth !== undefined || options.screenHeight !== undefined;
+  const screenW = options.screenWidth ?? RPGMAKER_BATTLEBACK_SCREEN_W;
+  const screenH = options.screenHeight ?? RPGMAKER_BATTLEBACK_SCREEN_H;
+  if (!Number.isInteger(screenW) || screenW < 64 || screenW > 4096 || !Number.isInteger(screenH) || screenH < 64 || screenH > 4096) {
+    throw new Error(`画面基準解像度（${screenW}x${screenH}）は 64〜4096 の整数で指定してください。`);
+  }
+  if (projW > screenW || projH > screenH) {
+    warnings.push(
+      hasExplicitScreen
+        ? `敵キャラ "${options.name}" の出力サイズ（${projW}x${projH}）が基準画面サイズ（${screenW}x${screenH}）より大きいです。`
+        : `敵キャラ "${options.name}" の出力サイズ（${projW}x${projH}）が MZ 標準画面サイズ（816x624）より大きいです。`,
+    );
   }
 
   const logicalBuf = new PixelBuffer(logicalW, logicalH);
@@ -1434,6 +1448,10 @@ export interface RpgMakerBattlebackOptions {
   readonly fit?: RpgMakerBattlebackFit;
   /** contain / 透過時の背景塗りつぶし色（HEX、省略時は透明）。 */
   readonly bgColor?: string;
+  /** Phase 38: ゲーム基準画面幅（1280 等。省略時は 816、または 1280x720 以上のワイド戦闘背景時は出力幅）。 */
+  readonly screenWidth?: number;
+  /** Phase 38: ゲーム基準画面高さ（720 等。省略時は 624、または 1280x720 以上のワイド戦闘背景時は出力高さ）。 */
+  readonly screenHeight?: number;
 }
 
 export interface RpgMakerBattlebackResult {
@@ -1470,7 +1488,31 @@ export function assembleRpgMakerBattleback(
   const fit: RpgMakerBattlebackFit = options.fit ?? "cover";
   const warnings: string[] = [];
 
-  if (width < RPGMAKER_BATTLEBACK_DEFAULT_W || height < RPGMAKER_BATTLEBACK_DEFAULT_H) {
+  const hasExplicitScreen = options.screenWidth !== undefined || options.screenHeight !== undefined;
+  if (
+    options.screenWidth !== undefined &&
+    (!Number.isInteger(options.screenWidth) || options.screenWidth < 64 || options.screenWidth > 4096)
+  ) {
+    throw new Error(`screenWidth (${options.screenWidth}) は 64〜4096 の整数で指定してください。`);
+  }
+  if (
+    options.screenHeight !== undefined &&
+    (!Number.isInteger(options.screenHeight) || options.screenHeight < 64 || options.screenHeight > 4096)
+  ) {
+    throw new Error(`screenHeight (${options.screenHeight}) は 64〜4096 の整数で指定してください。`);
+  }
+  // 16:9 / 16:10 等のワイド解像度（幅>=1280, 高さ>=720, アスペクト比>=1.5）は自動的に出力サイズを基準解像度とする
+  const isWideAspect = width >= 1280 && height >= 720 && width / height >= 1.5;
+  const screenW = options.screenWidth ?? (isWideAspect ? width : RPGMAKER_BATTLEBACK_SCREEN_W);
+  const screenH = options.screenHeight ?? (isWideAspect ? height : RPGMAKER_BATTLEBACK_SCREEN_H);
+
+  if (hasExplicitScreen) {
+    if (width < screenW || height < screenH) {
+      warnings.push(
+        `戦闘背景サイズ ${width}x${height} は指定画面解像度（${screenW}x${screenH}）未満です。Sprite_Battleback.adjustPosition が自動非整数拡大するため ${screenW}x${screenH} 以上を推奨します。`,
+      );
+    }
+  } else if (!isWideAspect && (width < RPGMAKER_BATTLEBACK_DEFAULT_W || height < RPGMAKER_BATTLEBACK_DEFAULT_H)) {
     warnings.push(
       `戦闘背景サイズ ${width}x${height} は MZ 標準規格（1000x740）未満です。Sprite_Battleback.adjustPosition が自動非整数拡大するため 1000x740 を推奨します。`,
     );
@@ -1498,6 +1540,15 @@ export function assembleRpgMakerBattleback(
       throw new Error(`bgColor "${options.bgColor}" は #RRGGBB または #RRGGBBAA 形式で指定してください。`);
     }
     fillBgColor(out, parsedBg);
+    if (parsedBg[3] > 0) {
+      const norm = out.ensureNormalOverride();
+      for (let i = 0; i < norm.length; i += 4) {
+        norm[i] = 128;
+        norm[i + 1] = 128;
+        norm[i + 2] = 255;
+        norm[i + 3] = parsedBg[3];
+      }
+    }
   }
 
   const scaledW = bakedSrc.width * scale;
@@ -1554,21 +1605,22 @@ export function assembleRpgMakerBattleback(
 
   // rmmz_sprites.js Sprite_Battleback.prototype.adjustPosition 準拠:
   // 横方向は中央揃え、縦方向は Front-View で上端(y=0)・Side-View で下端(y=height-screenH)基準。
-  const ratioX = RPGMAKER_BATTLEBACK_SCREEN_W / width;
-  const ratioY = RPGMAKER_BATTLEBACK_SCREEN_H / height;
+  const ratioX = screenW / width;
+  const ratioY = screenH / height;
   const runtimeScale = Math.max(1, ratioX, ratioY);
-  const visW = Math.min(width, Math.round(RPGMAKER_BATTLEBACK_SCREEN_W / runtimeScale));
-  const visH = Math.min(height, Math.round(RPGMAKER_BATTLEBACK_SCREEN_H / runtimeScale));
+  const visW = Math.min(width, Math.round(screenW / runtimeScale));
+  const visH = Math.min(height, Math.round(screenH / runtimeScale));
   const safeX = Math.floor((width - visW) / 2);
   const frontSafeRect: readonly [number, number, number, number] = [safeX, 0, visW, visH];
   const svTop = Math.max(0, height - visH);
   const svSafeRect: readonly [number, number, number, number] = [safeX, svTop, visW, visH];
   const sharedBottom = Math.min(height, visH);
+  const sharedH = Math.max(0, sharedBottom - svTop);
   const safeRect: readonly [number, number, number, number] = [
     safeX,
-    svTop,
-    visW,
-    Math.max(1, sharedBottom - svTop),
+    sharedH > 0 ? svTop : 0,
+    sharedH > 0 ? visW : 0,
+    sharedH,
   ];
 
   return {

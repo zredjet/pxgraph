@@ -1,7 +1,7 @@
 // ピクセルアート専用のフレーム統計と診断警告（SPEC 11.3）。
 
 import { formatHexColor } from "../graph/color";
-import type { CompiledCanvas, Issue } from "../graph/types";
+import type { CanvasEdge, CompiledCanvas, Issue } from "../graph/types";
 import { FLAG_SHADOW } from "./buffer";
 import type { PixelBuffer } from "./buffer";
 
@@ -74,10 +74,13 @@ export function analyzeFrames(
   frames: readonly PixelBuffer[],
   canvas: CompiledCanvas,
   isNodePreview = false,
+  lintIgnore?: readonly string[],
 ): RenderDiagnostics {
   const frameStats: FrameStats[] = [];
   const allColors = new Set<string>();
   const warnings: Issue[] = [];
+  const allowedEdges = new Set<CanvasEdge>(canvas.allowEdges ?? []);
+  const ignoredCodes = new Set<string>(lintIgnore ?? []);
 
   for (let f = 0; f < frames.length; f++) {
     const buf = frames[f]!;
@@ -92,7 +95,10 @@ export function analyzeFrames(
     let minY = h;
     let maxX = -1;
     let maxY = -1;
-    let edge = false;
+    let touchTop = false;
+    let touchBottom = false;
+    let touchLeft = false;
+    let touchRight = false;
     const orphans: [number, number][] = [];
     const doubleOutlines: [number, number][] = [];
 
@@ -121,7 +127,10 @@ export function analyzeFrames(
         if (y < minY) minY = y;
         if (x > maxX) maxX = x;
         if (y > maxY) maxY = y;
-        if (x === 0 || x === w - 1 || y === 0 || y === h - 1) edge = true;
+        if (y === 0) touchTop = true;
+        if (y === h - 1) touchBottom = true;
+        if (x === 0) touchLeft = true;
+        if (x === w - 1) touchRight = true;
 
         // 8 近傍すべて透明なら孤立 1px ドット
         let n8 = 0;
@@ -247,6 +256,13 @@ export function analyzeFrames(
       }
     }
 
+    const clippedEdges: CanvasEdge[] = [];
+    if (touchTop && !allowedEdges.has("top")) clippedEdges.push("top");
+    if (touchBottom && !allowedEdges.has("bottom")) clippedEdges.push("bottom");
+    if (touchLeft && !allowedEdges.has("left")) clippedEdges.push("left");
+    if (touchRight && !allowedEdges.has("right")) clippedEdges.push("right");
+    const edge = clippedEdges.length > 0;
+
     const bbox: [number, number, number, number] | null =
       opaque > 0 ? [minX, minY, maxX + 1, maxY + 1] : null;
     const sortedPalette = [...colorSet].sort();
@@ -282,8 +298,8 @@ export function analyzeFrames(
         severity: "warning",
         code: "W_CLIPPED",
         path: fPrefix,
-        message: `フレーム ${f} の絵がキャンバス最外周 1px に触れています（bbox=${bbox?.join(",")}）。端切れの恐れがあります。`,
-        hint: "余白を 1px 残したい場合はサイズを少し縮めるか、pixel.outline の placement を \"inside\" にする。",
+        message: `フレーム ${f} の絵がキャンバス最外周 1px（${clippedEdges.join("/")}）に触れています（bbox=${bbox?.join(",")}）。端切れの恐れがあります。`,
+        hint: "余白を 1px 残すか pixel.outline の placement を \"inside\" にする。意図した接地・振りかぶりの場合は canvas.allowEdges（例: [\"bottom\"]）または lintIgnore: [\"W_CLIPPED\"] を指定してください。",
       });
     }
     if (semiAlpha > 0) {
@@ -381,6 +397,8 @@ export function analyzeFrames(
     }
   }
 
+  const filteredWarnings =
+    ignoredCodes.size > 0 ? warnings.filter((w) => !ignoredCodes.has(w.code)) : warnings;
   const allColorsHex = [...allColors].sort();
   return {
     frames: frameStats,
@@ -388,6 +406,6 @@ export function analyzeFrames(
     allColorsHex,
     tileSeam,
     loopSeam,
-    warnings,
+    warnings: filteredWarnings,
   };
 }

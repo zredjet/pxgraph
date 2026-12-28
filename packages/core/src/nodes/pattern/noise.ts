@@ -4,16 +4,30 @@ import { defineNode, p } from "../define";
 
 export default defineNode({
   type: "pattern.noise",
-  summary: "決定的・シームレス対応のドットノイズ模様を作る。石肌・土・草むら・金属の質感・苔の粒など、タイルや表面ディテールに使う",
-  inputs: {},
+  summary:
+    "決定的・シームレス対応のドットノイズ模様を作る。既定 mode=value（threshold=0）はキャンバス全面を不透明で塗る。下層レイヤーへ質感だけ重ねたい場合は mode=speckle、threshold>0、mask 入力、または composite.layers の overlay/softLight/clip＋opacity/dither を併用する",
+  inputs: {
+    mask: {
+      optional: true,
+      doc: "任意マスク入力。接続するとマスクが不透明な画素（alpha > 0）の範囲だけにノイズを生成する",
+    },
+  },
   params: {
     mode: p.enum({
       default: "value",
       options: ["value", "speckle", "dither"],
-      doc: "value は滑らかなタイル対応値ノイズ、speckle は density 確率で散る粒（石のざらつき・星・苔）、dither は Bayer ディザ",
+      doc: "value は滑らかなタイル対応値ノイズ（threshold=0 では全面不透明塗り）、speckle は density 確率で散る粒（透明抜き）、dither は Bayer ディザ（透明抜き）",
     }),
     scale: p.int({ default: 2, min: 1, max: 32, hardMin: 1, doc: "ノイズ格子の大きさ（px）。1 で 1px ごと、2〜4 で塊のある模様になる" }),
     density: p.number({ default: 0.25, min: 0, max: 1, hardMin: 0, hardMax: 1, doc: "mode=speckle で粒を置く確率（0〜1）、mode=dither の濃さ" }),
+    threshold: p.number({
+      default: 0,
+      min: 0,
+      max: 1,
+      hardMin: 0,
+      hardMax: 1,
+      doc: "mode=value 時の透明抜きしきい値（0〜1）。0（既定）は全面不透明塗り、>0 でノイズ値が threshold 未満の画素を透明にして下層を透かせる",
+    }),
     contrast: p.number({ default: 1.0, min: 0.2, max: 3, hardMin: 0.1, doc: "明暗のコントラスト（mode=value）" }),
     color: p.color({ default: "#ffffff", doc: "塗り色（mode=speckle または ramp 未指定時に使用）" }),
     ramp: p.ramp({ doc: "パレットランプ参照。mode=value ではノイズ値をランプ段階へ割り当て、pixel.shade でも利用できる" }),
@@ -31,6 +45,7 @@ export default defineNode({
     const mode = ctx.enumVal("mode");
     const scale = Math.max(1, ctx.int("scale"));
     const density = ctx.number("density");
+    const threshold = ctx.number("threshold");
     const contrast = ctx.number("contrast");
     const rampVal = ctx.ramp("ramp");
     const flatColor = ctx.color("color") ?? [255, 255, 255, 255];
@@ -39,6 +54,7 @@ export default defineNode({
     const [ox, oy] = ctx.vec2("offset");
     const tile = ctx.bool("tile");
     const seed = ctx.int("seed");
+    const maskBuf = ctx.input("mask");
 
     const gridW = Math.max(1, Math.round(w / scale));
     const gridH = Math.max(1, Math.round(h / scale));
@@ -51,6 +67,11 @@ export default defineNode({
 
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
+        if (maskBuf) {
+          if (x >= maskBuf.width || y >= maskBuf.height || maskBuf.rgba[(y * maskBuf.width + x) * 4 + 3]! === 0) {
+            continue;
+          }
+        }
         const sx = x + Math.round(ox);
         const sy = y + Math.round(oy);
 
@@ -91,8 +112,10 @@ export default defineNode({
         const bot = n01 + (n11 - n01) * ux;
         const raw = top + (bot - top) * uy;
         const val = Math.max(0, Math.min(1, 0.5 + (raw - 0.5) * contrast));
-        const hv = Math.round(hMin + (hMax - hMin) * val);
-        const col = rampVal.ramp ? pickRampTone(rampVal.ramp.colors, val) : flatColor;
+        if (threshold > 0 && val < threshold) continue;
+        const toneVal = threshold > 0 && threshold < 1 ? (val - threshold) / (1 - threshold) : val;
+        const hv = Math.round(hMin + (hMax - hMin) * toneVal);
+        const col = rampVal.ramp ? pickRampTone(rampVal.ramp.colors, toneVal) : flatColor;
         if (col[3] > 0) buf.setPixel(x, y, col, rampVal.rampId, hv, 1, false);
       }
     }

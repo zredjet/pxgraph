@@ -4,6 +4,9 @@ import {
   VALID_DIRECTIONS,
   compileGraphText,
   critiqueRender,
+  extractEmissiveMap,
+  extractSpecularMap,
+  generateNormalMap,
   isDirection4,
   renderGraph,
   type CompiledGraph,
@@ -15,7 +18,7 @@ import {
 } from "@pxgraph/core";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { SheetCanvas, THEMES } from "./contact";
+import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet } from "./contact";
 import { formatIssues } from "./format";
 import { makeGraphLoader, makeStyleLoader } from "./loaders";
 import { decodePng, encodePng } from "./png";
@@ -325,6 +328,7 @@ export function cmdCritique(args: string[]): number {
   let direction: Direction4 | undefined;
   let jsonOut = false;
   let strict = false;
+  let hd2dChannels = false;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
@@ -340,11 +344,12 @@ export function cmdCritique(args: string[]): number {
         return 1;
       }
       direction = raw;
-    } else if (a === "--json") jsonOut = true;
+    } else if (a === "--hd2d-channels") hd2dChannels = true;
+    else if (a === "--json") jsonOut = true;
     else if (a === "--strict") strict = true;
     else if (!a.startsWith("-") && !file) file = a;
     else {
-      process.stderr.write(`ERROR [E_CLI] critique: 不明なオプション "${a}" です。\n  直し方: pxgraph critique <file> [--out <dir>] [--clip <name>] [--direction <dir>] [--json] [--strict]\n`);
+      process.stderr.write(`ERROR [E_CLI] critique: 不明なオプション "${a}" です。\n  直し方: pxgraph critique <file> [--out <dir>] [--clip <name>] [--direction <dir>] [--hd2d-channels] [--json] [--strict]\n`);
       return 1;
     }
   }
@@ -375,11 +380,23 @@ export function cmdCritique(args: string[]): number {
     return 1;
   }
 
-  const rendered = renderGraph(compiled.graph);
+  const rawRendered = renderGraph(compiled.graph);
+  const rendered =
+    hd2dChannels && rawRendered.frames[0]
+      ? {
+          ...rawRendered,
+          normalFrames:
+            rawRendered.normalFrames ??
+            rawRendered.frames.map((f) => generateNormalMap(f, { tile: compiled.graph!.canvas.tile })),
+          emissiveFrames: rawRendered.emissiveFrames ?? rawRendered.frames.map((f) => extractEmissiveMap(f)),
+          specularFrames: rawRendered.specularFrames ?? rawRendered.frames.map((f) => extractSpecularMap(f)),
+        }
+      : rawRendered;
   const report = critiqueRender(compiled.graph, rendered, compiled.issues);
   const baseName = stripExt(absFile);
 
   let sheetPath: string | undefined;
+  let hd2dSheetPath: string | undefined;
   if (outDir) {
     mkdirSync(outDir, { recursive: true });
     const titleSuffix = [clip, variant, direction].filter(Boolean).join("-");
@@ -387,6 +404,21 @@ export function cmdCritique(args: string[]): number {
     const sheet = buildCritiqueContactSheet(compiled.graph, rendered.frames, report, stem);
     sheetPath = join(outDir, `${stem}.critique.contact.png`);
     writeFileSync(sheetPath, encodePng(sheet.width, sheet.height, sheet.rgba));
+    if (hd2dChannels && rendered.frames[0] && rendered.normalFrames?.[0] && rendered.emissiveFrames?.[0] && rendered.specularFrames?.[0]) {
+      const { sheet: hd2dSheet } = buildHd2dChannelsContactSheet(
+        rendered.frames[0],
+        {
+          normal: rendered.normalFrames[0],
+          emissive: rendered.emissiveFrames[0],
+          specular: rendered.specularFrames[0],
+        },
+        stem,
+        "dark",
+        report.hd2d,
+      );
+      hd2dSheetPath = join(outDir, `${stem}.hd2d.contact.png`);
+      writeFileSync(hd2dSheetPath, encodePng(hd2dSheet.width, hd2dSheet.height, hd2dSheet.rgba));
+    }
   }
 
   if (jsonOut) {
@@ -395,6 +427,7 @@ export function cmdCritique(args: string[]): number {
         {
           file: absFile,
           ...(sheetPath ? { sheetPath } : {}),
+          ...(hd2dSheetPath ? { hd2dSheetPath } : {}),
           ...report,
         },
         null,
@@ -415,6 +448,11 @@ export function cmdCritique(args: string[]): number {
     process.stdout.write(
       `  OKLCH調和: ${report.paletteHarmony.score}/100 (ランプ ${report.paletteHarmony.ramps.length}本, 間隔 ${report.paletteHarmony.oklchSpreadScore}/100)\n`,
     );
+    if (report.hd2d) {
+      process.stdout.write(
+        `  HD-2D 4ch: 発光 ${Math.round(report.hd2d.emissiveRatio * 100)}% (${report.hd2d.emissivePixels}px, 漏れ ${report.hd2d.emissiveAlphaLeakPixels}px) / 法線変化 ${Math.round(report.hd2d.normalVarianceRatio * 100)}% / スペキュラ ${Math.round(report.hd2d.specularBoostedRatio * 100)}%\n`,
+      );
+    }
     if (report.findings.length === 0) {
       process.stdout.write("  指摘事項なし（職人水準の仕上がりです）。\n");
     } else {
@@ -428,6 +466,9 @@ export function cmdCritique(args: string[]): number {
     }
     if (sheetPath) {
       process.stdout.write(`  診断シート: ${sheetPath}\n`);
+    }
+    if (hd2dSheetPath) {
+      process.stdout.write(`  4ch 診断シート: ${hd2dSheetPath}\n`);
     }
   }
 

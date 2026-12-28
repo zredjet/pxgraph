@@ -506,3 +506,12 @@
 
 - **Phase 35（Part 1）**: マルチエンジン一括書き出しモーダル（`EngineExportModal`＋`POST /api/export-engine` 全 16 形式・ステージング原子公開＆symlink 遮断）、調整画面の 4 方向切替＆4 方向並列ストリップ・ライブ `critique` v3（pixel-crawl SVG 座標ハイライト＋4 背景 1x 実寸チップ）・`frameDurations` インライン編集、グラフ画面の検索可能 106 ノード折りたたみパレット・エッジ上挿入（`insertNodeOnEdge`）・ノードバイパス＆`M` キー・13 ブレンドモード＆`replaceNodeType`・折りたたみ可能 `groups`・GUI `部品化`。
 - **Phase 36（Part 2）**: GUI Ingest Studio（`取込` タブ：ブラウザ完結 AI PNG → `pixelizeImage` ＋ `pixel.autoNormal` ＋ リアルタイム 2D ライト確認 → 新規 `*.px.json` 保存＆現グラフへ挿入）および Scene Studio 直接オートタイルペイント（`setSceneTileCell` / `PUT /api/scene/tile`）＆HD-2D 点光源ドラッグ（`setSceneLightPos` / `PUT /api/scene/light`）。
+
+---
+
+## Phase 37〜40 RPG ツクール MZ 実戦 HD-2D パイプライン・DSL 静的検証・4ch 品質監査（完了）
+
+- **Phase 37**: 全 RPG Maker MZ エクスポータ（タイルセット・`!` キャラ・SV アクター・武器・エネミー・戦闘背景・単体 `export+rpgmaker`）の同期 4ch サイドカー（`.normal` / `.emissive` / `.specular`）出力と出力衝突検証強化。
+- **Phase 38（MZ 運用構造改善 #1〜#4）**: `reportDir` / `--report-dir` ＆ `noContact` / `--no-contact` による `img/` クリーン分離、汎用単体画像ターゲット `kind: "image"`、16:9 ワイド戦闘背景（1280×720+）誤警告抑止＆`screenWidth`/`screenHeight`、統合 `hd2dManifest`（キャッシュ＆部分ビルド安全マージ対応）。
+- **Phase 39（DSL・Lint・量産体験改善 #5〜#8）**: 式関数の静的検証（`W_EXPR_CLAMP_ORDER` / `W_EXPR_CLAMP_RANGE` / `W_EXPR_LERP_RANGE` / `W_EXPR_DIV_ZERO`）、`pattern.noise` の `threshold`＋`mask` 入力＆`L_LAYER_OCCLUDED` リント、`rpgmaker-sv-actor`/`image` の `variants`＋`nameTemplate`、`canvas.allowEdges`/`allowBottomEdge` ＆グラフ単位 `lintIgnore`。
+- **Phase 40（HD-2D 4ch 品質確認 #9）**: 4ch 並置＋2D 点光源ブルーム合成＋定量品質監査カードの確認シート `*.hd2d.contact.png`、および `analyzeHd2dChannels` / `critiqueRender`（`pxgraph critique --hd2d-channels`）の 4ch 異常検知（`W_HD2D_EMISSIVE_FLOOD` / `W_HD2D_EMISSIVE_LEAK` / `C_HD2D_FLAT_NORMAL`）。

@@ -1,8 +1,8 @@
 // AI 向け多面確認シート PNG の生成（SPEC 11.2）。
 // 外部フォント不要の内蔵 3x5 ドットフォントで、ラベル・フレーム番号・座標ルーラーを描く。
 
-import type { A11yContrastSummary, CompiledCanvas, PixelBuffer, RenderedSocketsData, Rgba } from "@pxgraph/core";
-import { analyzeA11yContrast, parseHexColor, simulateVision } from "@pxgraph/core";
+import type { A11yContrastSummary, CompiledCanvas, Hd2dChannelAudit, RenderedSocketsData, Rgba } from "@pxgraph/core";
+import { PixelBuffer, analyzeA11yContrast, analyzeHd2dChannels, parseHexColor, renderHd2dLitPreview, simulateVision } from "@pxgraph/core";
 
 export type SheetTheme = "dark" | "light";
 
@@ -919,4 +919,141 @@ export function buildA11ySheet(
   }
 
   return { sheet: { width: sc.width, height: sc.height, rgba: sc.rgba }, summary };
+}
+
+function downsampleChannelBuffer(src: PixelBuffer, div: number): PixelBuffer {
+  if (div <= 1) return src;
+  const w = Math.max(1, Math.floor(src.width / div));
+  const h = Math.max(1, Math.floor(src.height / div));
+  const out = new PixelBuffer(w, h);
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(src.height - 1, y * div);
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(src.width - 1, x * div);
+      const sp = (sy * src.width + sx) * 4;
+      const dp = (y * w + x) * 4;
+      out.rgba[dp] = src.rgba[sp]!;
+      out.rgba[dp + 1] = src.rgba[sp + 1]!;
+      out.rgba[dp + 2] = src.rgba[sp + 2]!;
+      out.rgba[dp + 3] = src.rgba[sp + 3]!;
+    }
+  }
+  return out;
+}
+
+/**
+ * Phase 40: HD-2D 4ch 並置確認シート（ALBEDO / NORMAL / EMISSIVE / SPECULAR ＋ 簡易 2D 点光源ライティング合成プレビュー）
+ * および 4ch 定量監査結果を生成する。
+ */
+export function buildHd2dChannelsContactSheet(
+  albedo: PixelBuffer,
+  channels: {
+    readonly normal: PixelBuffer;
+    readonly emissive: PixelBuffer;
+    readonly specular: PixelBuffer;
+  },
+  title: string,
+  themeMode: SheetTheme = "dark",
+  precomputedAudit?: Hd2dChannelAudit,
+): { sheet: { width: number; height: number; rgba: Uint8Array }; audit: Hd2dChannelAudit } {
+  const audit = precomputedAudit ?? analyzeHd2dChannels(albedo, channels.normal, channels.emissive, channels.specular);
+  const theme = THEMES[themeMode];
+  const isLight = themeMode === "light";
+  const accentOk: Rgba = isLight ? [20, 128, 78, 255] : [72, 214, 148, 255];
+  const accentWarn: Rgba = isLight ? [178, 108, 14, 255] : [245, 180, 65, 255];
+  const accentCyan: Rgba = isLight ? [16, 114, 168, 255] : [72, 232, 255, 255];
+
+  const maxPanelW = 320;
+  const maxPanelH = 240;
+  const div = Math.max(1, Math.ceil(albedo.width / maxPanelW), Math.ceil(albedo.height / maxPanelH));
+  const dsAlbedo = downsampleChannelBuffer(albedo, div);
+  const dsNormal = downsampleChannelBuffer(channels.normal, div);
+  const dsEmissive = downsampleChannelBuffer(channels.emissive, div);
+  const dsSpecular = downsampleChannelBuffer(channels.specular, div);
+  const litPreview = renderHd2dLitPreview(dsAlbedo, dsNormal, dsEmissive, dsSpecular);
+
+  const zoom =
+    div > 1
+      ? 1
+      : Math.max(1, Math.min(4, Math.floor(Math.min(maxPanelW / Math.max(1, dsAlbedo.width), maxPanelH / Math.max(1, dsAlbedo.height)))));
+  // 枠線 1px がチャンネル外周画素を上書きしないよう 1px ガター（+2px）を確保する
+  const cellW = Math.max(158, dsAlbedo.width * zoom + 2);
+  const cellH = Math.max(94, dsAlbedo.height * zoom + 2);
+  const scaleTag = div > 1 ? `1/${div}X` : `${zoom}X`;
+
+  const panels: ReadonlyArray<{ label: string; buf: PixelBuffer; darkBg?: boolean }> = [
+    { label: `1. ALBEDO (${scaleTag})`, buf: dsAlbedo },
+    { label: `2. NORMAL (VAR:${Math.round(audit.normalVarianceRatio * 100)}%)`, buf: dsNormal },
+    { label: `3. EMISSIVE (GLOW:${Math.round(audit.emissiveRatio * 100)}%)`, buf: dsEmissive, darkBg: true },
+    { label: `4. SPECULAR (HI:${Math.round(audit.specularBoostedRatio * 100)}%)`, buf: dsSpecular, darkBg: true },
+    { label: "5. LIT PREVIEW (2D POINT LIGHT + BLOOM)", buf: litPreview, darkBg: true },
+  ];
+
+  const cols = 3;
+  const rows = 2;
+  const pad = 14;
+  const gap = 12;
+  const headerH = 38;
+  const labelH = 12;
+  const contentW = Math.max(520, cols * cellW + (cols - 1) * gap);
+  const contentH = rows * (labelH + cellH) + (rows - 1) * gap;
+  const totalW = pad * 2 + contentW;
+  const totalH = pad * 2 + headerH + contentH;
+
+  const sc = new SheetCanvas(totalW, totalH, theme.bg);
+  const cleanTitle = title.toUpperCase().replace(/[^A-Z0-9 _.:/+\-#()!?$]/g, " ").trim().slice(0, 28);
+  sc.drawText(pad, pad, `${cleanTitle}  HD-2D 4CH`, theme.text, 2);
+  const statusOk = audit.warnings.length === 0;
+  const badgeCol = statusOk ? accentOk : accentWarn;
+  const badgeText = statusOk ? "4CH OK" : `WARN:${audit.warnings.length}`;
+  const badgeW = badgeText.length * 4 + 12;
+  sc.fillRect(totalW - pad - badgeW, pad, badgeW, 13, theme.panelBg);
+  sc.strokeRect(totalW - pad - badgeW, pad, badgeW, 13, badgeCol);
+  sc.drawText(totalW - pad - badgeW + 6, pad + 4, badgeText, badgeCol, 1);
+
+  sc.drawText(
+    pad,
+    pad + 18,
+    `${albedo.width}X${albedo.height}PX  EMISSIVE:${Math.round(audit.emissiveRatio * 100)}%  SPEC>32:${Math.round(audit.specularBoostedRatio * 100)}%  NORM-VAR:${Math.round(audit.normalVarianceRatio * 100)}%`,
+    theme.subText,
+    1,
+  );
+
+  const bodyY = pad + headerH;
+  for (let i = 0; i < panels.length; i++) {
+    const p = panels[i]!;
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const px = pad + col * (cellW + gap);
+    const py = bodyY + row * (labelH + cellH + gap);
+    sc.drawText(px, py, p.label, i === 4 ? accentCyan : theme.subText, 1);
+    const boxY = py + labelH;
+    const innerW = cellW - 2;
+    const innerH = cellH - 2;
+    if (p.darkBg) {
+      sc.fillRect(px + 1, boxY + 1, innerW, innerH, [12, 14, 20, 255]);
+    } else {
+      sc.fillChecker(px + 1, boxY + 1, innerW, innerH, 8, theme.checkerA, theme.checkerB);
+    }
+    const ox = px + 1 + Math.floor((innerW - p.buf.width * zoom) / 2);
+    const oy = boxY + 1 + Math.floor((innerH - p.buf.height * zoom) / 2);
+    sc.blitScaled(p.buf, ox, oy, zoom);
+    sc.strokeRect(px, boxY, cellW, cellH, i === 2 && !statusOk ? accentWarn : theme.border);
+  }
+
+  // 右下 6 枠目: チャンネル診断サマリカード
+  const infoX = pad + 2 * (cellW + gap);
+  const infoY = bodyY + (labelH + cellH + gap);
+  sc.drawText(infoX, infoY, "6. 4CH AUDIT", statusOk ? accentOk : accentWarn, 1);
+  const infoBoxY = infoY + labelH;
+  sc.fillRect(infoX, infoBoxY, cellW, cellH, theme.panelBg);
+  sc.strokeRect(infoX, infoBoxY, cellW, cellH, statusOk ? accentOk : accentWarn);
+  sc.drawText(infoX + 8, infoBoxY + 8, `SURFACE PX: ${audit.surfacePixels}`, theme.text, 1);
+  sc.drawText(infoX + 8, infoBoxY + 20, `EMISSIVE  : ${audit.emissivePixels} (${Math.round(audit.emissiveRatio * 100)}%)`, audit.emissiveRatio >= 0.65 ? accentWarn : theme.subText, 1);
+  sc.drawText(infoX + 8, infoBoxY + 32, `EM LEAK   : ${audit.emissiveAlphaLeakPixels}`, audit.emissiveAlphaLeakPixels > 0 ? accentWarn : theme.subText, 1);
+  sc.drawText(infoX + 8, infoBoxY + 44, `NORM VAR  : ${Math.round(audit.normalVarianceRatio * 100)}%`, theme.subText, 1);
+  sc.drawText(infoX + 8, infoBoxY + 56, `SPEC BOOST: ${Math.round(audit.specularBoostedRatio * 100)}%`, theme.subText, 1);
+  sc.drawText(infoX + 8, infoBoxY + 72, statusOk ? "STATUS: PASS" : `STATUS: ${audit.warnings.map((w) => w.code).join(",")}`.slice(0, 32), statusOk ? accentOk : accentWarn, 1);
+
+  return { sheet: { width: sc.width, height: sc.height, rgba: sc.rgba }, audit };
 }

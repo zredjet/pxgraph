@@ -1655,15 +1655,22 @@ RPG コマンド選択用の矢印・指差しポインタ・四隅ブラケッ�
 
 ## `pattern.noise`
 
-決定的・シームレス対応のドットノイズ模様を作る。石肌・土・草むら・金属の質感・苔の粒など、タイルや表面ディテールに使う
+決定的・シームレス対応のドットノイズ模様を作る。既定 mode=value（threshold=0）はキャンバス全面を不透明で塗る。下層レイヤーへ質感だけ重ねたい場合は mode=speckle、threshold>0、mask 入力、または composite.layers の overlay/softLight/clip＋opacity/dither を併用する
+
+### 入力
+
+| 名前 | 必須 | 説明 |
+|---|---|---|
+| `mask` |  | 任意マスク入力。接続するとマスクが不透明な画素（alpha > 0）の範囲だけにノイズを生成する |
 
 ### パラメータ
 
 | 名前 | 型 | 既定 | 説明 |
 |---|---|---|---|
-| `mode` | enum ("value" | "speckle" | "dither") | `"value"` | value は滑らかなタイル対応値ノイズ、speckle は density 確率で散る粒（石のざらつき・星・苔）、dither は Bayer ディザ |
+| `mode` | enum ("value" | "speckle" | "dither") | `"value"` | value は滑らかなタイル対応値ノイズ（threshold=0 では全面不透明塗り）、speckle は density 確率で散る粒（透明抜き）、dither は Bayer ディザ（透明抜き） |
 | `scale` | int (制限 1.., 目安 1..32) | `2` | ノイズ格子の大きさ（px）。1 で 1px ごと、2〜4 で塊のある模様になる |
 | `density` | number (制限 0..1, 目安 0..1) | `0.25` | mode=speckle で粒を置く確率（0〜1）、mode=dither の濃さ |
+| `threshold` | number (制限 0..1, 目安 0..1) | `0` | mode=value 時の透明抜きしきい値（0〜1）。0（既定）は全面不透明塗り、>0 でノイズ値が threshold 未満の画素を透明にして下層を透かせる |
 | `contrast` | number (制限 0.1.., 目安 0.2..3) | `1` | 明暗のコントラスト（mode=value） |
 | `color` | color | `"#ffffff"` | 塗り色（mode=speckle または ramp 未指定時に使用） |
 | `ramp` | ramp | `""` | パレットランプ参照。mode=value ではノイズ値をランプ段階へ割り当て、pixel.shade でも利用できる |

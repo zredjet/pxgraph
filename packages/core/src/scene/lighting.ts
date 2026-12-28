@@ -357,7 +357,7 @@ export function applySceneLighting(
         const idx = y * w + x;
         const p4 = idx * 4;
         const ea = emissive.rgba[p4 + 3]!;
-        if (ea < 16) continue;
+        if (ea < 16 || (emissive.rgba[p4]! === 0 && emissive.rgba[p4 + 1]! === 0 && emissive.rgba[p4 + 2]! === 0)) continue;
         const er = (emissive.rgba[p4]! / 255) * (ea / 255) * bloomStrength * 0.16;
         const eg = (emissive.rgba[p4 + 1]! / 255) * (ea / 255) * bloomStrength * 0.16;
         const eb = (emissive.rgba[p4 + 2]! / 255) * (ea / 255) * bloomStrength * 0.16;
@@ -395,7 +395,8 @@ export function applySceneLighting(
     out.rgba[p4 + 1] = clamp255((g > 1 ? 1 - 0.12 / (g + 0.12) + 0.12 : g) * 255);
     out.rgba[p4 + 2] = clamp255((b > 1 ? 1 - 0.12 / (b + 0.12) + 0.12 : b) * 255);
     out.rgba[p4 + 3] = a;
-    out.emissiveMap[i] = emissive.rgba[p4 + 3]!;
+    const hasEmRgb = emissive.rgba[p4]! > 0 || emissive.rgba[p4 + 1]! > 0 || emissive.rgba[p4 + 2]! > 0;
+    out.emissiveMap[i] = hasEmRgb ? emissive.rgba[p4 + 3]! : 0;
   }
 
   return out;

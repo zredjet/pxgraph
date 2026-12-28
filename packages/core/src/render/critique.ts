@@ -4,11 +4,14 @@
 import { oklabDeltaE, rgbToOklch, shortestAngleDelta } from "../graph/color";
 import type { CompiledGraph, Issue, Rgba } from "../graph/types";
 import type { PixelBuffer } from "./buffer";
+import { extractEmissiveMap, extractSpecularMap } from "./channels";
 import type { RenderResult } from "./engine";
+import { analyzeHd2dChannels, type Hd2dChannelAudit } from "./hd2dAudit";
+import { generateNormalMap } from "./normal";
 import { scoreRender, type QualityScore } from "./score";
 
 export type CritiqueSeverity = "info" | "warn" | "issue";
-export type CritiqueCategory = "temporal" | "volume" | "legibility" | "palette" | "cleanliness";
+export type CritiqueCategory = "temporal" | "volume" | "legibility" | "palette" | "cleanliness" | "hd2d";
 
 export interface PixelCrawlHit {
   frame: number;
@@ -88,6 +91,8 @@ export interface CraftCritiqueReport {
     hueShiftCoverage: number;
     score: number;
   };
+  /** Phase 40: HD-2D 4ch（Albedo / Normal / Emissive / Specular）監査結果（4ch 出力または自発光マップあり時）。 */
+  hd2d?: Hd2dChannelAudit;
   findings: CritiqueFinding[];
 }
 
@@ -833,6 +838,89 @@ export function critiqueRender(
     });
   }
 
+  // 6. Phase 40: HD-2D 4ch 品質監査（全フレーム走査・最悪フレーム採用・lintIgnore 連動）
+  const ignoreSet = graph.lintIgnore && graph.lintIgnore.length > 0 ? new Set(graph.lintIgnore) : undefined;
+  let hd2d: Hd2dChannelAudit | undefined;
+  const has4chFrames = Boolean(
+    (result.normalFrames && result.normalFrames.length > 0) ||
+    (result.emissiveFrames && result.emissiveFrames.length > 0) ||
+    (result.specularFrames && result.specularFrames.length > 0),
+  );
+  const hasAnyEmissiveMap = result.frames.some((f) => Boolean(f.emissiveMap && f.emissiveMap.some((v) => v > 0)));
+  if (result.frames.length > 0 && (has4chFrames || hasAnyEmissiveMap)) {
+    const flatNormalThreshold = 0.02;
+    let worstAudit: Hd2dChannelAudit | undefined;
+    let worstFrame = 0;
+    let floodFrame: number | undefined;
+    let leakFrame: number | undefined;
+    let flatFrame: number | undefined;
+    for (let fi = 0; fi < result.frames.length; fi++) {
+      const fr = result.frames[fi]!;
+      const normalBuf = result.normalFrames?.[fi] ?? generateNormalMap(fr, { tile: graph.canvas.tile });
+      const emissiveBuf = result.emissiveFrames?.[fi] ?? extractEmissiveMap(fr);
+      const specularBuf = result.specularFrames?.[fi] ?? extractSpecularMap(fr);
+      const a = analyzeHd2dChannels(fr, normalBuf, emissiveBuf, specularBuf, {
+        flatNormalThreshold,
+        ...(ignoreSet ? { lintIgnore: ignoreSet } : {}),
+      });
+      if (floodFrame === undefined && a.warnings.some((w) => w.code === "W_HD2D_EMISSIVE_FLOOD")) {
+        floodFrame = fi;
+      }
+      if (leakFrame === undefined && a.warnings.some((w) => w.code === "W_HD2D_EMISSIVE_LEAK")) {
+        leakFrame = fi;
+      }
+      if (flatFrame === undefined && result.normalFrames?.[fi] && a.surfacePixels >= 64 && a.normalVarianceRatio < flatNormalThreshold) {
+        flatFrame = fi;
+      }
+      if (
+        !worstAudit ||
+        a.warnings.length > worstAudit.warnings.length ||
+        (a.warnings.length === worstAudit.warnings.length &&
+          (a.emissiveAlphaLeakPixels > worstAudit.emissiveAlphaLeakPixels ||
+            a.emissiveRatio > worstAudit.emissiveRatio))
+      ) {
+        worstAudit = a;
+        worstFrame = fi;
+      }
+    }
+    if (worstAudit) {
+      hd2d = worstAudit;
+      for (const w of hd2d.warnings) {
+        const frameNum = w.code === "W_HD2D_EMISSIVE_FLOOD" ? (floodFrame ?? worstFrame) : (leakFrame ?? worstFrame);
+        findings.push({
+          severity: "warn",
+          category: "hd2d",
+          code: w.code,
+          message: result.frames.length > 1 ? `[F${frameNum}] ${w.message}` : w.message,
+          hint: w.hint ?? "HD-2D マテリアル／Emissive 指定を見直してください。",
+          ...(result.frames.length > 1 ? { frame: frameNum } : {}),
+        });
+      }
+      if (flatFrame !== undefined) {
+        const flatTarget = result.frames[flatFrame]!;
+        const flatNorm = result.normalFrames?.[flatFrame] ?? generateNormalMap(flatTarget, { tile: graph.canvas.tile });
+        const flatAudit = analyzeHd2dChannels(
+          flatTarget,
+          flatNorm,
+          result.emissiveFrames?.[flatFrame] ?? extractEmissiveMap(flatTarget),
+          result.specularFrames?.[flatFrame] ?? extractSpecularMap(flatTarget),
+          { flatNormalThreshold, ...(ignoreSet ? { lintIgnore: ignoreSet } : {}) },
+        );
+        findings.push({
+          severity: "info",
+          category: "hd2d",
+          code: "C_HD2D_FLAT_NORMAL",
+          message: `Normal マップがほぼフラットです（凹凸変化率 ${Math.round(flatAudit.normalVarianceRatio * 100)}%、${flatAudit.variedNormalPixels}/${flatAudit.surfacePixels}px）。`,
+          hint: "凹凸を強く見せたい場合はランプ階調や pixel.bevel / normalStrength を調整してください。",
+          ...(result.frames.length > 1 ? { frame: flatFrame } : {}),
+        });
+      }
+    }
+  }
+
+  // Phase 39: グラフ単位の lintIgnore を批評所見にも適用する
+  const filteredFindings = ignoreSet ? findings.filter((f) => !ignoreSet.has(f.code)) : findings;
+
   // 総合職人気質スコア（0..100）
   const motionCombined = result.frames.length >= 2 ? temporal.score * 0.6 + volume.score * 0.4 : 100;
   const rawCraft =
@@ -852,6 +940,7 @@ export function critiqueRender(
     volume,
     legibility,
     paletteHarmony,
-    findings,
+    ...(hd2d ? { hd2d } : {}),
+    findings: filteredFindings,
   };
 }

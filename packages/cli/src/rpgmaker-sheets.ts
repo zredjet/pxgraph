@@ -9,6 +9,7 @@ import {
   RPGMAKER_ICON_COLS,
   RPGMAKER_ICON_SIZES,
   RPGMAKER_TILE_SIZES,
+  analyzeHd2dChannels,
   assembleRpgMakerCharacterSheet8,
   assembleRpgMakerFaces,
   assembleRpgMakerIconSet,
@@ -43,7 +44,8 @@ import {
 } from "@pxgraph/core";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { SheetCanvas, THEMES, type SheetTheme } from "./contact";
+import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "./build-cache";
+import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "./contact";
 import { formatIssues } from "./format";
 import { makeGraphLoader, makeStyleLoader } from "./loaders";
 import { expandGraphPaths } from "./pack";
@@ -119,17 +121,18 @@ function parseNonEmptyStringField(v: JsonValue | undefined, label: string): stri
 }
 
 function assertNoOutputCollisions(outputs: readonly string[], protectedInputs: readonly string[], label: string): void {
-  const inputSet = new Set(protectedInputs.map((p) => resolve(p)));
+  const inputSet = new Set(protectedInputs.map((p) => normalizePathKey(p)));
   const seenOut = new Set<string>();
   for (const out of outputs) {
     const abs = resolve(out);
-    if (inputSet.has(abs)) {
+    const key = normalizePathKey(abs);
+    if (inputSet.has(key)) {
       throw new Error(`${label}: 出力ファイル "${abs}" が入力・設定ファイルと同一パスになるため上書きを拒否しました。別の --out または --name を指定してください。`);
     }
-    if (seenOut.has(abs)) {
+    if (seenOut.has(key)) {
       throw new Error(`${label}: 出力ファイル "${abs}" が重複しています。`);
     }
-    seenOut.add(abs);
+    seenOut.add(key);
   }
 }
 
@@ -283,6 +286,9 @@ export interface RpgMakerCharsJobConfig {
   readonly lookOverride?: LookPreset;
   readonly configFilePath?: string;
   readonly hd2dChannels?: boolean;
+  readonly reportDir?: string;
+  readonly noContact?: boolean;
+  readonly strict?: boolean;
 }
 
 export interface RpgMakerCharsJobOutput {
@@ -292,8 +298,10 @@ export interface RpgMakerCharsJobOutput {
   readonly emissivePngPath?: string;
   readonly specularPngPath?: string;
   readonly jsonPath: string;
-  readonly contactDarkPath: string;
-  readonly contactLightPath: string;
+  readonly contactDarkPath?: string;
+  readonly contactLightPath?: string;
+  readonly hd2dContactPath?: string;
+  readonly hasEmissivePixels?: boolean;
   readonly width: number;
   readonly height: number;
   readonly cellSize: readonly [number, number];
@@ -448,17 +456,20 @@ export function runRpgMakerCharsJob(config: RpgMakerCharsJobConfig): RpgMakerCha
   const effectiveObject = Boolean(config.object) || config.objectAnimation !== undefined || config.name.trim().startsWith("!");
   const pngFileName = resolveRpgMakerChar8FileName(config.name, effectiveObject);
   const outDir = resolve(config.outDir);
+  const metaDir = config.reportDir ? resolve(config.reportDir) : outDir;
+  const writeContact = !config.noContact;
   const metaStem = pngFileName.replace(/^!+/, "").replace(/\.png$/i, "");
   const pngPath = join(outDir, pngFileName);
-  const jsonPath = join(outDir, `${metaStem}.rpgmaker.json`);
-  const contactDarkPath = join(outDir, `${metaStem}.sim.contact.png`);
-  const contactLightPath = join(outDir, `${metaStem}.sim.contact.light.png`);
+  const jsonPath = join(metaDir, `${metaStem}.rpgmaker.json`);
+  const contactDarkPath = writeContact ? join(metaDir, `${metaStem}.sim.contact.png`) : undefined;
+  const contactLightPath = writeContact ? join(metaDir, `${metaStem}.sim.contact.light.png`) : undefined;
 
   const protectedInputs: string[] = [];
   if (config.configFilePath) protectedInputs.push(resolve(config.configFilePath));
 
   const warnings: string[] = [];
   const slotInputs: RpgMakerChar8SlotInput[] = [];
+  const slotLintIgnores: Array<readonly string[] | undefined> = [];
 
   for (const entry of config.entries) {
     const absPath = resolve(entry.file);
@@ -510,6 +521,7 @@ export function runRpgMakerCharsJob(config: RpgMakerCharsJobConfig): RpgMakerCha
           throw new Error(`${graphFile} (${vName ?? "default"}) の検証失敗:\n${formatIssues(vCompile.issues)}`);
         }
         const vGraph = vCompile.graph;
+        slotLintIgnores.push(vGraph.lintIgnore);
         const explicitClip = entry.clip ?? config.clip;
         const effectiveSlot = entry.slot !== undefined ? entry.slot + seqIdx : undefined;
         seqIdx++;
@@ -595,12 +607,14 @@ export function runRpgMakerCharsJob(config: RpgMakerCharsJobConfig): RpgMakerCha
   const normalPngPath = config.hd2dChannels ? pngPath.replace(/\.png$/i, ".normal.png") : undefined;
   const emissivePngPath = config.hd2dChannels ? pngPath.replace(/\.png$/i, ".emissive.png") : undefined;
   const specularPngPath = config.hd2dChannels ? pngPath.replace(/\.png$/i, ".specular.png") : undefined;
+  const hd2dContactPath = config.hd2dChannels && writeContact ? join(metaDir, `${metaStem}.hd2d.contact.png`) : undefined;
   const plannedOut = [
     pngPath,
     jsonPath,
-    contactDarkPath,
-    contactLightPath,
+    ...(contactDarkPath ? [contactDarkPath] : []),
+    ...(contactLightPath ? [contactLightPath] : []),
     ...(normalPngPath ? [normalPngPath, emissivePngPath!, specularPngPath!] : []),
+    ...(hd2dContactPath ? [hd2dContactPath] : []),
   ];
   assertNoOutputCollisions(plannedOut, protectedInputs, "rpgmaker-chars");
 
@@ -612,18 +626,39 @@ export function runRpgMakerCharsJob(config: RpgMakerCharsJobConfig): RpgMakerCha
   });
   warnings.push(...res.warnings);
 
-  mkdirSync(outDir, { recursive: true });
-  writeFileSync(pngPath, encodePng(res.buffer.width, res.buffer.height, res.buffer.rgba));
+  const plannedWrites: Array<{ path: string; data: string | Uint8Array }> = [
+    { path: pngPath, data: encodePng(res.buffer.width, res.buffer.height, res.buffer.rgba) },
+  ];
+  let hasEmissivePixels: boolean | undefined;
+  const sharedLintIgnore = intersectLintIgnore(slotLintIgnores);
   if (config.hd2dChannels && normalPngPath && emissivePngPath && specularPngPath) {
     const ch = extractHd2dChannels(res.buffer);
-    writeFileSync(normalPngPath, encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba));
-    writeFileSync(emissivePngPath, encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba));
-    writeFileSync(specularPngPath, encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba));
+    const audit = analyzeHd2dChannels(res.buffer, ch.normal, ch.emissive, ch.specular, {
+      ...(sharedLintIgnore ? { lintIgnore: sharedLintIgnore } : {}),
+    });
+    hasEmissivePixels = audit.emissivePixels > 0;
+    for (const w of audit.warnings) warnings.push(`${w.code}: ${w.message}`);
+    plannedWrites.push(
+      { path: normalPngPath, data: encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba) },
+      { path: emissivePngPath, data: encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba) },
+      { path: specularPngPath, data: encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba) },
+    );
+    if (hd2dContactPath) {
+      const { sheet: hd2dSheet } = buildHd2dChannelsContactSheet(res.buffer, ch, pngFileName, "dark", audit);
+      plannedWrites.push({ path: hd2dContactPath, data: encodePng(hd2dSheet.width, hd2dSheet.height, hd2dSheet.rgba) });
+    }
   }
-  const darkBuf = buildRpgMakerChar8ContactSheet(res, pngFileName, "dark", warnings);
-  const lightBuf = buildRpgMakerChar8ContactSheet(res, pngFileName, "light", warnings);
-  writeFileSync(contactDarkPath, encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba));
-  writeFileSync(contactLightPath, encodePng(lightBuf.width, lightBuf.height, lightBuf.rgba));
+  if (config.strict && warnings.length > 0) {
+    throw new Error(`警告 ${warnings.length} 件が発生したため書き込みを中断しました（--strict）:\n${warnings.map((w) => `  - ${w}`).join("\n")}`);
+  }
+  if (contactDarkPath && contactLightPath) {
+    const darkBuf = buildRpgMakerChar8ContactSheet(res, pngFileName, "dark", warnings);
+    const lightBuf = buildRpgMakerChar8ContactSheet(res, pngFileName, "light", warnings);
+    plannedWrites.push(
+      { path: contactDarkPath, data: encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba) },
+      { path: contactLightPath, data: encodePng(lightBuf.width, lightBuf.height, lightBuf.rgba) },
+    );
+  }
 
   const doc = {
     version: 1,
@@ -650,13 +685,15 @@ export function runRpgMakerCharsJob(config: RpgMakerCharsJobConfig): RpgMakerCha
     walkPattern: [0, 1, 2, 1],
     placements: res.placements,
     warnings,
-    contactDark: basename(contactDarkPath),
-    contactLight: basename(contactLightPath),
+    ...(contactDarkPath ? { contactDark: basename(contactDarkPath) } : {}),
+    ...(contactLightPath ? { contactLight: basename(contactLightPath) } : {}),
+    ...(hd2dContactPath ? { hd2dContact: basename(hd2dContactPath) } : {}),
     note: res.objectCharacter
       ? "先頭 '!' 付き 8 オブジェクトまとめシート（12×8 コマ・6px 上シフト無効・茂み半透明無効）です。"
       : "RPG ツクール MZ 標準の 8 キャラまとめシート（4×2 体 = 12×8 コマ、'$' なし）です。",
   };
-  writeFileSync(jsonPath, JSON.stringify(doc, null, 2) + "\n", "utf8");
+  plannedWrites.push({ path: jsonPath, data: JSON.stringify(doc, null, 2) + "\n" });
+  stageAndCommitFilesAtomic(plannedWrites, protectedInputs, "rpgmaker-chars");
 
   return {
     name: metaStem,
@@ -665,8 +702,10 @@ export function runRpgMakerCharsJob(config: RpgMakerCharsJobConfig): RpgMakerCha
     ...(emissivePngPath ? { emissivePngPath } : {}),
     ...(specularPngPath ? { specularPngPath } : {}),
     jsonPath,
-    contactDarkPath,
-    contactLightPath,
+    ...(contactDarkPath ? { contactDarkPath } : {}),
+    ...(contactLightPath ? { contactLightPath } : {}),
+    ...(hd2dContactPath ? { hd2dContactPath } : {}),
+    ...(hasEmissivePixels !== undefined ? { hasEmissivePixels } : {}),
     width: res.buffer.width,
     height: res.buffer.height,
     cellSize: res.cellSize,
@@ -708,14 +747,17 @@ export interface RpgMakerIconsJobConfig {
   readonly allVariants?: boolean;
   readonly lookOverride?: LookPreset;
   readonly configFilePath?: string;
+  readonly reportDir?: string;
+  readonly noContact?: boolean;
+  readonly strict?: boolean;
 }
 
 export interface RpgMakerIconsJobOutput {
   readonly name: string;
   readonly pngPath: string;
   readonly jsonPath: string;
-  readonly contactDarkPath: string;
-  readonly contactLightPath: string;
+  readonly contactDarkPath?: string;
+  readonly contactLightPath?: string;
   readonly width: number;
   readonly height: number;
   readonly iconSize: RpgMakerIconSize;
@@ -895,11 +937,13 @@ export function buildRpgMakerIconSetContactSheet(
 export function runRpgMakerIconsJob(config: RpgMakerIconsJobConfig): RpgMakerIconsJobOutput {
   const cleanName = validateRpgMakerFileStem(config.name || "IconSet", "IconSet のファイル名（--name / atlas）");
   const outDir = resolve(config.outDir);
+  const metaDir = config.reportDir ? resolve(config.reportDir) : outDir;
+  const writeContact = !config.noContact;
   const pngFileName = `${cleanName}.png`;
   const pngPath = join(outDir, pngFileName);
-  const jsonPath = join(outDir, `${cleanName}.iconset.json`);
-  const contactDarkPath = join(outDir, `${cleanName}.contact.png`);
-  const contactLightPath = join(outDir, `${cleanName}.contact.light.png`);
+  const jsonPath = join(metaDir, `${cleanName}.iconset.json`);
+  const contactDarkPath = writeContact ? join(metaDir, `${cleanName}.contact.png`) : undefined;
+  const contactLightPath = writeContact ? join(metaDir, `${cleanName}.contact.light.png`) : undefined;
 
   const protectedInputs: string[] = [];
   if (config.configFilePath) protectedInputs.push(resolve(config.configFilePath));
@@ -1005,7 +1049,11 @@ export function runRpgMakerIconsJob(config: RpgMakerIconsJobConfig): RpgMakerIco
     }
   }
 
-  assertNoOutputCollisions([pngPath, jsonPath, contactDarkPath, contactLightPath], protectedInputs, "rpgmaker-icons");
+  assertNoOutputCollisions(
+    [pngPath, jsonPath, ...(contactDarkPath ? [contactDarkPath] : []), ...(contactLightPath ? [contactLightPath] : [])],
+    protectedInputs,
+    "rpgmaker-icons",
+  );
 
   const res = assembleRpgMakerIconSet(iconInputs, {
     ...(config.iconSize !== undefined ? { iconSize: config.iconSize } : {}),
@@ -1019,11 +1067,14 @@ export function runRpgMakerIconsJob(config: RpgMakerIconsJobConfig): RpgMakerIco
   warnings.push(...res.warnings);
 
   mkdirSync(outDir, { recursive: true });
+  mkdirSync(metaDir, { recursive: true });
   writeFileSync(pngPath, encodePng(res.buffer.width, res.buffer.height, res.buffer.rgba));
-  const darkBuf = buildRpgMakerIconSetContactSheet(res, pngFileName, "dark", warnings);
-  const lightBuf = buildRpgMakerIconSetContactSheet(res, pngFileName, "light", warnings);
-  writeFileSync(contactDarkPath, encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba));
-  writeFileSync(contactLightPath, encodePng(lightBuf.width, lightBuf.height, lightBuf.rgba));
+  if (contactDarkPath && contactLightPath) {
+    const darkBuf = buildRpgMakerIconSetContactSheet(res, pngFileName, "dark", warnings);
+    const lightBuf = buildRpgMakerIconSetContactSheet(res, pngFileName, "light", warnings);
+    writeFileSync(contactDarkPath, encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba));
+    writeFileSync(contactLightPath, encodePng(lightBuf.width, lightBuf.height, lightBuf.rgba));
+  }
 
   const doc = {
     version: 1,
@@ -1040,8 +1091,8 @@ export function runRpgMakerIconsJob(config: RpgMakerIconsJobConfig): RpgMakerIco
     indexByName: res.indexByName,
     placements: res.placements,
     warnings,
-    contactDark: basename(contactDarkPath),
-    contactLight: basename(contactLightPath),
+    ...(contactDarkPath ? { contactDark: basename(contactDarkPath) } : {}),
+    ...(contactLightPath ? { contactLight: basename(contactLightPath) } : {}),
   };
   writeFileSync(jsonPath, JSON.stringify(doc, null, 2) + "\n", "utf8");
 
@@ -1049,8 +1100,8 @@ export function runRpgMakerIconsJob(config: RpgMakerIconsJobConfig): RpgMakerIco
     name: cleanName,
     pngPath,
     jsonPath,
-    contactDarkPath,
-    contactLightPath,
+    ...(contactDarkPath ? { contactDarkPath } : {}),
+    ...(contactLightPath ? { contactLightPath } : {}),
     width: res.buffer.width,
     height: res.buffer.height,
     iconSize: res.iconSize,
@@ -1094,14 +1145,17 @@ export interface RpgMakerFacesJobConfig {
   readonly frame?: number;
   readonly lookOverride?: LookPreset;
   readonly configFilePath?: string;
+  readonly reportDir?: string;
+  readonly noContact?: boolean;
+  readonly strict?: boolean;
 }
 
 export interface RpgMakerFacesJobOutput {
   readonly name: string;
   readonly pngPath: string;
   readonly jsonPath: string;
-  readonly contactDarkPath: string;
-  readonly contactLightPath: string;
+  readonly contactDarkPath?: string;
+  readonly contactLightPath?: string;
   readonly width: number;
   readonly height: number;
   readonly faceSize: number;
@@ -1277,11 +1331,13 @@ export function buildRpgMakerFacesContactSheet(
 export function runRpgMakerFacesJob(config: RpgMakerFacesJobConfig): RpgMakerFacesJobOutput {
   const cleanName = validateRpgMakerFileStem(config.name || "Faces", "顔シートのファイル名（--name / atlas）");
   const outDir = resolve(config.outDir);
+  const metaDir = config.reportDir ? resolve(config.reportDir) : outDir;
+  const writeContact = !config.noContact;
   const pngFileName = `${cleanName}.png`;
   const pngPath = join(outDir, pngFileName);
-  const jsonPath = join(outDir, `${cleanName}.faces.json`);
-  const contactDarkPath = join(outDir, `${cleanName}.contact.png`);
-  const contactLightPath = join(outDir, `${cleanName}.contact.light.png`);
+  const jsonPath = join(metaDir, `${cleanName}.faces.json`);
+  const contactDarkPath = writeContact ? join(metaDir, `${cleanName}.contact.png`) : undefined;
+  const contactLightPath = writeContact ? join(metaDir, `${cleanName}.contact.light.png`) : undefined;
 
   const protectedInputs: string[] = [];
   if (config.configFilePath) protectedInputs.push(resolve(config.configFilePath));
@@ -1393,7 +1449,11 @@ export function runRpgMakerFacesJob(config: RpgMakerFacesJobConfig): RpgMakerFac
     }
   }
 
-  assertNoOutputCollisions([pngPath, jsonPath, contactDarkPath, contactLightPath], protectedInputs, "rpgmaker-faces");
+  assertNoOutputCollisions(
+    [pngPath, jsonPath, ...(contactDarkPath ? [contactDarkPath] : []), ...(contactLightPath ? [contactLightPath] : [])],
+    protectedInputs,
+    "rpgmaker-faces",
+  );
 
   const res = assembleRpgMakerFaces(faceInputs, {
     ...(config.faceSize !== undefined ? { faceSize: config.faceSize } : {}),
@@ -1404,11 +1464,14 @@ export function runRpgMakerFacesJob(config: RpgMakerFacesJobConfig): RpgMakerFac
   warnings.push(...res.warnings);
 
   mkdirSync(outDir, { recursive: true });
+  mkdirSync(metaDir, { recursive: true });
   writeFileSync(pngPath, encodePng(res.buffer.width, res.buffer.height, res.buffer.rgba));
-  const darkBuf = buildRpgMakerFacesContactSheet(res, pngFileName, "dark", warnings);
-  const lightBuf = buildRpgMakerFacesContactSheet(res, pngFileName, "light", warnings);
-  writeFileSync(contactDarkPath, encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba));
-  writeFileSync(contactLightPath, encodePng(lightBuf.width, lightBuf.height, lightBuf.rgba));
+  if (contactDarkPath && contactLightPath) {
+    const darkBuf = buildRpgMakerFacesContactSheet(res, pngFileName, "dark", warnings);
+    const lightBuf = buildRpgMakerFacesContactSheet(res, pngFileName, "light", warnings);
+    writeFileSync(contactDarkPath, encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba));
+    writeFileSync(contactLightPath, encodePng(lightBuf.width, lightBuf.height, lightBuf.rgba));
+  }
 
   const doc = {
     version: 1,
@@ -1422,8 +1485,8 @@ export function runRpgMakerFacesJob(config: RpgMakerFacesJobConfig): RpgMakerFac
     sheetSize: [res.buffer.width, res.buffer.height],
     placements: res.placements,
     warnings,
-    contactDark: basename(contactDarkPath),
-    contactLight: basename(contactLightPath),
+    ...(contactDarkPath ? { contactDark: basename(contactDarkPath) } : {}),
+    ...(contactLightPath ? { contactLight: basename(contactLightPath) } : {}),
   };
   writeFileSync(jsonPath, JSON.stringify(doc, null, 2) + "\n", "utf8");
 
@@ -1431,8 +1494,8 @@ export function runRpgMakerFacesJob(config: RpgMakerFacesJobConfig): RpgMakerFac
     name: cleanName,
     pngPath,
     jsonPath,
-    contactDarkPath,
-    contactLightPath,
+    ...(contactDarkPath ? { contactDarkPath } : {}),
+    ...(contactLightPath ? { contactLightPath } : {}),
     width: res.buffer.width,
     height: res.buffer.height,
     faceSize: res.faceSize,
@@ -1457,6 +1520,8 @@ export function cmdRpgMakerChars(args: string[]): number {
   let cliAllVariants = false;
   let cliLook: LookPreset | undefined;
   let cliHd2dChannels = false;
+  let cliReportDir: string | undefined;
+  let cliNoContact = false;
   let strict = false;
   let asJson = false;
   const positional: string[] = [];
@@ -1530,6 +1595,14 @@ export function cmdRpgMakerChars(args: string[]): number {
       cliLook = v;
     } else if (a === "--all-variants") cliAllVariants = true;
     else if (a === "--hd2d-channels") cliHd2dChannels = true;
+    else if (a === "--report-dir") {
+      const v = readNextOptionValue(args, ++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/chars\n");
+        return 1;
+      }
+      cliReportDir = v;
+    } else if (a === "--no-contact") cliNoContact = true;
     else if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) positional.push(a);
@@ -1578,6 +1651,8 @@ export function cmdRpgMakerChars(args: string[]): number {
       }
       const effObject = cliObject ?? cfgObject ?? (effObjAnim !== undefined);
       const effClip = cliClip ?? cfgClip;
+      const cfgReportDir = parseNonEmptyStringField(root.reportDir, `${configPath}.reportDir`);
+      const cfgNoContact = parseBoolField(root.noContact, `${configPath}.noContact`) === true || parseBoolField(root.contact, `${configPath}.contact`) === false;
       job = {
         name: cliName ?? (parseNonEmptyStringField(root.name, `${configPath}.name`) ?? "Characters"),
         outDir: cliOutDir ? resolve(cliOutDir) : typeof root.out === "string" ? resolveMaybeRel(root.out, cfgDir) : resolve("out/rpgmaker-chars"),
@@ -1592,6 +1667,8 @@ export function cmdRpgMakerChars(args: string[]): number {
         allVariants: cliAllVariants || Boolean(cfgAllVariants),
         ...(cliLook ? { lookOverride: cliLook } : {}),
         ...(cliHd2dChannels || parseBoolField(root.hd2dChannels, `${configPath}.hd2dChannels`) ? { hd2dChannels: true } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : cfgReportDir ? { reportDir: resolveMaybeRel(cfgReportDir, cfgDir) } : {}),
+        ...(cliNoContact || cfgNoContact ? { noContact: true } : {}),
       };
     } else {
       if (positional.length === 0) {
@@ -1613,6 +1690,8 @@ export function cmdRpgMakerChars(args: string[]): number {
         allVariants: cliAllVariants,
         ...(cliLook ? { lookOverride: cliLook } : {}),
         ...(cliHd2dChannels ? { hd2dChannels: true } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : {}),
+        ...(cliNoContact ? { noContact: true } : {}),
       };
     }
   } catch (err) {
@@ -1630,8 +1709,9 @@ export function cmdRpgMakerChars(args: string[]): number {
     } else {
       process.stdout.write(
         `[MZ 8-CHAR] ${out.pngPath} (${out.width}x${out.height}, cell=${out.cellSize[0]}x${out.cellSize[1]}, ${out.slotCount}/8 体${out.objectCharacter ? ", !object" : ""})\n` +
-          `  確認シート(暗): ${out.contactDarkPath}\n` +
-          `  確認シート(明): ${out.contactLightPath}\n`,
+          (out.contactDarkPath ? `  確認シート(暗): ${out.contactDarkPath}\n` : "") +
+          (out.contactLightPath ? `  確認シート(明): ${out.contactLightPath}\n` : "") +
+          (out.hd2dContactPath ? `  4ch 確認シート: ${out.hd2dContactPath}\n` : ""),
       );
       for (const w of out.warnings) process.stderr.write(`WARN [W_RPGMAKER] ${w}\n`);
       process.stdout.write(`所要時間: ${Date.now() - startedAt}ms\n`);
@@ -1666,6 +1746,8 @@ export function cmdRpgMakerIcons(args: string[]): number {
   let cliAlign: RpgMakerCellAlign | undefined;
   let cliAllVariants = false;
   let cliLook: LookPreset | undefined;
+  let cliReportDir: string | undefined;
+  let cliNoContact = false;
   let strict = false;
   let asJson = false;
   const positional: string[] = [];
@@ -1748,6 +1830,14 @@ export function cmdRpgMakerIcons(args: string[]): number {
       }
       cliLook = v;
     } else if (a === "--all-variants") cliAllVariants = true;
+    else if (a === "--report-dir") {
+      const v = readNextOptionValue(args, ++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/icons\n");
+        return 1;
+      }
+      cliReportDir = v;
+    } else if (a === "--no-contact") cliNoContact = true;
     else if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) positional.push(a);
@@ -1794,6 +1884,8 @@ export function cmdRpgMakerIcons(args: string[]): number {
             : undefined;
       const effStart = cliStartIndex ?? cfgStart;
       const effReserveZero = cliReserveZero ?? cfgReserveZero;
+      const cfgReportDir = parseNonEmptyStringField(root.reportDir, `${configPath}.reportDir`);
+      const cfgNoContact = parseBoolField(root.noContact, `${configPath}.noContact`) === true || parseBoolField(root.contact, `${configPath}.contact`) === false;
       job = {
         name: cliName ?? (parseNonEmptyStringField(root.name, `${configPath}.name`) ?? "IconSet"),
         outDir: cliOutDir ? resolve(cliOutDir) : typeof root.out === "string" ? resolveMaybeRel(root.out, cfgDir) : resolve("out/rpgmaker-icons"),
@@ -1814,6 +1906,8 @@ export function cmdRpgMakerIcons(args: string[]): number {
         ...(cfgClip ? { clip: cfgClip } : {}),
         allVariants: cliAllVariants || Boolean(cfgAllVariants),
         ...(cliLook ? { lookOverride: cliLook } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : cfgReportDir ? { reportDir: resolveMaybeRel(cfgReportDir, cfgDir) } : {}),
+        ...(cliNoContact || cfgNoContact ? { noContact: true } : {}),
       };
     } else {
       if (positional.length === 0 && !cliBasePng) {
@@ -1836,6 +1930,8 @@ export function cmdRpgMakerIcons(args: string[]): number {
         ...(cliAlign ? { align: cliAlign } : {}),
         allVariants: cliAllVariants,
         ...(cliLook ? { lookOverride: cliLook } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : {}),
+        ...(cliNoContact ? { noContact: true } : {}),
       };
     }
   } catch (err) {
@@ -1853,8 +1949,8 @@ export function cmdRpgMakerIcons(args: string[]): number {
     } else {
       process.stdout.write(
         `[MZ ICONSET] ${out.pngPath} (${out.width}x${out.height}, icon=${out.iconSize}px, ${out.rows} 行, ${out.iconCount} アイコン)\n` +
-          `  確認シート(暗): ${out.contactDarkPath}\n` +
-          `  確認シート(明): ${out.contactLightPath}\n`,
+          (out.contactDarkPath ? `  確認シート(暗): ${out.contactDarkPath}\n` : "") +
+          (out.contactLightPath ? `  確認シート(明): ${out.contactLightPath}\n` : ""),
       );
       for (const w of out.warnings) process.stderr.write(`WARN [W_RPGMAKER] ${w}\n`);
       process.stdout.write(`所要時間: ${Date.now() - startedAt}ms\n`);
@@ -1889,6 +1985,8 @@ export function cmdRpgMakerFaces(args: string[]): number {
   let cliAllVariants = false;
   let cliFrame: number | undefined;
   let cliLook: LookPreset | undefined;
+  let cliReportDir: string | undefined;
+  let cliNoContact = false;
   let strict = false;
   let asJson = false;
   const positional: string[] = [];
@@ -1973,6 +2071,14 @@ export function cmdRpgMakerFaces(args: string[]): number {
       cliLook = v;
     } else if (a === "--all-clips") cliAllClips = true;
     else if (a === "--all-variants") cliAllVariants = true;
+    else if (a === "--report-dir") {
+      const v = readNextOptionValue(args, ++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/faces\n");
+        return 1;
+      }
+      cliReportDir = v;
+    } else if (a === "--no-contact") cliNoContact = true;
     else if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) positional.push(a);
@@ -2019,6 +2125,8 @@ export function cmdRpgMakerFaces(args: string[]): number {
       // CLI --all-clips 指定時は config の clip を上書きする
       const effClip = cliClip ?? (cliAllClips ? undefined : cfgClip);
       const effFrame = cliFrame ?? cfgFrame;
+      const cfgReportDir = parseNonEmptyStringField(root.reportDir, `${configPath}.reportDir`);
+      const cfgNoContact = parseBoolField(root.noContact, `${configPath}.noContact`) === true || parseBoolField(root.contact, `${configPath}.contact`) === false;
       job = {
         name: cliName ?? (parseNonEmptyStringField(root.name, `${configPath}.name`) ?? "Faces"),
         outDir: cliOutDir ? resolve(cliOutDir) : typeof root.out === "string" ? resolveMaybeRel(root.out, cfgDir) : resolve("out/rpgmaker-faces"),
@@ -2034,6 +2142,8 @@ export function cmdRpgMakerFaces(args: string[]): number {
         allVariants: cliAllVariants || Boolean(cfgAllVariants),
         ...(effFrame !== undefined ? { frame: effFrame } : {}),
         ...(cliLook ? { lookOverride: cliLook } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : cfgReportDir ? { reportDir: resolveMaybeRel(cfgReportDir, cfgDir) } : {}),
+        ...(cliNoContact || cfgNoContact ? { noContact: true } : {}),
       };
     } else {
       if (positional.length === 0) {
@@ -2056,6 +2166,8 @@ export function cmdRpgMakerFaces(args: string[]): number {
         allVariants: cliAllVariants,
         ...(cliFrame !== undefined ? { frame: cliFrame } : {}),
         ...(cliLook ? { lookOverride: cliLook } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : {}),
+        ...(cliNoContact ? { noContact: true } : {}),
       };
     }
   } catch (err) {
@@ -2073,8 +2185,8 @@ export function cmdRpgMakerFaces(args: string[]): number {
     } else {
       process.stdout.write(
         `[MZ FACES] ${out.pngPath} (${out.width}x${out.height}, face=${out.faceSize}px, ${out.slotCount}/8 枠)\n` +
-          `  確認シート(暗): ${out.contactDarkPath}\n` +
-          `  確認シート(明): ${out.contactLightPath}\n`,
+          (out.contactDarkPath ? `  確認シート(暗): ${out.contactDarkPath}\n` : "") +
+          (out.contactLightPath ? `  確認シート(明): ${out.contactLightPath}\n` : ""),
       );
       for (const w of out.warnings) process.stderr.write(`WARN [W_RPGMAKER] ${w}\n`);
       process.stdout.write(`所要時間: ${Date.now() - startedAt}ms\n`);

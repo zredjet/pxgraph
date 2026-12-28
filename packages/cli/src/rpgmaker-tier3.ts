@@ -13,6 +13,7 @@ import {
   RPGMAKER_WINDOW_SIZE,
   RPGMAKER_WINDOW_THEMES,
   VALID_DIRECTIONS,
+  analyzeHd2dChannels,
   assembleRpgMakerSvActor,
   assembleRpgMakerWindowSkin,
   compileGraphText,
@@ -25,6 +26,7 @@ import {
   parseRpgMakerHexColor,
   renderGraph,
   resolveRpgMakerSvMotionAlias,
+  resolveVariantNameTemplate,
   simulateRpgMakerWindowPreview,
   suggest,
   validateRpgMakerFileStem,
@@ -45,7 +47,8 @@ import {
 } from "@pxgraph/core";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { SheetCanvas, THEMES, type SheetTheme } from "./contact";
+import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "./build-cache";
+import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "./contact";
 import { detectPixelMetadata } from "./export";
 import { formatIssues } from "./format";
 import { makeGraphLoader, makeStyleLoader } from "./loaders";
@@ -104,11 +107,6 @@ function makeTrackedLoaders(graphPath: string, tracked?: string[]) {
 
 function isDecimalIntString(s: string): boolean {
   return /^(?:0|[1-9]\d*)$/.test(s);
-}
-
-function normalizePathKey(p: string): string {
-  const abs = resolve(p);
-  return process.platform === "darwin" || process.platform === "win32" ? abs.toLowerCase() : abs;
 }
 
 function pushUniqueWarning(list: string[], msg: string): void {
@@ -306,14 +304,16 @@ export interface RpgMakerWindowJobConfig {
   readonly textColors?: Readonly<Record<number, string>>;
   readonly variant?: string;
   readonly lookOverride?: LookPreset;
+  readonly reportDir?: string;
+  readonly noContact?: boolean;
 }
 
 export interface RpgMakerWindowJobOutput {
   readonly name: string;
   readonly pngPath: string;
   readonly jsonPath: string;
-  readonly contactDarkPath: string;
-  readonly contactLightPath: string;
+  readonly contactDarkPath?: string;
+  readonly contactLightPath?: string;
   readonly width: number;
   readonly height: number;
   readonly theme: RpgMakerWindowTheme;
@@ -387,6 +387,9 @@ const WINDOW_CONFIG_KEYS: readonly string[] = [
   "textColors",
   "variant",
   "look",
+  "reportDir",
+  "noContact",
+  "contact",
 ];
 
 const WINDOW_BUILD_EXTRA_KEYS: readonly string[] = [
@@ -396,6 +399,8 @@ const WINDOW_BUILD_EXTRA_KEYS: readonly string[] = [
   "codegen",
   "codegenOut",
   "inputs",
+  "screenWidth",
+  "screenHeight",
 ];
 
 export function parseRpgMakerWindowConfigObj(
@@ -447,6 +452,10 @@ export function parseRpgMakerWindowConfigObj(
   if (lookRaw && !isLookPreset(lookRaw)) {
     throw new Error(`${label}.look "${lookRaw}" は無効です（${LOOK_PRESETS.join(" / ")}）。`);
   }
+  const reportDirRaw = parseNonEmptyStringField(obj.reportDir, `${label}.reportDir`);
+  const noContactVal = parseBoolField(obj.noContact, `${label}.noContact`);
+  const contactVal = parseBoolField(obj.contact, `${label}.contact`);
+  const noContact = noContactVal !== undefined ? noContactVal : contactVal === false ? true : undefined;
 
   let arrows: { up?: string; down?: string; left?: string; right?: string } | undefined;
   if (obj.arrows !== undefined) {
@@ -526,6 +535,8 @@ export function parseRpgMakerWindowConfigObj(
     ...(textColors ? { textColors } : {}),
     ...(variant ? { variant } : {}),
     ...(lookRaw ? { lookOverride: lookRaw as LookPreset } : {}),
+    ...(reportDirRaw ? { reportDir: resolveMaybeRel(reportDirRaw, baseDir) } : {}),
+    ...(noContact !== undefined ? { noContact } : {}),
   };
 }
 
@@ -659,18 +670,25 @@ function buildRpgMakerWindowContactSheet(
 export function runRpgMakerWindowJob(config: RpgMakerWindowJobConfig): RpgMakerWindowJobOutput {
   const cleanName = validateRpgMakerFileStem(config.name || "Window", "Window.png のファイル名（--name / atlas）");
   const outDir = resolve(config.outDir);
+  const metaDir = config.reportDir ? resolve(config.reportDir) : outDir;
+  const writeContact = !config.noContact;
   const pngFileName = `${cleanName}.png`;
   const pngPath = join(outDir, pngFileName);
-  const jsonPath = join(outDir, `${cleanName}.window.json`);
-  const contactDarkPath = join(outDir, `${cleanName}.contact.png`);
-  const contactLightPath = join(outDir, `${cleanName}.contact.light.png`);
+  const jsonPath = join(metaDir, `${cleanName}.window.json`);
+  const contactDarkPath = writeContact ? join(metaDir, `${cleanName}.contact.png`) : undefined;
+  const contactLightPath = writeContact ? join(metaDir, `${cleanName}.contact.light.png`) : undefined;
 
   const protectedInputs: string[] = [];
   if (config.configFilePath) protectedInputs.push(resolve(config.configFilePath));
   for (const p of collectRpgMakerWindowInputPaths(config)) {
     protectedInputs.push(resolve(p));
   }
-  const plannedWindowOutputs = [pngPath, jsonPath, contactDarkPath, contactLightPath];
+  const plannedWindowOutputs = [
+    pngPath,
+    jsonPath,
+    ...(contactDarkPath ? [contactDarkPath] : []),
+    ...(contactLightPath ? [contactLightPath] : []),
+  ];
   assertNoOutputCollisions(plannedWindowOutputs, protectedInputs, "rpgmaker-window");
 
   const warnings: string[] = [];
@@ -785,11 +803,14 @@ export function runRpgMakerWindowJob(config: RpgMakerWindowJobConfig): RpgMakerW
   assertNoOutputCollisions(plannedWindowOutputs, protectedInputs, "rpgmaker-window");
 
   mkdirSync(outDir, { recursive: true });
+  mkdirSync(metaDir, { recursive: true });
   writeFileSync(pngPath, encodePng(res.buffer.width, res.buffer.height, res.buffer.rgba));
-  const darkBuf = buildRpgMakerWindowContactSheet(res, pngFileName, "dark", warnings);
-  const lightBuf = buildRpgMakerWindowContactSheet(res, pngFileName, "light", warnings);
-  writeFileSync(contactDarkPath, encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba));
-  writeFileSync(contactLightPath, encodePng(lightBuf.width, lightBuf.height, lightBuf.rgba));
+  if (contactDarkPath && contactLightPath) {
+    const darkBuf = buildRpgMakerWindowContactSheet(res, pngFileName, "dark", warnings);
+    const lightBuf = buildRpgMakerWindowContactSheet(res, pngFileName, "light", warnings);
+    writeFileSync(contactDarkPath, encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba));
+    writeFileSync(contactLightPath, encodePng(lightBuf.width, lightBuf.height, lightBuf.rgba));
+  }
 
   const doc = {
     version: 1,
@@ -820,8 +841,8 @@ export function runRpgMakerWindowJob(config: RpgMakerWindowJobConfig): RpgMakerW
     textColors: res.textColors,
     ...(config.frameFile ? { frameSource: relative(config.baseDir, resolve(config.frameFile)).replace(/\\/g, "/") } : {}),
     warnings,
-    contactDark: basename(contactDarkPath),
-    contactLight: basename(contactLightPath),
+    ...(contactDarkPath ? { contactDark: basename(contactDarkPath) } : {}),
+    ...(contactLightPath ? { contactLight: basename(contactLightPath) } : {}),
   };
   writeFileSync(jsonPath, JSON.stringify(doc, null, 2) + "\n", "utf8");
 
@@ -829,8 +850,8 @@ export function runRpgMakerWindowJob(config: RpgMakerWindowJobConfig): RpgMakerW
     name: cleanName,
     pngPath,
     jsonPath,
-    contactDarkPath,
-    contactLightPath,
+    ...(contactDarkPath ? { contactDarkPath } : {}),
+    ...(contactLightPath ? { contactLightPath } : {}),
     width: res.buffer.width,
     height: res.buffer.height,
     theme: res.theme,
@@ -860,6 +881,8 @@ export function cmdRpgMakerWindow(args: string[]): number {
   let cliPauseFile: string | undefined;
   let cliVariant: string | undefined;
   let cliLook: LookPreset | undefined;
+  let cliReportDir: string | undefined;
+  let cliNoContact = false;
   const cliTextColors: Record<number, string> = Object.create(null) as Record<number, string>;
   let hasCliTextColors = false;
   let strict = false;
@@ -1033,6 +1056,15 @@ export function cmdRpgMakerWindow(args: string[]): number {
         return 1;
       }
       cliLook = v;
+    } else if (a === "--report-dir") {
+      const v = readNextOptionValue(args, ++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/window\n");
+        return 1;
+      }
+      cliReportDir = v;
+    } else if (a === "--no-contact") {
+      cliNoContact = true;
     } else if (a === "--strict") {
       strict = true;
     } else if (a === "--json") {
@@ -1105,6 +1137,8 @@ export function cmdRpgMakerWindow(args: string[]): number {
         ...(mergedTextColors ? { textColors: mergedTextColors } : {}),
         ...(cliVariant ? { variant: cliVariant } : {}),
         ...(cliLook ? { lookOverride: cliLook } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : {}),
+        ...(cliNoContact ? { noContact: true } : {}),
       };
     } else {
       job = {
@@ -1128,6 +1162,8 @@ export function cmdRpgMakerWindow(args: string[]): number {
         ...(hasCliTextColors ? { textColors: cliTextColors } : {}),
         ...(cliVariant ? { variant: cliVariant } : {}),
         ...(cliLook ? { lookOverride: cliLook } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : {}),
+        ...(cliNoContact ? { noContact: true } : {}),
       };
     }
   } catch (err) {
@@ -1145,8 +1181,8 @@ export function cmdRpgMakerWindow(args: string[]): number {
     } else {
       process.stdout.write(
         `[MZ WINDOW] ${out.pngPath} (${out.width}x${out.height}, theme=${out.theme}, pixelScale=${out.pixelScale}x, C0 contrast=${out.normalTextContrast}:1)\n` +
-          `  確認シート(暗): ${out.contactDarkPath}\n` +
-          `  確認シート(明): ${out.contactLightPath}\n`,
+          (out.contactDarkPath ? `  確認シート(暗): ${out.contactDarkPath}\n` : "") +
+          (out.contactLightPath ? `  確認シート(明): ${out.contactLightPath}\n` : ""),
       );
       for (const w of out.warnings) process.stderr.write(`WARN [W_RPGMAKER] ${w}\n`);
       process.stdout.write(`所要時間: ${Date.now() - startedAt}ms\n`);
@@ -1196,9 +1232,16 @@ export interface RpgMakerSvActorJobConfig {
   readonly flipEscapeFallback?: boolean;
   readonly align?: RpgMakerCellAlign;
   readonly variant?: string;
+  /** Phase 39: 出力するバリアントの明示リスト（allVariants より優先）。 */
+  readonly variants?: readonly string[];
   readonly allVariants?: boolean;
+  /** Phase 39: 出力ファイル名テンプレート（例: `"{variant}"`, `"HD2D_Actor{index1}"`, `"{atlas}_{variant}"`）。 */
+  readonly nameTemplate?: string;
   readonly lookOverride?: LookPreset;
   readonly hd2dChannels?: boolean;
+  readonly reportDir?: string;
+  readonly noContact?: boolean;
+  readonly strict?: boolean;
   /** Phase 37: 書き込み前に全予定出力パスを予約検証するコールバック（build.ts 衝突防止）。 */
   readonly onPlannedOutputs?: (paths: readonly string[]) => void;
 }
@@ -1211,8 +1254,10 @@ export interface RpgMakerSvActorEmitted {
   readonly emissivePngPath?: string;
   readonly specularPngPath?: string;
   readonly jsonPath: string;
-  readonly contactDarkPath: string;
-  readonly contactLightPath: string;
+  readonly contactDarkPath?: string;
+  readonly contactLightPath?: string;
+  readonly hd2dContactPath?: string;
+  readonly hasEmissivePixels?: boolean;
   readonly width: number;
   readonly height: number;
   readonly cellSize: readonly [number, number];
@@ -1419,6 +1464,8 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
     "SV アクターのファイル名（--name / atlas）",
   );
   const outDir = resolve(config.outDir);
+  const metaDir = config.reportDir ? resolve(config.reportDir) : outDir;
+  const writeContact = !config.noContact;
 
   if (!config.file && (!config.motions || Object.keys(config.motions).length === 0)) {
     throw new Error("SV アクターの入力グラフまたは motions 定義を 1 件以上指定してください。");
@@ -1452,7 +1499,26 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
   }
 
   let variantList: Array<string | undefined>;
-  if (config.variant) {
+  if (config.variants && config.variants.length > 0) {
+    if (config.variant) {
+      throw new Error("variant と variants は同時に指定できません。複数バリアントは variants のみ指定してください。");
+    }
+    const seenV = new Set<string>();
+    const list: string[] = [];
+    for (const rawV of config.variants) {
+      const v = rawV.trim();
+      if (!v) throw new Error("variants に空文字列は指定できません。");
+      if (seenV.has(v)) throw new Error(`variants に "${v}" が重複指定されています。`);
+      if (primaryProbe && !primaryProbe.variants.has(v)) {
+        throw new Error(
+          `指定された variant "${v}" は入力グラフ "${config.file}" に存在しません（利用可能: ${[...primaryProbe.variants.keys()].join(", ") || "なし"}）。`,
+        );
+      }
+      seenV.add(v);
+      list.push(v);
+    }
+    variantList = list;
+  } else if (config.variant) {
     if (primaryProbe && !primaryProbe.variants.has(config.variant)) {
       throw new Error(
         `指定された variant "${config.variant}" は入力グラフ "${config.file}" に存在しません（利用可能: ${[...primaryProbe.variants.keys()].join(", ") || "なし"}）。`,
@@ -1470,17 +1536,31 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
     variantList = [undefined];
   }
 
+  const resolvedStems: string[] = variantList.map((vName, vIdx) => {
+    const rawStem = resolveVariantNameTemplate(config.nameTemplate, {
+      atlas: cleanBaseName,
+      name: cleanBaseName,
+      ...(vName ? { variant: vName } : {}),
+      index: vIdx,
+      total: variantList.length,
+    });
+    return validateRpgMakerFileStem(rawStem, "SV アクター出力名");
+  });
+
   // 全バリアント分の出力ファイル衝突を書き込み前に一括検証
   const plannedOutputs: string[] = [];
-  for (const vName of variantList) {
-    const stem = vName && variantList.length > 1 ? validateRpgMakerFileStem(`${cleanBaseName}_${vName}`, "バリアント出力名") : cleanBaseName;
+  for (const stem of resolvedStems) {
     plannedOutputs.push(
       join(outDir, `${stem}.png`),
-      join(outDir, `${stem}.sv_actor.json`),
-      join(outDir, `${stem}.contact.png`),
-      join(outDir, `${stem}.contact.light.png`),
+      join(metaDir, `${stem}.sv_actor.json`),
+      ...(writeContact ? [join(metaDir, `${stem}.contact.png`), join(metaDir, `${stem}.contact.light.png`)] : []),
       ...(config.hd2dChannels
-        ? [join(outDir, `${stem}.normal.png`), join(outDir, `${stem}.emissive.png`), join(outDir, `${stem}.specular.png`)]
+        ? [
+            join(outDir, `${stem}.normal.png`),
+            join(outDir, `${stem}.emissive.png`),
+            join(outDir, `${stem}.specular.png`),
+            ...(writeContact ? [join(metaDir, `${stem}.hd2d.contact.png`)] : []),
+          ]
         : []),
     );
   }
@@ -1491,16 +1571,20 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
 
   const sheets: RpgMakerSvActorEmitted[] = [];
   const allJobWarnings: string[] = [];
+  const stagedWrites: Array<{ path: string; data: string | Uint8Array }> = [];
 
-  for (const vName of variantList) {
-    const stem = vName && variantList.length > 1 ? validateRpgMakerFileStem(`${cleanBaseName}_${vName}`, "バリアント出力名") : cleanBaseName;
+  for (let vIdx = 0; vIdx < variantList.length; vIdx++) {
+    const vName = variantList[vIdx];
+    const stem = resolvedStems[vIdx]!;
     const pngFileName = `${stem}.png`;
     const pngPath = join(outDir, pngFileName);
-    const jsonPath = join(outDir, `${stem}.sv_actor.json`);
-    const contactDarkPath = join(outDir, `${stem}.contact.png`);
-    const contactLightPath = join(outDir, `${stem}.contact.light.png`);
+    const jsonPath = join(metaDir, `${stem}.sv_actor.json`);
+    const contactDarkPath = writeContact ? join(metaDir, `${stem}.contact.png`) : undefined;
+    const contactLightPath = writeContact ? join(metaDir, `${stem}.contact.light.png`) : undefined;
+    const hd2dContactPath = config.hd2dChannels && writeContact ? join(metaDir, `${stem}.hd2d.contact.png`) : undefined;
 
     const sheetWarnings: string[] = [];
+    const variantLintIgnores: Array<readonly string[] | undefined> = [];
     const motionMap: Partial<Record<RpgMakerSvMotionName, RpgMakerSvMotionInput>> = Object.create(
       null,
     ) as Partial<Record<RpgMakerSvMotionName, RpgMakerSvMotionInput>>;
@@ -1522,6 +1606,7 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
       if (!baseCompile.graph) {
         throw new Error(`${primaryAbs} の検証失敗:\n${formatIssues(baseCompile.issues)}`);
       }
+      variantLintIgnores.push(baseCompile.graph.lintIgnore);
       for (const iss of baseCompile.issues) {
         if (iss.severity === "warning") pushUniqueWarning(sheetWarnings, `${stem}: ${iss.code}: ${iss.message}`);
       }
@@ -1653,6 +1738,7 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
         if (!mComp.graph) {
           throw new Error(`${targetAbs} (${mName}) の検証失敗:\n${formatIssues(mComp.issues)}`);
         }
+        variantLintIgnores.push(mComp.graph.lintIgnore);
         for (const iss of mComp.issues) {
           if (iss.severity === "warning") pushUniqueWarning(sheetWarnings, `${stem}[${mName}]: ${iss.code}: ${iss.message}`);
         }
@@ -1683,24 +1769,42 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
     for (const rw of res.warnings) pushUniqueWarning(sheetWarnings, rw);
     allJobWarnings.push(...sheetWarnings);
 
-    // 間接参照を含めた最終衝突検証（書き込み直前）
-    assertNoOutputCollisions(plannedOutputs, protectedInputs, "rpgmaker-sv-actor");
-
-    mkdirSync(outDir, { recursive: true });
-    writeFileSync(pngPath, encodePng(res.buffer.width, res.buffer.height, res.buffer.rgba));
+    // 全バリアントが揃うまでメモリにステージし、途中バリアント失敗時の部分書き込みを防ぐ
+    stagedWrites.push({ path: pngPath, data: encodePng(res.buffer.width, res.buffer.height, res.buffer.rgba) });
     const normalPngPath = config.hd2dChannels ? join(outDir, `${stem}.normal.png`) : undefined;
     const emissivePngPath = config.hd2dChannels ? join(outDir, `${stem}.emissive.png`) : undefined;
     const specularPngPath = config.hd2dChannels ? join(outDir, `${stem}.specular.png`) : undefined;
+    let hasEmissivePixels: boolean | undefined;
+    const sharedLintIgnore = intersectLintIgnore(variantLintIgnores);
     if (config.hd2dChannels && normalPngPath && emissivePngPath && specularPngPath) {
       const ch = extractHd2dChannels(res.buffer);
-      writeFileSync(normalPngPath, encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba));
-      writeFileSync(emissivePngPath, encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba));
-      writeFileSync(specularPngPath, encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba));
+      const audit = analyzeHd2dChannels(res.buffer, ch.normal, ch.emissive, ch.specular, {
+        ...(sharedLintIgnore ? { lintIgnore: sharedLintIgnore } : {}),
+      });
+      hasEmissivePixels = audit.emissivePixels > 0;
+      for (const w of audit.warnings) {
+        const msg = `${stem}: ${w.code}: ${w.message}`;
+        pushUniqueWarning(sheetWarnings, msg);
+        pushUniqueWarning(allJobWarnings, msg);
+      }
+      stagedWrites.push(
+        { path: normalPngPath, data: encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba) },
+        { path: emissivePngPath, data: encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba) },
+        { path: specularPngPath, data: encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba) },
+      );
+      if (hd2dContactPath) {
+        const { sheet: hd2dSheet } = buildHd2dChannelsContactSheet(res.buffer, ch, stem, "dark", audit);
+        stagedWrites.push({ path: hd2dContactPath, data: encodePng(hd2dSheet.width, hd2dSheet.height, hd2dSheet.rgba) });
+      }
     }
-    const darkBuf = buildRpgMakerSvActorContactSheet(res, pngFileName, "dark", sheetWarnings);
-    const lightBuf = buildRpgMakerSvActorContactSheet(res, pngFileName, "light", sheetWarnings);
-    writeFileSync(contactDarkPath, encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba));
-    writeFileSync(contactLightPath, encodePng(lightBuf.width, lightBuf.height, lightBuf.rgba));
+    if (contactDarkPath && contactLightPath) {
+      const darkBuf = buildRpgMakerSvActorContactSheet(res, pngFileName, "dark", sheetWarnings);
+      const lightBuf = buildRpgMakerSvActorContactSheet(res, pngFileName, "light", sheetWarnings);
+      stagedWrites.push(
+        { path: contactDarkPath, data: encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba) },
+        { path: contactLightPath, data: encodePng(lightBuf.width, lightBuf.height, lightBuf.rgba) },
+      );
+    }
 
     const doc = {
       version: 1,
@@ -1727,10 +1831,11 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
       fallbackCount: res.fallbackCount,
       placements: res.placements,
       warnings: sheetWarnings,
-      contactDark: basename(contactDarkPath),
-      contactLight: basename(contactLightPath),
+      ...(contactDarkPath ? { contactDark: basename(contactDarkPath) } : {}),
+      ...(contactLightPath ? { contactLight: basename(contactLightPath) } : {}),
+      ...(hd2dContactPath ? { hd2dContact: basename(hd2dContactPath) } : {}),
     };
-    writeFileSync(jsonPath, JSON.stringify(doc, null, 2) + "\n", "utf8");
+    stagedWrites.push({ path: jsonPath, data: JSON.stringify(doc, null, 2) + "\n" });
 
     sheets.push({
       name: stem,
@@ -1740,8 +1845,10 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
       ...(emissivePngPath ? { emissivePngPath } : {}),
       ...(specularPngPath ? { specularPngPath } : {}),
       jsonPath,
-      contactDarkPath,
-      contactLightPath,
+      ...(contactDarkPath ? { contactDarkPath } : {}),
+      ...(contactLightPath ? { contactLightPath } : {}),
+      ...(hd2dContactPath ? { hd2dContactPath } : {}),
+      ...(hasEmissivePixels !== undefined ? { hasEmissivePixels } : {}),
       width: res.buffer.width,
       height: res.buffer.height,
       cellSize: res.cellSize,
@@ -1750,6 +1857,13 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
       warnings: sheetWarnings,
     });
   }
+
+  if (config.strict && allJobWarnings.length > 0) {
+    throw new Error(
+      `警告 ${allJobWarnings.length} 件が発生したため書き込みを中断しました（--strict）:\n${allJobWarnings.map((w) => `  - ${w}`).join("\n")}`,
+    );
+  }
+  stageAndCommitFilesAtomic(stagedWrites, protectedInputs, "rpgmaker-sv-actor");
 
   return {
     name: cleanBaseName,
@@ -1802,9 +1916,13 @@ export function cmdRpgMakerSvActor(args: string[]): number {
   let cliFlipEscapeFallback: boolean | undefined;
   let cliAlign: RpgMakerCellAlign | undefined;
   let cliVariant: string | undefined;
+  let cliVariants: string[] | undefined;
   let cliAllVariants = false;
+  let cliNameTemplate: string | undefined;
   let cliLook: LookPreset | undefined;
   let cliHd2dChannels = false;
+  let cliReportDir: string | undefined;
+  let cliNoContact = false;
   const cliMotions: Partial<Record<RpgMakerSvMotionName, RpgMakerSvMotionOverrideConfig>> = Object.create(
     null,
   ) as Partial<Record<RpgMakerSvMotionName, RpgMakerSvMotionOverrideConfig>>;
@@ -1878,6 +1996,27 @@ export function cmdRpgMakerSvActor(args: string[]): number {
         return 1;
       }
       cliVariant = v;
+    } else if (a === "--variants") {
+      const v = readNextOptionValue(args, ++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --variants: カンマ区切りでバリアント名一覧を指定してください。\n  直し方: --variants actor1,actor2,actor3\n");
+        return 1;
+      }
+      const parts = v.split(",").map((s) => s.trim());
+      if (parts.length === 0 || parts.some((s) => s.length === 0)) {
+        process.stderr.write(
+          `ERROR [E_CLI] --variants: 空のバリアント名が含まれています（"${v}"）。\n  直し方: --variants actor1,actor2 のように空要素なしで指定してください。\n`,
+        );
+        return 1;
+      }
+      cliVariants = parts;
+    } else if (a === "--name-template") {
+      const v = readNextOptionValue(args, ++i);
+      if (!v) {
+        process.stderr.write('ERROR [E_CLI] --name-template: 出力ファイル名テンプレートを指定してください。\n  直し方: --name-template "{variant}" または "HD2D_Actor{index1}"\n');
+        return 1;
+      }
+      cliNameTemplate = v;
     } else if (a === "--all-variants") {
       cliAllVariants = true;
     } else if (a === "--look") {
@@ -1919,6 +2058,15 @@ export function cmdRpgMakerSvActor(args: string[]): number {
       hasCliMotions = true;
     } else if (a === "--hd2d-channels") {
       cliHd2dChannels = true;
+    } else if (a === "--report-dir") {
+      const v = readNextOptionValue(args, ++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/sv_actors\n");
+        return 1;
+      }
+      cliReportDir = v;
+    } else if (a === "--no-contact") {
+      cliNoContact = true;
     } else if (a === "--strict") {
       strict = true;
     } else if (a === "--json") {
@@ -1960,7 +2108,20 @@ export function cmdRpgMakerSvActor(args: string[]): number {
         throw new Error(`${configPath}.align "${cfgAlign}" は無効です（bottom-center / center / top-left）。`);
       }
       const cfgVariant = parseNonEmptyStringField(root.variant, `${configPath}.variant`);
+      let cfgVariants: string[] | undefined;
+      if (root.variants !== undefined) {
+        if (!Array.isArray(root.variants) || root.variants.length === 0 || !root.variants.every((x) => typeof x === "string" && x.trim().length > 0)) {
+          throw new Error(`${configPath}.variants は 1 件以上の非空文字列配列で指定してください。`);
+        }
+        cfgVariants = (root.variants as string[]).map((s) => s.trim());
+      }
+      if (cfgVariant && cfgVariants) {
+        throw new Error(`${configPath}: variant と variants は同時に指定できません。複数バリアントは variants のみ指定してください。`);
+      }
       const cfgAllVariants = parseBoolField(root.allVariants, `${configPath}.allVariants`);
+      const cfgNameTemplate = parseNonEmptyStringField(root.nameTemplate, `${configPath}.nameTemplate`);
+      const cfgReportDir = parseNonEmptyStringField(root.reportDir, `${configPath}.reportDir`);
+      const cfgNoContact = parseBoolField(root.noContact, `${configPath}.noContact`) === true || parseBoolField(root.contact, `${configPath}.contact`) === false;
       const cfgLook = parseNonEmptyStringField(root.look, `${configPath}.look`);
       if (cfgLook && !isLookPreset(cfgLook)) {
         throw new Error(`${configPath}.look "${cfgLook}" は無効です。`);
@@ -1980,9 +2141,11 @@ export function cmdRpgMakerSvActor(args: string[]): number {
       const effFlipEscape = cliFlipEscapeFallback ?? cfgFlipEscape;
       const effDirection = cliDirection ?? (cfgDirVal as Direction4 | undefined);
       const effAlign = cliAlign ?? (cfgAlign as RpgMakerCellAlign | undefined);
-      // CLI の --all-variants は config 側の単一 variant より優先する
-      const effVariant = cliVariant ?? (cliAllVariants ? undefined : cfgVariant);
-      const effAllVariants = cliVariant ? false : cliAllVariants || Boolean(cfgAllVariants);
+      const effVariants = cliVariants ?? (cliVariant || cliAllVariants ? undefined : cfgVariants);
+      // CLI の --all-variants / --variants は config 側の単一 variant より優先する
+      const effVariant = cliVariant ?? (cliAllVariants || effVariants ? undefined : cfgVariant);
+      const effAllVariants = cliVariant || effVariants ? false : cliAllVariants || Boolean(cfgAllVariants);
+      const effNameTemplate = cliNameTemplate ?? cfgNameTemplate;
       const effLook = cliLook ?? (cfgLook as LookPreset | undefined);
       job = {
         name: cliName ?? cfgName ?? (effFile ? stripExt(effFile) : "Actor1_1"),
@@ -1998,9 +2161,13 @@ export function cmdRpgMakerSvActor(args: string[]): number {
         ...(effFlipEscape !== undefined ? { flipEscapeFallback: effFlipEscape } : {}),
         ...(effAlign ? { align: effAlign } : {}),
         ...(effVariant ? { variant: effVariant } : {}),
+        ...(effVariants ? { variants: effVariants } : {}),
         allVariants: effAllVariants,
+        ...(effNameTemplate ? { nameTemplate: effNameTemplate } : {}),
         ...(effLook ? { lookOverride: effLook } : {}),
         ...(cliHd2dChannels || parseBoolField(root.hd2dChannels, `${configPath}.hd2dChannels`) ? { hd2dChannels: true } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : cfgReportDir ? { reportDir: resolveMaybeRel(cfgReportDir, cfgDir) } : {}),
+        ...(cliNoContact || cfgNoContact ? { noContact: true } : {}),
       };
     } else {
       if (!cliFile && !hasCliMotions) {
@@ -2022,9 +2189,13 @@ export function cmdRpgMakerSvActor(args: string[]): number {
         ...(cliFlipEscapeFallback !== undefined ? { flipEscapeFallback: cliFlipEscapeFallback } : {}),
         ...(cliAlign ? { align: cliAlign } : {}),
         ...(cliVariant ? { variant: cliVariant } : {}),
+        ...(cliVariants ? { variants: cliVariants } : {}),
         allVariants: cliAllVariants,
+        ...(cliNameTemplate ? { nameTemplate: cliNameTemplate } : {}),
         ...(cliLook ? { lookOverride: cliLook } : {}),
         ...(cliHd2dChannels ? { hd2dChannels: true } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : {}),
+        ...(cliNoContact ? { noContact: true } : {}),
       };
     }
   } catch (err) {
@@ -2043,8 +2214,9 @@ export function cmdRpgMakerSvActor(args: string[]): number {
       for (const s of out.sheets) {
         process.stdout.write(
           `[MZ SV-ACTOR] ${s.pngPath} (${s.width}x${s.height}, cell=${s.cellSize[0]}x${s.cellSize[1]}, explicit=${s.explicitCount}/18, fallback=${s.fallbackCount})\n` +
-            `  確認シート(暗): ${s.contactDarkPath}\n` +
-            `  確認シート(明): ${s.contactLightPath}\n`,
+            (s.contactDarkPath ? `  確認シート(暗): ${s.contactDarkPath}\n` : "") +
+            (s.contactLightPath ? `  確認シート(明): ${s.contactLightPath}\n` : "") +
+            (s.hd2dContactPath ? `  4ch 確認シート: ${s.hd2dContactPath}\n` : ""),
         );
       }
       for (const w of out.warnings) process.stderr.write(`WARN [W_RPGMAKER] ${w}\n`);

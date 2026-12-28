@@ -5,7 +5,7 @@ import { NODE_MAP } from "../nodes/registry";
 import { parseHexColor } from "./color";
 import { compileGraphText } from "./compile";
 import { parseJson } from "./json";
-import type { CompileOptions, JsonObject, JsonValue } from "./types";
+import type { CompileOptions, CompiledGraph, EvalContext, JsonObject, JsonValue, Rgba } from "./types";
 
 export type LintSeverity = "error" | "warning" | "info";
 
@@ -472,6 +472,12 @@ export function lintGraphText(text: string, options?: CompileOptions): LintRepor
       }
     }
   }
+
+  // Phase 39: 全面不透明塗りの pattern.noise が下層レイヤーを覆い隠すミスを解決済みグラフで正確に検出
+  // （extends 継承・parts 展開・式評価による visible/offset/opacity/threshold・color 透過・dither 条件を正確に反映）
+  if (compiled.graph) {
+    detectOccludedNoiseLayers(compiled.graph, issues);
+  }
   if (paletteCount === 0 && colorParamCount === 0 && hexLiterals.size >= 3) {
     issues.push({
       code: "L_HARDCODED_COLORS",
@@ -526,8 +532,116 @@ export function lintGraphText(text: string, options?: CompileOptions): LintRepor
     });
   }
 
-  const errors = issues.filter((i) => i.severity === "error").length;
-  const warnings = issues.filter((i) => i.severity === "warning").length;
-  const infos = issues.filter((i) => i.severity === "info").length;
-  return { ok: errors === 0, errors, warnings, infos, issues };
+  const ignoreSet = new Set<string>(compiled.graph?.lintIgnore ?? []);
+  if (ignoreSet.size === 0 && Array.isArray(root.lintIgnore)) {
+    for (const item of root.lintIgnore) {
+      if (typeof item === "string" && !item.startsWith("E_")) ignoreSet.add(item.trim());
+    }
+  }
+  const finalIssues =
+    ignoreSet.size > 0
+      ? issues.filter((i) => i.severity === "error" || !ignoreSet.has(i.code))
+      : issues;
+
+  const errors = finalIssues.filter((i) => i.severity === "error").length;
+  const warnings = finalIssues.filter((i) => i.severity === "warning").length;
+  const infos = finalIssues.filter((i) => i.severity === "info").length;
+  return { ok: errors === 0, errors, warnings, infos, issues: finalIssues };
+}
+
+/** 解決済みグラフ（extends 継承・parts 展開・式評価後）から全面不透明 pattern.noise による下層遮蔽を検出する。 */
+function detectOccludedNoiseLayers(graph: CompiledGraph, issues: LintIssue[]): void {
+  const paramMap = new Map<string, number | boolean | readonly [number, number] | Rgba>();
+  for (const [k, def] of graph.params) {
+    paramMap.set(k, def.value);
+  }
+  const frameCount = Math.max(1, Math.min(32, graph.canvas.frames));
+  const frameCtxs: EvalContext[] = [];
+  for (let f = 0; f < frameCount; f++) {
+    const t = graph.canvas.frames <= 1 ? 0 : graph.canvas.loop ? f / graph.canvas.frames : f / (graph.canvas.frames - 1);
+    const vars = new Map<string, number>();
+    const ctx: EvalContext = {
+      t,
+      frame: f,
+      frames: graph.canvas.frames,
+      w: graph.canvas.width,
+      h: graph.canvas.height,
+      params: paramMap,
+      vars,
+      palette: graph.palette,
+    };
+    for (const [vName, vDef] of graph.vars) {
+      vars.set(vName, vDef.eval(ctx));
+    }
+    frameCtxs.push(ctx);
+  }
+
+  for (const node of graph.nodes.values()) {
+    if (node.type !== "composite.layers" || node.disabled || !node.layers || node.layers.length < 2) continue;
+    for (let li = 1; li < node.layers.length; li++) {
+      const layer = node.layers[li]!;
+      if (layer.mode !== "normal") continue;
+      const srcNode = graph.nodes.get(layer.in);
+      if (!srcNode || srcNode.type !== "pattern.noise" || srcNode.disabled) continue;
+      if (srcNode.inputs.has("mask")) continue;
+
+      const modeFn = srcNode.params.get("mode");
+      const thresholdFn = srcNode.params.get("threshold");
+      const rampFn = srcNode.params.get("ramp");
+      const colorFn = srcNode.params.get("color");
+
+      let visibleWithLowerCount = 0;
+      let occludingCount = 0;
+
+      for (const ctx of frameCtxs) {
+        if (!layer.visible(ctx)) continue;
+        // 下層（0..li-1）に 1 つでも可視かつ非 disabled なレイヤーがあるフレームのみ対象
+        let hasVisibleLower = false;
+        for (let bi = 0; bi < li; bi++) {
+          const below = node.layers[bi]!;
+          if (!below.visible(ctx)) continue;
+          const bNode = graph.nodes.get(below.in);
+          if (bNode && !bNode.disabled) {
+            hasVisibleLower = true;
+            break;
+          }
+        }
+        if (!hasVisibleLower) continue;
+        visibleWithLowerCount++;
+
+        const [ox, oy] = layer.offset(ctx);
+        if (Math.round(ox) !== 0 || Math.round(oy) !== 0) continue;
+        if (layer.angle && Math.abs(layer.angle(ctx)) > 1e-6) continue;
+
+        // composite/layers.ts と完全一致: opacity >= 0.999 では dither が無視され全面上書きになる
+        const effOp = layer.opacity ? Math.max(0, Math.min(1, layer.opacity(ctx))) : 1;
+        if (effOp < 0.999) continue;
+
+        const nMode = modeFn ? String(modeFn(ctx)) : "value";
+        if (nMode !== "value") continue;
+        const nThreshold = thresholdFn ? Number(thresholdFn(ctx)) : 0;
+        if (nThreshold > 0) continue;
+
+        const rampRes = rampFn ? (rampFn(ctx) as { ramp: { colors: readonly Rgba[] } | null } | null) : null;
+        if (rampRes && rampRes.ramp) {
+          if (rampRes.ramp.colors.some((c) => c[3] < 255)) continue;
+        } else {
+          const col = colorFn ? (colorFn(ctx) as Rgba | null) : ([255, 255, 255, 255] as Rgba);
+          if (!col || col[3] < 255) continue;
+        }
+
+        occludingCount++;
+      }
+
+      if (visibleWithLowerCount > 0 && occludingCount === visibleWithLowerCount) {
+        issues.push({
+          code: "L_LAYER_OCCLUDED",
+          severity: "warning",
+          path: `nodes.${node.id}.layers[${li}]`,
+          message: `pattern.noise ノード "${layer.in}"（mode="value", threshold=0, mask 未接続）はキャンバス全面を不透明で塗るため、下層レイヤーが完全に覆い隠されます。`,
+          hint: `下層を残すには "${layer.in}" に threshold > 0 / mask を設定するか、layers[${li}] で mode: "overlay" / "softLight" / "clip" や opacity < 1 を指定してください。`,
+        });
+      }
+    }
+  }
 }

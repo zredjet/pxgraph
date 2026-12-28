@@ -46,6 +46,7 @@ import {
   type UnitySecondaryTex,
 } from "./export";
 import { formatIssues } from "./format";
+import { normalizePathKey } from "./build-cache";
 import { isAssetGraphFile, makeGraphLoader, makeStyleLoader } from "./loaders";
 import { decodePng, encodePng } from "./png";
 import { buildRpgMakerSimContactSheet, runRpgMakerSheetSimulations } from "./rpgmaker";
@@ -71,6 +72,10 @@ export interface PackRunOptions {
   rpgTileSize?: RpgMakerTileSize;
   /** Phase 30: format="rpgmaker" 時のプロップ整数拡大倍率。 */
   rpgScale?: number;
+  /** Phase 38: 確認シート・メタ JSON の分離出力先ディレクトリ。 */
+  reportDir?: string;
+  /** Phase 38: true の場合、確認シート PNG の生成を省略する。 */
+  noContact?: boolean;
 }
 
 export interface PackAssetEntry {
@@ -373,6 +378,7 @@ export interface PackSummary {
   normalPng?: string;
   emissivePng?: string;
   specularPng?: string;
+  hasEmissivePixels?: boolean;
   dataFile: string;
   writtenFiles: string[];
   width: number;
@@ -381,6 +387,31 @@ export interface PackSummary {
   totalFrames: number;
   uniqueFrames: number;
   entries: ExportManifestEntry[];
+}
+
+function assertUniquePackOutputs(planned: readonly string[]): void {
+  const seen = new Map<string, string>();
+  for (const p of planned) {
+    const abs = resolve(p);
+    const key = normalizePathKey(abs);
+    const prev = seen.get(key);
+    if (prev) {
+      throw new Error(
+        `出力ファイル "${abs}" が同一 pack 内で重複しています（manifest / codegen / reportDir の出力先が衝突しています）。パスを分けて指定してください。`,
+      );
+    }
+    seen.set(key, abs);
+  }
+}
+
+function bufferHasEmissivePixels(buf: PixelBuffer | null | undefined): boolean {
+  if (!buf) return false;
+  for (let i = 0; i < buf.rgba.length; i += 4) {
+    if (buf.rgba[i + 3]! > 0 && (buf.rgba[i]! > 0 || buf.rgba[i + 1]! > 0 || buf.rgba[i + 2]! > 0)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function runPack(options: PackRunOptions): PackSummary {
@@ -462,22 +493,44 @@ export function runPack(options: PackRunOptions): PackSummary {
     const jsonName = `${options.atlasName}_B.rpgmaker.json`;
     const simDarkName = `${options.atlasName}_B.sim.contact.png`;
     const simLightName = `${options.atlasName}_B.sim.contact.light.png`;
+    const metaDir = options.reportDir ? resolve(options.reportDir) : resolve(options.outDir);
+    const writeContact = !options.noContact;
     const pngPath = join(options.outDir, pngName);
-    const jsonPath = join(options.outDir, jsonName);
+    const jsonPath = join(metaDir, jsonName);
+    const simDarkPath = writeContact ? join(metaDir, simDarkName) : undefined;
+    const simLightPath = writeContact ? join(metaDir, simLightName) : undefined;
+    const manifestOutPath = options.manifest ? resolve(options.outDir, options.manifest) : undefined;
+    const codegenOutPath = options.codegen
+      ? options.codegenOut
+        ? resolve(options.outDir, options.codegenOut)
+        : join(options.outDir, defaultCodegenFileName(options.codegen, options.atlasName))
+      : undefined;
+    const plannedRpg = [
+      resolve(pngPath),
+      resolve(jsonPath),
+      ...(simDarkPath ? [resolve(simDarkPath)] : []),
+      ...(simLightPath ? [resolve(simLightPath)] : []),
+      ...(manifestOutPath ? [resolve(manifestOutPath)] : []),
+      ...(codegenOutPath ? [resolve(codegenOutPath)] : []),
+    ];
+    assertUniquePackOutputs(plannedRpg);
     if (options.onPlannedFiles) {
       options.onPlannedFiles([
         resolve(pngPath),
         resolve(jsonPath),
-        resolve(join(options.outDir, simDarkName)),
-        resolve(join(options.outDir, simLightName)),
+        ...(simDarkPath ? [resolve(simDarkPath)] : []),
+        ...(simLightPath ? [resolve(simLightPath)] : []),
       ]);
     }
     mkdirSync(options.outDir, { recursive: true });
+    mkdirSync(metaDir, { recursive: true });
     writeFileSync(pngPath, encodePng(sheetRes.buffer.width, sheetRes.buffer.height, sheetRes.buffer.rgba));
-    const darkSheet = buildRpgMakerSimContactSheet(sheetRes, sim, `${options.atlasName}_B`, "dark");
-    const lightSheet = buildRpgMakerSimContactSheet(sheetRes, sim, `${options.atlasName}_B`, "light");
-    writeFileSync(join(options.outDir, simDarkName), encodePng(darkSheet.width, darkSheet.height, darkSheet.rgba));
-    writeFileSync(join(options.outDir, simLightName), encodePng(lightSheet.width, lightSheet.height, lightSheet.rgba));
+    if (simDarkPath && simLightPath) {
+      const darkSheet = buildRpgMakerSimContactSheet(sheetRes, sim, `${options.atlasName}_B`, "dark");
+      const lightSheet = buildRpgMakerSimContactSheet(sheetRes, sim, `${options.atlasName}_B`, "light");
+      writeFileSync(simDarkPath, encodePng(darkSheet.width, darkSheet.height, darkSheet.rgba));
+      writeFileSync(simLightPath, encodePng(lightSheet.width, lightSheet.height, lightSheet.rgba));
+    }
     writeFileSync(
       jsonPath,
       JSON.stringify(
@@ -497,8 +550,8 @@ export function runPack(options: PackRunOptions): PackSummary {
           seamIssues: sim.totalSeamIssues,
           warnings: allWarnings,
           placements: sheetRes.placements,
-          simulationContactDark: simDarkName,
-          simulationContactLight: simLightName,
+          ...(simDarkPath ? { simulationContactDark: simDarkName } : {}),
+          ...(simLightPath ? { simulationContactLight: simLightName } : {}),
         },
         null,
         2,
@@ -506,6 +559,7 @@ export function runPack(options: PackRunOptions): PackSummary {
       "utf8",
     );
 
+    const dataRel = relative(resolve(options.outDir), resolve(jsonPath)).replace(/\\/g, "/");
     const placementByName = new Map(sheetRes.placements.map((p) => [p.name, p]));
     const manifestEntries: ExportManifestEntry[] = assets.map((a) => {
       const targetName = assetToPlacementName.get(a.name) ?? a.name;
@@ -516,7 +570,7 @@ export function runPack(options: PackRunOptions): PackSummary {
         name: a.name,
         source: a.source,
         image: pngName,
-        data: jsonName,
+        data: dataRel,
         size: [sheetRes.buffer.width, sheetRes.buffer.height],
         frameSize: [pw, ph],
         frames: 1,
@@ -530,8 +584,8 @@ export function runPack(options: PackRunOptions): PackSummary {
     const rpgWrittenFiles: string[] = [
       resolve(pngPath),
       resolve(jsonPath),
-      resolve(join(options.outDir, simDarkName)),
-      resolve(join(options.outDir, simLightName)),
+      ...(simDarkPath ? [resolve(simDarkPath)] : []),
+      ...(simLightPath ? [resolve(simLightPath)] : []),
     ];
     if (options.manifest) {
       const mPath = resolve(options.outDir, options.manifest);
@@ -669,18 +723,30 @@ export function runPack(options: PackRunOptions): PackSummary {
           ? `${options.atlasName}.unity.json`
           : `${options.atlasName}.atlas.json`;
 
+  const plannedAll = [resolve(atlasPngPath), resolve(join(options.outDir, dataFileName))];
+  if (normalPngPath) plannedAll.push(resolve(normalPngPath));
+  if (emissivePngPath) plannedAll.push(resolve(emissivePngPath));
+  if (specularPngPath) plannedAll.push(resolve(specularPngPath));
+  if (options.format === "unity") {
+    plannedAll.push(resolve(join(options.outDir, `${atlasPngName}.meta`)));
+    if (normalPngName) plannedAll.push(resolve(join(options.outDir, `${normalPngName}.meta`)));
+    if (emissivePngName) plannedAll.push(resolve(join(options.outDir, `${emissivePngName}.meta`)));
+    if (specularPngName) plannedAll.push(resolve(join(options.outDir, `${specularPngName}.meta`)));
+  }
+  const plannedWithExtras = [...plannedAll];
+  if (options.manifest) plannedWithExtras.push(resolve(options.outDir, options.manifest));
+  if (options.codegen) {
+    plannedWithExtras.push(
+      resolve(
+        options.codegenOut
+          ? resolve(options.outDir, options.codegenOut)
+          : join(options.outDir, defaultCodegenFileName(options.codegen, options.atlasName)),
+      ),
+    );
+  }
+  assertUniquePackOutputs(plannedWithExtras);
   if (options.onPlannedFiles) {
-    const planned = [resolve(atlasPngPath), resolve(join(options.outDir, dataFileName))];
-    if (normalPngPath) planned.push(resolve(normalPngPath));
-    if (emissivePngPath) planned.push(resolve(emissivePngPath));
-    if (specularPngPath) planned.push(resolve(specularPngPath));
-    if (options.format === "unity") {
-      planned.push(resolve(join(options.outDir, `${atlasPngName}.meta`)));
-      if (normalPngName) planned.push(resolve(join(options.outDir, `${normalPngName}.meta`)));
-      if (emissivePngName) planned.push(resolve(join(options.outDir, `${emissivePngName}.meta`)));
-      if (specularPngName) planned.push(resolve(join(options.outDir, `${specularPngName}.meta`)));
-    }
-    options.onPlannedFiles(planned);
+    options.onPlannedFiles(plannedAll);
   }
 
   mkdirSync(options.outDir, { recursive: true });
@@ -904,11 +970,13 @@ export function runPack(options: PackRunOptions): PackSummary {
     writtenFiles.push(resolve(outCode));
   }
 
+  const hasEmissivePixels = emissiveBuf ? bufferHasEmissivePixels(emissiveBuf) : undefined;
   return {
     atlasPng: atlasPngPath,
     ...(normalPngPath ? { normalPng: normalPngPath } : {}),
     ...(emissivePngPath ? { emissivePng: emissivePngPath } : {}),
     ...(specularPngPath ? { specularPng: specularPngPath } : {}),
+    ...(hasEmissivePixels !== undefined ? { hasEmissivePixels } : {}),
     dataFile: dataPath,
     writtenFiles,
     width: packed.width,
@@ -936,6 +1004,8 @@ export function cmdPack(args: string[]): number {
   let codegenOut: string | undefined;
   let rpgTileSize: RpgMakerTileSize | undefined;
   let rpgScale: number | undefined;
+  let reportDir: string | undefined;
+  let noContact = false;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
@@ -980,6 +1050,16 @@ export function cmdPack(args: string[]): number {
       }
       codegen = cg as CodegenTarget;
     } else if (a === "--codegen-out") codegenOut = args[++i];
+    else if (a === "--report-dir") {
+      const r = args[++i];
+      if (!r || r.startsWith("-")) {
+        process.stderr.write(
+          "ERROR [E_CLI] --report-dir: 確認シート・メタ JSON の分離出力先ディレクトリを指定してください。\n  直し方: --report-dir assets/pxgraph/reports\n",
+        );
+        return 1;
+      }
+      reportDir = r;
+    } else if (a === "--no-contact") noContact = true;
     else if (!a.startsWith("-")) inputs.push(a);
     else {
       process.stderr.write(`ERROR [E_CLI] pack: 不明なオプション "${a}" です。\n`);
@@ -1012,6 +1092,8 @@ export function cmdPack(args: string[]): number {
       codegenOut,
       ...(rpgTileSize ? { rpgTileSize } : {}),
       ...(rpgScale !== undefined ? { rpgScale } : {}),
+      ...(reportDir ? { reportDir: resolve(reportDir) } : {}),
+      ...(noContact ? { noContact: true } : {}),
     });
     const savedNote = dedupe ? ` (重複排除: ${res.totalFrames} -> ${res.uniqueFrames} フレーム)` : "";
     process.stdout.write(

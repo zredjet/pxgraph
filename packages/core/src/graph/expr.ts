@@ -26,10 +26,17 @@ export class ExprError extends Error {
   }
 }
 
+export interface ExprWarning {
+  code: string;
+  message: string;
+  hint?: string;
+}
+
 export interface CompiledNumExpr {
   eval: (ctx: EvalContext) => number;
   usedParams: ReadonlySet<string>;
   usesTime: boolean;
+  warnings?: readonly ExprWarning[];
 }
 
 export interface CompiledColorExpr {
@@ -37,6 +44,7 @@ export interface CompiledColorExpr {
   usedParams: ReadonlySet<string>;
   usedPalette: ReadonlySet<string>;
   usesTime: boolean;
+  warnings?: readonly ExprWarning[];
 }
 
 export interface CompiledRampExpr {
@@ -44,6 +52,7 @@ export interface CompiledRampExpr {
   usedParams: ReadonlySet<string>;
   usedPalette: ReadonlySet<string>;
   usesTime: boolean;
+  warnings?: readonly ExprWarning[];
 }
 
 // ---- トークナイザ ----
@@ -205,6 +214,7 @@ export interface ParamTypeLookup {
   allParamNames(): Iterable<string>;
   getVarInfo?(name: string): { usesTime: boolean } | undefined;
   allVarNames?(): Iterable<string>;
+  reportWarning?(code: string, path: string, message: string, hint?: string): void;
 }
 
 export interface PaletteTypeLookup {
@@ -213,9 +223,17 @@ export interface PaletteTypeLookup {
   allPaletteNames(): Iterable<string>;
 }
 
+interface ParsedNum {
+  eval: (ctx: EvalContext) => number;
+  isConst: boolean;
+  constVal?: number;
+  isDynamic: boolean;
+}
+
 class NumParser {
   private idx = 0;
   readonly usedParams = new Set<string>();
+  readonly warnings: ExprWarning[] = [];
   usesTime = false;
 
   constructor(
@@ -232,54 +250,83 @@ class NumParser {
   }
 
   parseFull(): (ctx: EvalContext) => number {
-    const fn = this.parseAdd();
+    const parsed = this.parseAdd();
     if (this.peek().kind !== "eof") {
       throw new ExprError(`式の後ろに余分なトークン "${this.peek().text}" があります。`, "演算子の抜けや括弧の対応を確かめる。");
     }
-    return fn;
+    return parsed.eval;
   }
 
   parseExpr(): (ctx: EvalContext) => number {
-    return this.parseAdd();
+    return this.parseAdd().eval;
   }
 
-  private parseAdd(): (ctx: EvalContext) => number {
+  private parseAdd(): ParsedNum {
     let left = this.parseMul();
     while (this.peek().kind === "op" && (this.peek().text === "+" || this.peek().text === "-")) {
       const op = this.next().text;
       const right = this.parseMul();
       const prev = left;
-      left = op === "+" ? (ctx) => prev(ctx) + right(ctx) : (ctx) => prev(ctx) - right(ctx);
+      const fn = op === "+" ? (ctx: EvalContext) => prev.eval(ctx) + right.eval(ctx) : (ctx: EvalContext) => prev.eval(ctx) - right.eval(ctx);
+      const isConst = prev.isConst && right.isConst;
+      const constVal = isConst ? (op === "+" ? prev.constVal! + right.constVal! : prev.constVal! - right.constVal!) : undefined;
+      left = { eval: fn, isConst, constVal, isDynamic: prev.isDynamic || right.isDynamic };
     }
     return left;
   }
 
-  private parseMul(): (ctx: EvalContext) => number {
+  private parseMul(): ParsedNum {
     let left = this.parseUnary();
     while (this.peek().kind === "op" && (this.peek().text === "*" || this.peek().text === "/" || this.peek().text === "%")) {
       const op = this.next().text;
       const right = this.parseUnary();
       const prev = left;
-      if (op === "*") left = (ctx) => prev(ctx) * right(ctx);
+      if ((op === "/" || op === "%") && right.isConst && right.constVal === 0) {
+        this.warnings.push({
+          code: "W_EXPR_DIV_ZERO",
+          message: `式の中に定数 0 による "${op}" 演算があります（常に 0 になります）。`,
+          hint: "除数が 0 にならない式に修正してください。",
+        });
+      }
+      let fn: (ctx: EvalContext) => number;
+      if (op === "*") fn = (ctx) => prev.eval(ctx) * right.eval(ctx);
       else if (op === "/")
-        left = (ctx) => {
-          const d = right(ctx);
-          return d === 0 ? 0 : prev(ctx) / d;
+        fn = (ctx) => {
+          const d = right.eval(ctx);
+          return d === 0 ? 0 : prev.eval(ctx) / d;
         };
       else
-        left = (ctx) => {
-          const d = right(ctx);
-          return d === 0 ? 0 : posMod(prev(ctx), d);
+        fn = (ctx) => {
+          const d = right.eval(ctx);
+          return d === 0 ? 0 : posMod(prev.eval(ctx), d);
         };
+      const isConst = prev.isConst && right.isConst;
+      const constVal = isConst
+        ? op === "*"
+          ? prev.constVal! * right.constVal!
+          : op === "/"
+            ? right.constVal! === 0
+              ? 0
+              : prev.constVal! / right.constVal!
+            : right.constVal! === 0
+              ? 0
+              : posMod(prev.constVal!, right.constVal!)
+        : undefined;
+      left = { eval: fn, isConst, constVal, isDynamic: prev.isDynamic || right.isDynamic };
     }
     return left;
   }
 
-  private parseUnary(): (ctx: EvalContext) => number {
+  private parseUnary(): ParsedNum {
     if (this.peek().kind === "op" && this.peek().text === "-") {
       this.next();
       const inner = this.parseUnary();
-      return (ctx) => -inner(ctx);
+      return {
+        eval: (ctx) => -inner.eval(ctx),
+        isConst: inner.isConst,
+        constVal: inner.isConst ? -inner.constVal! : undefined,
+        isDynamic: inner.isDynamic,
+      };
     }
     if (this.peek().kind === "op" && this.peek().text === "+") {
       this.next();
@@ -288,12 +335,12 @@ class NumParser {
     return this.parsePrimary();
   }
 
-  private parsePrimary(): (ctx: EvalContext) => number {
+  private parsePrimary(): ParsedNum {
     const tok = this.peek();
     if (tok.kind === "number") {
       this.next();
       const val = Number(tok.text);
-      return () => val;
+      return { eval: () => val, isConst: true, constVal: val, isDynamic: false };
     }
     if (tok.kind === "param") {
       this.next();
@@ -302,7 +349,7 @@ class NumParser {
         if (varInfo.usesTime) this.usesTime = true;
         this.usedParams.add(`var:${tok.text}`);
         const name = tok.text;
-        return (ctx) => ctx.vars.get(name) ?? 0;
+        return { eval: (ctx) => ctx.vars.get(name) ?? 0, isConst: false, isDynamic: true };
       }
       const pType = this.lookup.getParamType(tok.text);
       if (!pType) {
@@ -319,9 +366,9 @@ class NumParser {
       this.usedParams.add(tok.text);
       const name = tok.text;
       if (pType === "bool") {
-        return (ctx) => (ctx.params.get(name) ? 1 : 0);
+        return { eval: (ctx) => (ctx.params.get(name) ? 1 : 0), isConst: false, isDynamic: true };
       }
-      return (ctx) => ctx.params.get(name) as number;
+      return { eval: (ctx) => ctx.params.get(name) as number, isConst: false, isDynamic: true };
     }
     if (tok.kind === "ident") {
       this.next();
@@ -336,7 +383,7 @@ class NumParser {
             cand ? `"${cand}" の打ち間違いですか？` : `使える関数: ${Object.keys(NUM_FUNCS).join(", ")}`,
           );
         }
-        const args: Array<(ctx: EvalContext) => number> = [];
+        const args: ParsedNum[] = [];
         if (!(this.peek().kind === "punct" && this.peek().text === ")")) {
           for (;;) {
             args.push(this.parseAdd());
@@ -355,7 +402,77 @@ class NumParser {
           const range = spec.minArgs === spec.maxArgs ? `${spec.minArgs} 個` : `${spec.minArgs}〜${spec.maxArgs} 個`;
           throw new ExprError(`関数 "${tok.text}()" の引数は ${range} 必要です（${args.length} 個指定）。`, `引数を ${range} にそろえる。`);
         }
-        return (ctx) => spec.fn(args.map((a) => a(ctx)));
+
+        // Phase 39: 関数引数の誤記を静的検証
+        if (tok.text === "clamp" && args.length === 3) {
+          const [xArg, loArg, hiArg] = args as [ParsedNum, ParsedNum, ParsedNum];
+          if (xArg.isConst && loArg.isConst && hiArg.isDynamic && xArg.constVal! <= loArg.constVal!) {
+            this.warnings.push({
+              code: "W_EXPR_CLAMP_ORDER",
+              message: `clamp(value, min, max) の引数順が誤っている可能性があります（第 1 引数 ${xArg.constVal} <= 第 2 引数 ${loArg.constVal} で第 3 引数が変数式のため、常に ${loArg.constVal} に固定されます）。`,
+              hint: `clamp(変数式, ${Math.min(xArg.constVal!, loArg.constVal!)}, ${Math.max(xArg.constVal!, loArg.constVal!)}) のように第 1 引数へ対象式を置いてください。`,
+            });
+          } else if (xArg.isConst && loArg.isDynamic && hiArg.isConst && xArg.constVal! < hiArg.constVal!) {
+            this.warnings.push({
+              code: "W_EXPR_CLAMP_ORDER",
+              message: `clamp(value, min, max) の引数順が誤っている可能性があります（clamp(min, value, max) の順に書かれており上限 ${hiArg.constVal} が無効化されています）。`,
+              hint: `clamp(変数式, ${xArg.constVal}, ${hiArg.constVal}) のように第 1 引数へ対象式を置いてください。`,
+            });
+          } else if (loArg.isConst && hiArg.isConst) {
+            if (loArg.constVal! > hiArg.constVal!) {
+              this.warnings.push({
+                code: "W_EXPR_CLAMP_RANGE",
+                message: `clamp(value, min, max) の下限 (${loArg.constVal}) が上限 (${hiArg.constVal}) より大きいため、常に ${loArg.constVal} に固定されます。`,
+                hint: `min <= max となるよう clamp(value, ${hiArg.constVal}, ${loArg.constVal}) に直してください。`,
+              });
+            } else if (loArg.constVal === hiArg.constVal) {
+              this.warnings.push({
+                code: "W_EXPR_CLAMP_RANGE",
+                message: `clamp(value, min, max) の下限と上限が同値 (${loArg.constVal}) のため常に定数になります。`,
+                hint: "下限と上限の範囲指定を見直すか、定数リテラルに置き換えてください。",
+              });
+            }
+          }
+        } else if (tok.text === "lerp" && args.length === 3) {
+          const tArg = args[2]!;
+          if (tArg.isConst && (!Number.isFinite(tArg.constVal!) || tArg.constVal! < 0 || tArg.constVal! > 1)) {
+            this.warnings.push({
+              code: "W_EXPR_LERP_RANGE",
+              message: `lerp(a, b, t) の第 3 引数（補間係数 ${tArg.constVal}）が 0〜1 の範囲外です。`,
+              hint: "lerp(始点, 終点, 補間係数 t) の引数順が入れ替わっていないか確認してください。",
+            });
+          }
+        } else if (tok.text === "mod" && args.length === 2) {
+          const dArg = args[1]!;
+          if (dArg.isConst && dArg.constVal === 0) {
+            this.warnings.push({
+              code: "W_EXPR_DIV_ZERO",
+              message: '式の中に定数 0 による "mod" 演算があります（常に 0 になります）。',
+              hint: "除数が 0 にならない式に修正してください。",
+            });
+          }
+        }
+
+        const evalFns = args.map((a) => a.eval);
+        // 静的定数条件の if(cond, a, b) は選択分岐の定数性・動的性を折りたたむ
+        if (tok.text === "if" && args.length === 3 && args[0]!.isConst) {
+          const chosen = args[0]!.constVal! !== 0 ? args[1]! : args[2]!;
+          return {
+            eval: chosen.eval,
+            isConst: chosen.isConst,
+            constVal: chosen.constVal,
+            isDynamic: chosen.isDynamic,
+          };
+        }
+        const isConst = args.every((a) => a.isConst);
+        const constVal = isConst ? spec.fn(args.map((a) => a.constVal!)) : undefined;
+        const isDynamic = args.some((a) => a.isDynamic);
+        return {
+          eval: (ctx) => spec.fn(evalFns.map((a) => a(ctx))),
+          isConst,
+          constVal,
+          isDynamic,
+        };
       }
       // 変数・定数
       if (!NUM_VARS.has(tok.text)) {
@@ -370,21 +487,21 @@ class NumParser {
       }
       if (TIME_VARS.has(tok.text)) this.usesTime = true;
       switch (tok.text) {
-        case "t": return (ctx) => ctx.t;
-        case "frame": return (ctx) => ctx.frame;
-        case "frames": return (ctx) => ctx.frames;
-        case "w": return (ctx) => ctx.w;
-        case "h": return (ctx) => ctx.h;
-        case "PI": return () => Math.PI;
-        case "TAU": return () => Math.PI * 2;
-        case "dirIndex": return (ctx) => (ctx.direction === "right" ? 1 : ctx.direction === "up" ? 2 : ctx.direction === "left" ? 3 : 0);
-        case "dirX": return (ctx) => (ctx.direction === "right" ? 1 : ctx.direction === "left" ? -1 : 0);
-        case "dirY": return (ctx) => (ctx.direction === "up" ? -1 : ctx.direction === "right" || ctx.direction === "left" ? 0 : 1);
-        case "isDown": return (ctx) => (!ctx.direction || ctx.direction === "down" ? 1 : 0);
-        case "isRight": return (ctx) => (ctx.direction === "right" ? 1 : 0);
-        case "isUp": return (ctx) => (ctx.direction === "up" ? 1 : 0);
-        case "isLeft": return (ctx) => (ctx.direction === "left" ? 1 : 0);
-        case "isSide": return (ctx) => (ctx.direction === "right" || ctx.direction === "left" ? 1 : 0);
+        case "t": return { eval: (ctx) => ctx.t, isConst: false, isDynamic: true };
+        case "frame": return { eval: (ctx) => ctx.frame, isConst: false, isDynamic: true };
+        case "frames": return { eval: (ctx) => ctx.frames, isConst: false, isDynamic: true };
+        case "w": return { eval: (ctx) => ctx.w, isConst: false, isDynamic: true };
+        case "h": return { eval: (ctx) => ctx.h, isConst: false, isDynamic: true };
+        case "PI": return { eval: () => Math.PI, isConst: true, constVal: Math.PI, isDynamic: false };
+        case "TAU": return { eval: () => Math.PI * 2, isConst: true, constVal: Math.PI * 2, isDynamic: false };
+        case "dirIndex": return { eval: (ctx) => (ctx.direction === "right" ? 1 : ctx.direction === "up" ? 2 : ctx.direction === "left" ? 3 : 0), isConst: false, isDynamic: true };
+        case "dirX": return { eval: (ctx) => (ctx.direction === "right" ? 1 : ctx.direction === "left" ? -1 : 0), isConst: false, isDynamic: true };
+        case "dirY": return { eval: (ctx) => (ctx.direction === "up" ? -1 : ctx.direction === "right" || ctx.direction === "left" ? 0 : 1), isConst: false, isDynamic: true };
+        case "isDown": return { eval: (ctx) => (!ctx.direction || ctx.direction === "down" ? 1 : 0), isConst: false, isDynamic: true };
+        case "isRight": return { eval: (ctx) => (ctx.direction === "right" ? 1 : 0), isConst: false, isDynamic: true };
+        case "isUp": return { eval: (ctx) => (ctx.direction === "up" ? 1 : 0), isConst: false, isDynamic: true };
+        case "isLeft": return { eval: (ctx) => (ctx.direction === "left" ? 1 : 0), isConst: false, isDynamic: true };
+        case "isSide": return { eval: (ctx) => (ctx.direction === "right" || ctx.direction === "left" ? 1 : 0), isConst: false, isDynamic: true };
       }
     }
     if (tok.kind === "punct" && tok.text === "(") {
@@ -407,7 +524,12 @@ export function compileNumExpr(src: string, lookup: ParamTypeLookup, allowTime: 
   if (!allowTime && parser.usesTime) {
     throw new ExprError("この場所の式では時間変数（t / frame）は使えません。", "定数または $params だけの式にする。");
   }
-  return { eval: fn, usedParams: parser.usedParams, usesTime: parser.usesTime };
+  return {
+    eval: fn,
+    usedParams: parser.usedParams,
+    usesTime: parser.usesTime,
+    ...(parser.warnings.length > 0 ? { warnings: parser.warnings } : {}),
+  };
 }
 
 // ---- 色式・ランプ式パーサ ----
@@ -418,6 +540,7 @@ class ColorParser {
   private idx = 0;
   readonly usedParams = new Set<string>();
   readonly usedPalette = new Set<string>();
+  readonly warnings: ExprWarning[] = [];
   usesTime = false;
 
   constructor(
@@ -453,6 +576,7 @@ class ColorParser {
     const np = new NumParser(sub, this.paramLookup);
     const fn = np.parseFull();
     for (const p of np.usedParams) this.usedParams.add(p);
+    for (const w of np.warnings) this.warnings.push(w);
     if (np.usesTime) {
       if (!allowTime) throw new ExprError("この場所の色式では時間変数（t / frame）は使えません。", "定数または $params だけを使う。");
       this.usesTime = true;
@@ -736,6 +860,7 @@ export function compileColorExpr(
     usedParams: parser.usedParams,
     usedPalette: parser.usedPalette,
     usesTime: parser.usesTime,
+    ...(parser.warnings.length > 0 ? { warnings: parser.warnings } : {}),
   };
 }
 
@@ -753,5 +878,6 @@ export function compileRampExpr(
     usedParams: parser.usedParams,
     usedPalette: parser.usedPalette,
     usesTime: parser.usesTime,
+    ...(parser.warnings.length > 0 ? { warnings: parser.warnings } : {}),
   };
 }

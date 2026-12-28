@@ -13,7 +13,7 @@ import {
   compileNumExpr,
   compileRampExpr,
 } from "./expr";
-import type { PaletteTypeLookup, ParamTypeLookup } from "./expr";
+import type { ExprWarning, PaletteTypeLookup, ParamTypeLookup } from "./expr";
 import { resolveExtends } from "./extends";
 import { parseJson } from "./json";
 import { evalMotionVars, parseMotionSpec } from "./motions";
@@ -23,8 +23,10 @@ import { isLookPreset, parseStyleText, VALID_LOOK_PRESETS, type ParsedStyleFile 
 import { suggest } from "./suggest";
 import {
   LAYER_BLEND_MODES,
+  VALID_CANVAS_EDGES,
   VALID_DIRECTIONS,
   isDirection4,
+  type CanvasEdge,
   type CompileOptions,
   type CompileResult,
   type CompiledCanvas,
@@ -78,7 +80,55 @@ import { ALL_NODES, NODE_MAP } from "../nodes/registry";
 
 const IDENT_RE = /^[a-z][a-zA-Z0-9_]*$/;
 const VARIANT_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
-const TOP_KEYS = new Set(["version", "description", "extends", "style", "look", "motion", "directions", "events", "locales", "parallax", "canvas", "palette", "params", "vars", "rig", "slots", "sockets", "hitboxes", "variants", "clips", "parts", "groups", "nodes", "layout"]);
+const TOP_KEYS = new Set(["version", "description", "extends", "style", "look", "motion", "directions", "events", "locales", "parallax", "canvas", "palette", "params", "vars", "rig", "slots", "sockets", "hitboxes", "variants", "clips", "parts", "groups", "nodes", "layout", "lintIgnore"]);
+const CANVAS_EDGE_SET = new Set<string>(VALID_CANVAS_EDGES);
+/** `lintIgnore` でグラフ単位に抑制できる既知の警告・リント・批評コード一覧（`E_*` エラーは抑制不可）。 */
+export const SUPPRESSIBLE_LINT_CODES: ReadonlySet<string> = new Set([
+  // コンパイラ・式警告
+  "W_RANGE",
+  "W_PARAM_RANGE",
+  "W_UNREACHABLE",
+  "W_UNUSED_PARAM",
+  "W_UNUSED_PALETTE",
+  "W_UNUSED_PART",
+  "W_GROUP_NODE",
+  "W_EXPR_CLAMP_ORDER",
+  "W_EXPR_CLAMP_RANGE",
+  "W_EXPR_LERP_RANGE",
+  "W_EXPR_DIV_ZERO",
+  // 描画診断警告
+  "W_EMPTY",
+  "W_CLIPPED",
+  "W_SEMI_ALPHA",
+  "W_ORPHAN_PIXEL",
+  "W_DOUBLE_OUTLINE",
+  "W_TILE_SEAM",
+  "W_LOOP_SEAM",
+  // HD-2D 4ch 監査警告
+  "W_HD2D_EMISSIVE_FLOOD",
+  "W_HD2D_EMISSIVE_LEAK",
+  // 静的リント
+  "L_LOOP_NON_PERIODIC",
+  "L_PARAM_NO_RANGE",
+  "L_DISABLED_NODE",
+  "L_HARDCODED_COLORS",
+  "L_EMPTY_VARIANT",
+  "L_UNKNOWN_VARIANT_PARAM",
+  "L_HIGH_NODE_COUNT",
+  "L_LAYER_OCCLUDED",
+  // 職人批評
+  "C_PIXEL_CRAWL",
+  "C_VOLUME_SWING",
+  "C_MOTION_JITTER",
+  "C_EDGE_LEGIBILITY",
+  "C_MICRO_NOISE",
+  "C_RAMP_ORDER",
+  "C_RAMP_MUDDY",
+  "C_RAMP_FLAT",
+  "C_RAMP_HUESHIFT_TIP",
+  "C_ORPHAN_PIXEL",
+  "C_HD2D_FLAT_NORMAL",
+]);
 const GROUP_KEYS = new Set(["label", "color", "nodes", "collapsed"]);
 const PARALLAX_KEYS = new Set(["node", "name", "speed"]);
 const RIG_BONE_KEYS = new Set(["parent", "offset", "angle", "pivot", "ik", "spring"]);
@@ -96,7 +146,7 @@ const SDF_KINDS = new Set<SdfPrimitiveKind>(["circle", "box", "roundedBox", "cap
 const SDF_OPS = new Set<SdfOp>(["union", "smoothUnion", "subtract", "smoothSubtract", "intersect"]);
 const SDF_SHAPE_KEYS = new Set(["kind", "op", "smoothK", "pos", "to", "size", "r", "r2", "angle", "points", "spikes", "cutOffset", "onion", "ramp"]);
 const CLIP_KEYS = new Set(["description", "frames", "fps", "frameDurations", "loop", "anchor", "params", "motion", "events"]);
-const CANVAS_KEYS = new Set(["size", "frames", "fps", "frameDurations", "loop", "tile", "anchor", "allowSemiAlpha"]);
+const CANVAS_KEYS = new Set(["size", "frames", "fps", "frameDurations", "loop", "tile", "anchor", "allowSemiAlpha", "allowEdges", "allowBottomEdge"]);
 const PARAM_LONG_KEYS = new Set(["type", "value", "min", "max", "label"]);
 const PARAM_TYPES: readonly ParamType[] = ["int", "number", "bool", "vec2", "color"];
 const LAYER_MODES = new Set<LayerBlendMode>(LAYER_BLEND_MODES);
@@ -236,6 +286,45 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       error("E_TYPE", "description", '"description" は文字列で書きます。', '例: "description": "16x16 の鉄の剣"');
     } else {
       description = rootVal.description;
+    }
+  }
+
+  // Phase 39: トップレベル lintIgnore（警告・リント・批評コードのグラフ単位抑制、E_* は抑制不可）
+  let lintIgnore: string[] | undefined;
+  const lintIgnoreSet = new Set<string>();
+  if (rootVal.lintIgnore !== undefined) {
+    if (!Array.isArray(rootVal.lintIgnore)) {
+      error("E_TYPE", "lintIgnore", '"lintIgnore" は警告・リントコード文字列の配列で書きます。', '例: "lintIgnore": ["W_CLIPPED"]');
+    } else {
+      const list: string[] = [];
+      for (let i = 0; i < rootVal.lintIgnore.length; i++) {
+        const rawCode = rootVal.lintIgnore[i];
+        const iPath = `lintIgnore[${i}]`;
+        if (typeof rawCode !== "string" || rawCode.trim() === "") {
+          error("E_TYPE", iPath, "lintIgnore の各要素は非空の文字列コードで書きます。", '例: "W_CLIPPED", "L_PARAM_NO_RANGE"');
+          continue;
+        }
+        const code = rawCode.trim();
+        if (code.startsWith("E_")) {
+          error("E_TYPE", iPath, `エラーコード "${code}" は lintIgnore で抑制できません。`, "抑制できるのは W_* / L_* / C_* の警告・リント・批評コードのみです。");
+          continue;
+        }
+        if (!SUPPRESSIBLE_LINT_CODES.has(code)) {
+          const cand = suggest(code, SUPPRESSIBLE_LINT_CODES);
+          error(
+            "E_TYPE",
+            iPath,
+            `lintIgnore に未知の警告・リントコード "${code}" が指定されています。`,
+            cand ? `"${cand}" の打ち間違いですか？` : `主な指定可能コード: W_CLIPPED, W_ORPHAN_PIXEL, W_EXPR_CLAMP_ORDER, L_LAYER_OCCLUDED, W_HD2D_EMISSIVE_FLOOD`,
+          );
+          continue;
+        }
+        if (!lintIgnoreSet.has(code)) {
+          lintIgnoreSet.add(code);
+          list.push(code);
+        }
+      }
+      if (list.length > 0) lintIgnore = list;
     }
   }
 
@@ -460,6 +549,38 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       }
     }
 
+    const allowEdgeSet = new Set<CanvasEdge>();
+    if (c.allowEdges !== undefined) {
+      if (!Array.isArray(c.allowEdges)) {
+        error("E_CANVAS", "canvas.allowEdges", '"canvas.allowEdges" は ["bottom"] のような端名配列で書きます。', `指定可能: ${VALID_CANVAS_EDGES.join(", ")}`);
+      } else {
+        for (let ei = 0; ei < c.allowEdges.length; ei++) {
+          const rawE = c.allowEdges[ei];
+          if (typeof rawE !== "string" || !CANVAS_EDGE_SET.has(rawE)) {
+            const cand = typeof rawE === "string" ? suggest(rawE, CANVAS_EDGE_SET) : null;
+            error(
+              "E_CANVAS",
+              `canvas.allowEdges[${ei}]`,
+              `canvas.allowEdges に未知の端名 ${JSON.stringify(rawE)} があります。`,
+              cand ? `"${cand}" の打ち間違いですか？` : `指定可能: ${VALID_CANVAS_EDGES.join(", ")}`,
+            );
+          } else {
+            allowEdgeSet.add(rawE as CanvasEdge);
+          }
+        }
+      }
+    }
+    if (c.allowBottomEdge !== undefined) {
+      if (typeof c.allowBottomEdge !== "boolean") {
+        error("E_CANVAS", "canvas.allowBottomEdge", '"canvas.allowBottomEdge" は真偽値（true / false）で書きます。');
+      } else if (c.allowBottomEdge) {
+        allowEdgeSet.add("bottom");
+      } else {
+        allowEdgeSet.delete("bottom");
+      }
+    }
+    const allowEdges = allowEdgeSet.size > 0 ? VALID_CANVAS_EDGES.filter((e) => allowEdgeSet.has(e)) : undefined;
+
     let anchor: Vec2 = [Math.floor(width / 2), height - 1];
     if (c.anchor !== undefined) {
       if (
@@ -515,6 +636,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       tile,
       anchor,
       allowSemiAlpha,
+      ...(allowEdges ? { allowEdges } : {}),
     };
   }
 
@@ -834,6 +956,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
         tile: canvas.tile,
         anchor: clipDef.anchor ?? canvas.anchor,
         allowSemiAlpha: canvas.allowSemiAlpha,
+        ...(canvas.allowEdges ? { allowEdges: canvas.allowEdges } : {}),
       };
       const cp = clipParsedParams.get(clipDef.name);
       if (cp) {
@@ -925,6 +1048,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
   const paramOnlyLookup: ParamTypeLookup = {
     getParamType: (name) => params.get(name)?.type,
     allParamNames: () => params.keys(),
+    reportWarning: warn,
   };
 
   if (rootVal.vars !== undefined) {
@@ -949,6 +1073,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
             return v ? { usesTime: v.usesTime } : undefined;
           },
           allVarNames: () => vars.keys(),
+          reportWarning: warn,
         };
         if (typeof raw === "number" && Number.isFinite(raw)) {
           vars.set(name, { name, eval: () => raw, usesTime: false });
@@ -956,6 +1081,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
         } else if (typeof raw === "string") {
           try {
             const ce = compileNumExpr(raw, varLookup, true);
+            emitExprWarnings(ce.warnings, path, varLookup);
             for (const p of ce.usedParams) {
               if (p.startsWith("var:")) usedVars.add(p.slice(4));
               else usedParams.add(p);
@@ -1006,6 +1132,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
           return v ? { usesTime: v.usesTime } : undefined;
         },
         allVarNames: () => vars.keys(),
+        reportWarning: warn,
       };
 
       for (const [bName, rawB] of rawRigEntries) {
@@ -1173,6 +1300,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       return v ? { usesTime: v.usesTime } : undefined;
     },
     allVarNames: () => vars.keys(),
+    reportWarning: warn,
   };
 
   // palette 構築
@@ -1233,6 +1361,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
             }
             try {
               const ce = compileColorExpr(item, paramOnlyLookup, progressivePaletteLookup, false);
+              emitExprWarnings(ce.warnings, `${path}[${i}]`, paramOnlyLookup);
               for (const p of ce.usedParams) usedParams.add(p);
               for (const pl of ce.usedPalette) usedPalette.add(pl);
               cols.push(ce.eval(paletteEvalCtx));
@@ -1250,6 +1379,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
           if (trimmed.startsWith("ramp(") || trimmed.startsWith("oklchRamp(") || trimmed.startsWith("bridgeRamp(")) {
             try {
               const re = compileRampExpr(trimmed, paramOnlyLookup, progressivePaletteLookup, false);
+              emitExprWarnings(re.warnings, path, paramOnlyLookup);
               for (const p of re.usedParams) usedParams.add(p);
               for (const pl of re.usedPalette) usedPalette.add(pl);
               const cols = re.eval(paletteEvalCtx);
@@ -1261,6 +1391,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
           } else {
             try {
               const ce = compileColorExpr(trimmed, paramOnlyLookup, progressivePaletteLookup, false);
+              emitExprWarnings(ce.warnings, path, paramOnlyLookup);
               for (const p of ce.usedParams) usedParams.add(p);
               for (const pl of ce.usedPalette) usedPalette.add(pl);
               paletteColors.set(name, ce.eval(paletteEvalCtx));
@@ -1942,8 +2073,13 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
     }
   }
 
-  if (issues.some((i) => i.severity === "error")) {
-    return { issues };
+  const filteredIssues =
+    lintIgnoreSet.size > 0
+      ? issues.filter((i) => i.severity === "error" || !lintIgnoreSet.has(i.code))
+      : issues;
+
+  if (filteredIssues.some((i) => i.severity === "error")) {
+    return { issues: filteredIssues };
   }
 
   const finalParams = new Map<string, CompiledParamDef>();
@@ -1964,6 +2100,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       events: activeEvents,
       ...(locales.size > 0 ? { locales } : {}),
       ...(activeLocale ? { activeLocale } : {}),
+      ...(lintIgnore ? { lintIgnore } : {}),
       parallax,
       canvas,
       params: finalParams,
@@ -1987,8 +2124,19 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       order,
       outputs: outputNodes,
     },
-    issues,
+    issues: filteredIssues,
   };
+}
+
+function emitExprWarnings(
+  warnings: readonly ExprWarning[] | undefined,
+  path: string,
+  paramLookup: ParamTypeLookup,
+): void {
+  if (!warnings || !paramLookup.reportWarning) return;
+  for (const w of warnings) {
+    paramLookup.reportWarning(w.code, path, w.message, w.hint);
+  }
 }
 
 function parseParamLiteral(
@@ -2052,6 +2200,7 @@ function compileNumAtom(
   if (typeof raw === "string") {
     try {
       const ce = compileNumExpr(raw, paramLookup, allowTime);
+      emitExprWarnings(ce.warnings, path, paramLookup);
       for (const p of ce.usedParams) {
         if (p.startsWith("var:")) usedVars.add(p.slice(4));
         else usedParams.add(p);
@@ -2090,6 +2239,7 @@ function compileBoolValue(
     }
     try {
       const ce = compileNumExpr(raw, paramLookup, animatable);
+      emitExprWarnings(ce.warnings, path, paramLookup);
       for (const p of ce.usedParams) {
         if (p.startsWith("var:")) usedVars.add(p.slice(4));
         else usedParams.add(p);
@@ -2498,6 +2648,7 @@ function compileParamValue(
         }
         try {
           const ce = compileColorExpr(v, paramLookup, paletteLookup, allowTime);
+          emitExprWarnings(ce.warnings, subPath, paramLookup);
           for (const p of ce.usedParams) {
             if (p.startsWith("var:")) usedVars.add(p.slice(4));
             else usedParams.add(p);
@@ -2548,6 +2699,7 @@ function compileParamValue(
         if (trimmed.startsWith("ramp(") || trimmed.startsWith("oklchRamp(") || trimmed.startsWith("bridgeRamp(")) {
           try {
             const re = compileRampExpr(trimmed, paramLookup, paletteLookup, false);
+            emitExprWarnings(re.warnings, path, paramLookup);
             for (const p of re.usedParams) {
               if (p.startsWith("var:")) usedVars.add(p.slice(4));
               else usedParams.add(p);
@@ -2583,6 +2735,7 @@ function compileParamValue(
           }
           try {
             const ce = compileColorExpr(item, paramLookup, paletteLookup, false);
+            emitExprWarnings(ce.warnings, `${path}[${i}]`, paramLookup);
             for (const p of ce.usedParams) {
               if (p.startsWith("var:")) usedVars.add(p.slice(4));
               else usedParams.add(p);
@@ -2679,6 +2832,7 @@ function compileParamValue(
         } else {
           try {
             const ce = compileColorExpr(trimmed, paramLookup, paletteLookup, true);
+            emitExprWarnings(ce.warnings, ePath, paramLookup);
             for (const p of ce.usedParams) {
               if (p.startsWith("var:")) usedVars.add(p.slice(4));
               else usedParams.add(p);
@@ -2717,6 +2871,7 @@ function compileParamValue(
         }
         try {
           const ce = compileColorExpr(v, paramLookup, paletteLookup, true);
+          emitExprWarnings(ce.warnings, ePath, paramLookup);
           for (const p of ce.usedParams) {
             if (p.startsWith("var:")) usedVars.add(p.slice(4));
             else usedParams.add(p);
@@ -3044,6 +3199,7 @@ function compileVoxelShapesList(
       } else {
         try {
           const ce = compileColorExpr(item.color, paramLookup, paletteLookup, true);
+          emitExprWarnings(ce.warnings, `${sPath}.color`, paramLookup);
           for (const p of ce.usedParams) {
             if (p.startsWith("var:")) usedVars.add(p.slice(4));
             else usedParams.add(p);
@@ -3270,6 +3426,7 @@ function compilePixelList(
     } else if (typeof cRaw === "string") {
       try {
         const ce = compileColorExpr(cRaw, paramLookup, paletteLookup, true);
+        emitExprWarnings(ce.warnings, `${ePath}[2]`, paramLookup);
         for (const p of ce.usedParams) {
           if (p.startsWith("var:")) usedVars.add(p.slice(4));
           else usedParams.add(p);

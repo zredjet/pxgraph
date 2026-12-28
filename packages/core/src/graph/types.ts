@@ -34,6 +34,9 @@ export interface CompiledParamDef {
   label?: string;
 }
 
+export type CanvasEdge = "top" | "bottom" | "left" | "right";
+export const VALID_CANVAS_EDGES: readonly CanvasEdge[] = ["top", "bottom", "left", "right"] as const;
+
 export interface CompiledCanvas {
   width: number;
   height: number;
@@ -45,6 +48,8 @@ export interface CompiledCanvas {
   tile: boolean;
   anchor: Vec2;
   allowSemiAlpha: boolean;
+  /** Phase 39: W_CLIPPED を意図的に許容する辺（例: ["bottom"] で歩行キャラの足元接地を許可）。 */
+  allowEdges?: readonly CanvasEdge[];
 }
 
 export interface CompiledRamp {
@@ -411,6 +416,8 @@ export interface CompiledGraph {
   activeVariant?: string;
   /** Phase 34: トップレベル `groups` 定義（空なら未定義またはサイズ 0）。 */
   groups?: ReadonlyMap<string, CompiledGroupDef>;
+  /** Phase 39: グラフ単位で意図的に抑制する警告・リントコード一覧（W_* / L_* / C_* のみ対象）。 */
+  lintIgnore?: readonly string[];
   nodes: ReadonlyMap<string, CompiledNode>;
   /** トポロジカルソート済みの評価順（出力ノードを含む）。 */
   order: readonly string[];

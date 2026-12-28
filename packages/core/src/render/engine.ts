@@ -496,7 +496,7 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string): Render
     });
   }
 
-  const diagnostics = analyzeFrames(renderedFrames, graph.canvas, targetNodeId !== undefined);
+  const diagnostics = analyzeFrames(renderedFrames, graph.canvas, targetNodeId !== undefined, graph.lintIgnore);
 
   return {
     frames: renderedFrames,

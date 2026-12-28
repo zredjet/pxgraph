@@ -6,6 +6,7 @@ import {
   PixelBuffer,
   RPGMAKER_SHEET_KINDS,
   RPGMAKER_TILE_SIZES,
+  analyzeHd2dChannels,
   assembleRpgMakerA1,
   assembleRpgMakerA2,
   assembleRpgMakerA3,
@@ -47,9 +48,10 @@ import {
   type RpgMakerUpperItemInput,
   type RpgMakerWallSlotInput,
 } from "@pxgraph/core";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { SheetCanvas, THEMES, type SheetTheme } from "./contact";
+import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "./build-cache";
+import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "./contact";
 import { detectPixelMetadata } from "./export";
 import { formatIssues } from "./format";
 import { makeGraphLoader, makeStyleLoader } from "./loaders";
@@ -593,6 +595,10 @@ export interface RpgMakerTilesetJob {
   readonly strict?: boolean;
   /** Phase 37: true の場合、各シート PNG と同期した `.normal.png` / `.emissive.png` / `.specular.png` を出力する。 */
   readonly hd2dChannels?: boolean;
+  /** Phase 38: 確認シートとメタ JSON（*.rpgmaker.json / *.tileset.json）の出力先分離ディレクトリ。 */
+  readonly reportDir?: string;
+  /** Phase 38: true の場合、確認シート PNG（*.sim.contact*.png / *.hd2d.contact.png）の生成を省略する。 */
+  readonly noContact?: boolean;
 }
 
 export interface RpgMakerTilesetBuildSummary {
@@ -605,8 +611,10 @@ export interface RpgMakerTilesetBuildSummary {
     readonly emissivePng?: string;
     readonly specularPng?: string;
     readonly json: string;
-    readonly simDark: string;
-    readonly simLight: string;
+    readonly simDark?: string;
+    readonly simLight?: string;
+    readonly hd2dContact?: string;
+    readonly hasEmissivePixels?: boolean;
     readonly width: number;
     readonly height: number;
     readonly slots: number;
@@ -817,6 +825,7 @@ export function collectRpgMakerTilesetInputPaths(
 interface BuiltSheetWithRules {
   readonly result: RpgMakerSheetResult;
   readonly rulesByPlacement: readonly (RpgMakerTileFlagRule | undefined)[];
+  readonly lintIgnore?: readonly string[];
 }
 
 function buildOneSheet(
@@ -829,6 +838,16 @@ function buildOneSheet(
     return [p];
   };
   const extraWarnings: string[] = [];
+  const sheetLintIgnores: Array<readonly string[] | undefined> = [];
+  const loadTileGraphsTracked = (
+    filePath: string,
+    baseDir: string,
+    opts?: { variant?: string; allVariants?: boolean; clip?: string },
+  ): LoadedTileGraph[] => {
+    const items = loadTileGraphs(filePath, baseDir, opts);
+    for (const item of items) sheetLintIgnores.push(item.graph.lintIgnore);
+    return items;
+  };
   const mergeResult = (
     res: RpgMakerSheetResult,
     inputRules: readonly (RpgMakerTileFlagRule | { top?: RpgMakerTileFlagRule; wall?: RpgMakerTileFlagRule } | undefined)[],
@@ -843,7 +862,8 @@ function buildOneSheet(
       }
       return r as RpgMakerTileFlagRule;
     });
-    return { result: merged, rulesByPlacement };
+    const lintIgnore = intersectLintIgnore(sheetLintIgnores);
+    return { result: merged, rulesByPlacement, ...(lintIgnore ? { lintIgnore } : {}) };
   };
 
   if (sheetKind === "A1") {
@@ -857,7 +877,7 @@ function buildOneSheet(
       const files = expandEntryFiles(e.file);
       let seqIdx = 0;
       for (const f of files) {
-        const loaded = loadTileGraphs(f, job.baseDir, {
+        const loaded = loadTileGraphsTracked(f, job.baseDir, {
           variant: e.variant,
           allVariants: e.allVariants ?? job.defaultAllVariants,
           clip: e.clip,
@@ -899,7 +919,7 @@ function buildOneSheet(
       const files = expandEntryFiles(e.file);
       let seqIdx = 0;
       for (const f of files) {
-        const loaded = loadTileGraphs(f, job.baseDir, {
+        const loaded = loadTileGraphsTracked(f, job.baseDir, {
           variant: e.variant,
           allVariants: e.allVariants ?? job.defaultAllVariants,
           clip: e.clip,
@@ -935,7 +955,7 @@ function buildOneSheet(
       const files = expandEntryFiles(e.file);
       let seqIdx = 0;
       for (const f of files) {
-        const loaded = loadTileGraphs(f, job.baseDir, {
+        const loaded = loadTileGraphsTracked(f, job.baseDir, {
           variant: e.variant,
           allVariants: e.allVariants ?? job.defaultAllVariants,
           clip: e.clip,
@@ -1032,7 +1052,7 @@ function buildOneSheet(
         const files = expandEntryFiles(e.file);
         let seqIdx = 0;
         for (const f of files) {
-          const loaded = loadTileGraphs(f, job.baseDir, {
+          const loaded = loadTileGraphsTracked(f, job.baseDir, {
             variant: e.variant,
             allVariants: e.allVariants ?? job.defaultAllVariants,
             clip: e.clip,
@@ -1079,7 +1099,7 @@ function buildOneSheet(
       const files = expandEntryFiles(e.file);
       let seqIdx = 0;
       for (const f of files) {
-        const loaded = loadTileGraphs(f, job.baseDir, {
+        const loaded = loadTileGraphsTracked(f, job.baseDir, {
           variant: e.variant,
           allVariants: e.allVariants ?? job.defaultAllVariants,
           clip: e.clip,
@@ -1110,7 +1130,7 @@ function buildOneSheet(
     const files = expandEntryFiles(e.file);
     let seqIdx = 0;
     for (const f of files) {
-      const loaded = loadTileGraphs(f, job.baseDir, {
+      const loaded = loadTileGraphsTracked(f, job.baseDir, {
         variant: e.variant,
         allVariants: e.allVariants ?? job.defaultAllVariants,
         clip: e.clip,
@@ -1139,32 +1159,6 @@ function buildOneSheet(
   return mergeResult(assembleRpgMakerUpperSheet(sheetKind, inputs, job.tileSize), inputRules);
 }
 
-function normalizePathKey(p: string): string {
-  const abs = resolve(p);
-  return process.platform === "darwin" || process.platform === "win32" ? abs.toLowerCase() : abs;
-}
-
-function writeFileAtomic(destPath: string, data: string | Uint8Array): void {
-  const dir = dirname(destPath);
-  mkdirSync(dir, { recursive: true });
-  const tmpPath = join(dir, `.${basename(destPath)}.pxtmp.${process.pid}`);
-  try {
-    if (typeof data === "string") {
-      writeFileSync(tmpPath, data, "utf8");
-    } else {
-      writeFileSync(tmpPath, data);
-    }
-    renameSync(tmpPath, destPath);
-  } catch (err) {
-    try {
-      if (existsSync(tmpPath)) unlinkSync(tmpPath);
-    } catch {
-      // ignore cleanup error
-    }
-    throw err;
-  }
-}
-
 /** 複数シート（A1〜A5 / B〜E）を一括生成し、PNG・メタ JSON・MZ 実機シミュレーション確認シート（暗/明）・任意 Tilesets.json パッチを書き出す。 */
 export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetBuildSummary {
   const safeName = validateRpgMakerFileStem(job.name, "tileset name");
@@ -1181,14 +1175,15 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
     result: RpgMakerSheetResult;
     rulesByPlacement: readonly (RpgMakerTileFlagRule | undefined)[];
     sim: RpgMakerSimSummary;
+    lintIgnore?: readonly string[];
   }> = [];
 
   for (const kind of RPGMAKER_SHEET_KINDS) {
     const entries = job.sheets[kind];
     if (!entries || entries.length === 0) continue;
-    const { result, rulesByPlacement } = buildOneSheet(kind, entries, job);
+    const { result, rulesByPlacement, lintIgnore } = buildOneSheet(kind, entries, job);
     const sim = runRpgMakerSheetSimulations(result);
-    builtSheets.push({ kind, result, rulesByPlacement, sim });
+    builtSheets.push({ kind, result, rulesByPlacement, sim, ...(lintIgnore ? { lintIgnore } : {}) });
     flagInputs.push({
       sheetKind: kind,
       pngStem: `${safeName}_${kind}`,
@@ -1239,8 +1234,10 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
 
     const expectedTilesetsImgDir = join(projRoot, "img", "tilesets");
     if (normalizePathKey(job.outDir) !== normalizePathKey(expectedTilesetsImgDir)) {
+      const relOut = relative(job.baseDir, resolve(job.outDir)).replace(/\\/g, "/") || ".";
+      const relExpected = relative(job.baseDir, expectedTilesetsImgDir).replace(/\\/g, "/") || "img/tilesets";
       jobWarnings.push(
-        `Tilesets.json を更新しますが、PNG 出力先（${resolve(job.outDir)}）が MZ 標準フォルダ（${expectedTilesetsImgDir}）と異なります。`,
+        `Tilesets.json を更新しますが、PNG 出力先（${relOut}）が MZ 標準フォルダ（${relExpected}）と異なります。`,
       );
     }
   }
@@ -1269,29 +1266,37 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
     plannedWrites.push({ path: destPath, data, atomic });
   };
 
-  for (const { kind, result, sim } of builtSheets) {
+  const metaDir = job.reportDir ? resolve(job.reportDir) : resolve(job.outDir);
+  const writeContact = !job.noContact;
+
+  for (const { kind, result, sim, lintIgnore } of builtSheets) {
     const pngName = `${safeName}_${kind}.png`;
     const jsonName = `${safeName}_${kind}.rpgmaker.json`;
     const simDarkName = `${safeName}_${kind}.sim.contact.png`;
     const simLightName = `${safeName}_${kind}.sim.contact.light.png`;
+    const hd2dContactName = `${safeName}_${kind}.hd2d.contact.png`;
 
     const pngPath = join(job.outDir, pngName);
-    const jsonPath = join(job.outDir, jsonName);
-    const simDarkPath = join(job.outDir, simDarkName);
-    const simLightPath = join(job.outDir, simLightName);
+    const jsonPath = join(metaDir, jsonName);
+    const simDarkPath = writeContact ? join(metaDir, simDarkName) : undefined;
+    const simLightPath = writeContact ? join(metaDir, simLightName) : undefined;
 
     const pngBytes = encodePng(result.buffer.width, result.buffer.height, result.buffer.rgba);
     const hd2dOut = job.hd2dChannels ? extractHd2dChannels(result.buffer) : null;
     const normalPath = hd2dOut ? join(job.outDir, `${safeName}_${kind}.normal.png`) : undefined;
     const emissivePath = hd2dOut ? join(job.outDir, `${safeName}_${kind}.emissive.png`) : undefined;
     const specularPath = hd2dOut ? join(job.outDir, `${safeName}_${kind}.specular.png`) : undefined;
-    const darkSheet = buildRpgMakerSimContactSheet(result, sim, `${safeName}_${kind}`, "dark");
-    const lightSheet = buildRpgMakerSimContactSheet(result, sim, `${safeName}_${kind}`, "light");
-    const darkBytes = encodePng(darkSheet.width, darkSheet.height, darkSheet.rgba);
-    const lightBytes = encodePng(lightSheet.width, lightSheet.height, lightSheet.rgba);
+    const hd2dAudit = hd2dOut
+      ? analyzeHd2dChannels(result.buffer, hd2dOut.normal, hd2dOut.emissive, hd2dOut.specular, {
+          ...(lintIgnore ? { lintIgnore } : {}),
+        })
+      : undefined;
+    const hd2dAuditWarnings = hd2dAudit ? hd2dAudit.warnings.map((w) => `${w.code}: ${w.message}`) : [];
+    totalWarnings += hd2dAuditWarnings.length;
+    const hd2dContactPath = hd2dOut && writeContact ? join(metaDir, hd2dContactName) : undefined;
 
     const sheetFlagRecords = builtTileset.records.filter((r) => r.sheet === kind);
-    const sheetWarnings = [...result.warnings, ...jobWarnings];
+    const sheetWarnings = [...result.warnings, ...hd2dAuditWarnings, ...jobWarnings];
     const metaDoc = {
       version: 1,
       generator: "pxgraph",
@@ -1307,6 +1312,7 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
               emissive: `${safeName}_${kind}.emissive.png`,
               specular: `${safeName}_${kind}.specular.png`,
             },
+            ...(hd2dAudit ? { hd2dAudit: { emissiveRatio: hd2dAudit.emissiveRatio, emissivePixels: hd2dAudit.emissivePixels, normalVarianceRatio: hd2dAudit.normalVarianceRatio, specularBoostedRatio: hd2dAudit.specularBoostedRatio } } : {}),
           }
         : {}),
       tileSize: result.tileSize,
@@ -1318,8 +1324,9 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
       warnings: sheetWarnings,
       placements: result.placements,
       tileFlags: sheetFlagRecords,
-      simulationContactDark: simDarkName,
-      simulationContactLight: simLightName,
+      ...(simDarkPath ? { simulationContactDark: simDarkName } : {}),
+      ...(simLightPath ? { simulationContactLight: simLightName } : {}),
+      ...(hd2dContactPath ? { hd2dContact: hd2dContactName } : {}),
     };
 
     stageWrite(pngPath, pngBytes);
@@ -1327,9 +1334,23 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
       stageWrite(normalPath, encodePng(hd2dOut.normal.width, hd2dOut.normal.height, hd2dOut.normal.rgba));
       stageWrite(emissivePath, encodePng(hd2dOut.emissive.width, hd2dOut.emissive.height, hd2dOut.emissive.rgba));
       stageWrite(specularPath, encodePng(hd2dOut.specular.width, hd2dOut.specular.height, hd2dOut.specular.rgba));
+      if (hd2dContactPath) {
+        const { sheet: hd2dSheet } = buildHd2dChannelsContactSheet(
+          result.buffer,
+          hd2dOut,
+          `${safeName}_${kind}`,
+          "dark",
+          hd2dAudit,
+        );
+        stageWrite(hd2dContactPath, encodePng(hd2dSheet.width, hd2dSheet.height, hd2dSheet.rgba));
+      }
     }
-    stageWrite(simDarkPath, darkBytes);
-    stageWrite(simLightPath, lightBytes);
+    if (simDarkPath && simLightPath) {
+      const darkSheet = buildRpgMakerSimContactSheet(result, sim, `${safeName}_${kind}`, "dark");
+      const lightSheet = buildRpgMakerSimContactSheet(result, sim, `${safeName}_${kind}`, "light");
+      stageWrite(simDarkPath, encodePng(darkSheet.width, darkSheet.height, darkSheet.rgba));
+      stageWrite(simLightPath, encodePng(lightSheet.width, lightSheet.height, lightSheet.rgba));
+    }
     stageWrite(jsonPath, JSON.stringify(metaDoc, null, 2) + "\n");
 
     sheetSummaries.push({
@@ -1339,8 +1360,10 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
       ...(emissivePath ? { emissivePng: emissivePath } : {}),
       ...(specularPath ? { specularPng: specularPath } : {}),
       json: jsonPath,
-      simDark: simDarkPath,
-      simLight: simLightPath,
+      ...(simDarkPath ? { simDark: simDarkPath } : {}),
+      ...(simLightPath ? { simLight: simLightPath } : {}),
+      ...(hd2dContactPath ? { hd2dContact: hd2dContactPath } : {}),
+      ...(hd2dAudit ? { hasEmissivePixels: hd2dAudit.emissivePixels > 0 } : {}),
       width: result.buffer.width,
       height: result.buffer.height,
       slots: result.placements.length,
@@ -1353,7 +1376,7 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
 
   let tilesetJsonPath: string | undefined;
   if (job.tilesetJson || job.patchMzProject) {
-    tilesetJsonPath = join(job.outDir, `${safeName}.tileset.json`);
+    tilesetJsonPath = join(metaDir, `${safeName}.tileset.json`);
     // パッチ時は既存エントリとマージ済みの実エントリをそのまま書き出す
     const entryOut = patchedResult ? patchedResult.mergedEntry : builtTileset.entry;
     stageWrite(tilesetJsonPath, JSON.stringify(entryOut, null, 2) + "\n");
@@ -1369,16 +1392,11 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
     }
   }
 
-  mkdirSync(job.outDir, { recursive: true });
-  for (const w of plannedWrites) {
-    if (w.atomic) {
-      writeFileAtomic(w.path, w.data);
-    } else if (typeof w.data === "string") {
-      writeFileSync(w.path, w.data, "utf8");
-    } else {
-      writeFileSync(w.path, w.data);
-    }
-  }
+  stageAndCommitFilesAtomic(
+    plannedWrites,
+    [...(job.configFilePath ? [job.configFilePath] : []), ...collectRpgMakerTilesetInputPaths(job.sheets)],
+    "rpgmaker-tiles",
+  );
 
   return {
     name: safeName,
@@ -1443,6 +1461,8 @@ export function cmdRpgMakerTiles(args: string[]): number {
   let cliPatchMzProject: string | undefined;
   let cliInitMzDb = false;
   let cliHd2dChannels = false;
+  let cliReportDir: string | undefined;
+  let cliNoContact = false;
   let strict = false;
   let asJson = false;
 
@@ -1543,6 +1563,14 @@ export function cmdRpgMakerTiles(args: string[]): number {
       cliPatchMzProject = v;
     } else if (a === "--init-db") cliInitMzDb = true;
     else if (a === "--hd2d-channels") cliHd2dChannels = true;
+    else if (a === "--report-dir") {
+      const v = readNextOptionValue(args, ++i);
+      if (!v) {
+        process.stderr.write("ERROR [E_CLI] --report-dir: 確認シート・メタ JSON の分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/tilesets\n");
+        return 1;
+      }
+      cliReportDir = v;
+    } else if (a === "--no-contact") cliNoContact = true;
     else if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (a === "--water" || a === "--shore" || a === "--waterfall") {
@@ -1672,6 +1700,13 @@ export function cmdRpgMakerTiles(args: string[]): number {
       }
       const effectivePatchMz = cliPatchMzProject ? resolve(cliPatchMzProject) : cfgPatchMz;
       const defaultOutDir = effectivePatchMz ? join(effectivePatchMz, "img", "tilesets") : resolve("out/rpgmaker-tilesets");
+      const cfgReportDir =
+        typeof root.reportDir === "string" && root.reportDir.trim()
+          ? resolve(baseDir, root.reportDir.trim())
+          : undefined;
+      const cfgNoContact = root.noContact === true || root.contact === false;
+      const effectiveReportDir = cliReportDir ? resolve(cliReportDir) : cfgReportDir;
+      const effectiveNoContact = cliNoContact || cfgNoContact;
       job = {
         // 明示 CLI フラグは設定ファイルの既定値を上書きする
         name: cliName ?? (typeof root.name === "string" && root.name.trim() ? root.name.trim() : "Tileset"),
@@ -1690,6 +1725,8 @@ export function cmdRpgMakerTiles(args: string[]): number {
         ...(effectivePatchMz ? { patchMzProject: effectivePatchMz } : {}),
         ...(cliInitMzDb || root.initMzDb === true ? { initMzDb: true } : {}),
         ...(cliHd2dChannels || root.hd2dChannels === true ? { hd2dChannels: true } : {}),
+        ...(effectiveReportDir ? { reportDir: effectiveReportDir } : {}),
+        ...(effectiveNoContact ? { noContact: true } : {}),
       };
     } else {
       if (!sheetKind) {
@@ -1735,6 +1772,8 @@ export function cmdRpgMakerTiles(args: string[]): number {
         ...(effectivePatchMz ? { patchMzProject: effectivePatchMz } : {}),
         ...(cliInitMzDb ? { initMzDb: true } : {}),
         ...(cliHd2dChannels ? { hd2dChannels: true } : {}),
+        ...(cliReportDir ? { reportDir: resolve(cliReportDir) } : {}),
+        ...(cliNoContact ? { noContact: true } : {}),
       };
     }
 
@@ -1746,7 +1785,9 @@ export function cmdRpgMakerTiles(args: string[]): number {
         process.stdout.write(
           `[MZ ${s.sheet}] ${s.png} (${s.width}x${s.height}, ${summary.tileSize}px, ${s.slots} スロット, seam=${s.seamIssues})\n`,
         );
-        process.stdout.write(`  確認シート(暗): ${s.simDark}\n  確認シート(明): ${s.simLight}\n`);
+        if (s.simDark) process.stdout.write(`  確認シート(暗): ${s.simDark}\n`);
+        if (s.simLight) process.stdout.write(`  確認シート(明): ${s.simLight}\n`);
+        if (s.hd2dContact) process.stdout.write(`  4ch 確認シート: ${s.hd2dContact}\n`);
         for (const w of s.warnings) {
           process.stdout.write(`  WARN: ${w}\n`);
         }

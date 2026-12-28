@@ -88,6 +88,8 @@ export * from "./render/rpgmaker";
 export * from "./render/rpgmakerTier2";
 export * from "./render/rpgmakerTier3";
 export * from "./render/rpgmakerTier4";
+export * from "./render/imageExport";
+export * from "./render/hd2dAudit";
 export * from "./render/analyze";
 export * from "./render/engine";
 export * from "./editor-api";

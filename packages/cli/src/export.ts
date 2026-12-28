@@ -8,6 +8,7 @@ import {
   AUTOTILE_16_MASKS,
   AUTOTILE_47_MASKS,
   PixelBuffer,
+  analyzeHd2dChannels,
   assembleRpgMakerWindowSkin,
   bakeNormalOverrideIfNeeded,
   convertToRpgFloorBlock,
@@ -34,7 +35,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { encodeAsepriteBinary, type AsepriteExportLayer } from "./aseprite-bin";
-import { SheetCanvas, THEMES, type SheetTheme } from "./contact";
+import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "./contact";
 import { decodePng, encodePng } from "./png";
 
 export const EXPORT_FORMATS = ["sheet", "texturepacker", "godot", "aseprite", "aseprite-bin", "unity", "rpgmaker"] as const;
@@ -116,6 +117,8 @@ export interface ExportAssetSheet {
   readonly rawFrames?: readonly PixelBuffer[];
   /** Phase 37: RPG ツクール `$*.png` 単体キャラ書き出し時に 4ch HD-2D サイドカー（.normal/.emissive/.specular.png）を同時出力するか。 */
   readonly hd2dChannels?: boolean;
+  /** Phase 39/40: グラフ単位の lintIgnore（HD-2D 4ch 監査警告の抑止用）。 */
+  readonly lintIgnore?: readonly string[];
 }
 
 export interface ExportManifestEntry {
@@ -941,21 +944,42 @@ function blitBufferToPixelBuffer(
 function buildHd2dSidecarExtraFiles(
   pngName: string,
   buf: PixelBuffer,
+  options?: { readonly noContact?: boolean; readonly lintIgnore?: readonly string[] },
 ): {
-  extraFiles: Array<{ readonly name: string; readonly bytes: Uint8Array }>;
+  extraFiles: Array<{ readonly name: string; readonly bytes: Uint8Array; readonly role: "sidecar" | "contact" }>;
   hd2dChannels: { normal: string; emissive: string; specular: string };
+  hd2dContactName?: string;
+  auditWarnings: string[];
+  hasEmissivePixels: boolean;
 } {
   const ch = extractHd2dChannels(buf);
+  const audit = analyzeHd2dChannels(buf, ch.normal, ch.emissive, ch.specular, {
+    ...(options?.lintIgnore ? { lintIgnore: options.lintIgnore } : {}),
+  });
   const normalName = pngName.replace(/\.png$/i, ".normal.png");
   const emissiveName = pngName.replace(/\.png$/i, ".emissive.png");
   const specularName = pngName.replace(/\.png$/i, ".specular.png");
+  const extraFiles: Array<{ readonly name: string; readonly bytes: Uint8Array; readonly role: "sidecar" | "contact" }> = [
+    { name: normalName, bytes: encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba), role: "sidecar" },
+    { name: emissiveName, bytes: encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba), role: "sidecar" },
+    { name: specularName, bytes: encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba), role: "sidecar" },
+  ];
+  let hd2dContactName: string | undefined;
+  if (!options?.noContact) {
+    hd2dContactName = pngName.replace(/\.png$/i, ".hd2d.contact.png");
+    const { sheet: hd2dSheet } = buildHd2dChannelsContactSheet(buf, ch, pngName, "dark", audit);
+    extraFiles.push({
+      name: hd2dContactName,
+      bytes: encodePng(hd2dSheet.width, hd2dSheet.height, hd2dSheet.rgba),
+      role: "contact",
+    });
+  }
   return {
-    extraFiles: [
-      { name: normalName, bytes: encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba) },
-      { name: emissiveName, bytes: encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba) },
-      { name: specularName, bytes: encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba) },
-    ],
+    extraFiles,
     hd2dChannels: { normal: normalName, emissive: emissiveName, specular: specularName },
+    ...(hd2dContactName ? { hd2dContactName } : {}),
+    auditWarnings: audit.warnings.map((w) => `${w.code}: ${w.message}`),
+    hasEmissivePixels: audit.emissivePixels > 0,
   };
 }
 
@@ -975,7 +999,8 @@ export interface RpgMakerExportBundle {
   readonly cellSize: readonly [number, number];
   readonly frames: number;
   readonly warnings: readonly string[];
-  readonly extraFiles?: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }>;
+  readonly extraFiles?: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array; readonly role?: "sidecar" | "contact" }>;
+  readonly hasEmissivePixels?: boolean;
 }
 
 function cropFirstFrame(sheet: ExportAssetSheet): { buf: PixelBuffer; isRaw: boolean } {
@@ -1050,7 +1075,10 @@ function buildSingleAutotileSimPng(
 }
 
 /** RPG ツクール MZ/MV 向けに `$<name>.png`（3x4 歩行チップ）または MZ オートタイルブロック/タイル/ピクチャ PNG＋メタ JSON を構築する。 */
-export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBundle {
+export function buildRpgMakerBundle(
+  sheet: ExportAssetSheet,
+  options?: { readonly noContact?: boolean },
+): RpgMakerExportBundle {
   const hasDirFrames =
     sheet.rpgMakerDirFrames !== undefined &&
     Object.values(sheet.rpgMakerDirFrames).some((list) => list !== undefined && list.length > 0);
@@ -1239,7 +1267,13 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
 
       const pngName = `${charPrefix}${cleanCharBase}.png`;
       const pngBytes = encodePng(outW, outH, outBuf.rgba);
-      const sidecars = sheet.hd2dChannels ? buildHd2dSidecarExtraFiles(pngName, outBuf) : undefined;
+      const sidecars = sheet.hd2dChannels
+        ? buildHd2dSidecarExtraFiles(pngName, outBuf, {
+            noContact: options?.noContact,
+            ...(sheet.lintIgnore ? { lintIgnore: sheet.lintIgnore } : {}),
+          })
+        : undefined;
+      if (sidecars) warnings.push(...sidecars.auditWarnings);
       const doc = {
         version: 1,
         generator: "pxgraph",
@@ -1250,7 +1284,12 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
         ...(sheet.rpgClipUsed ? { clipUsed: sheet.rpgClipUsed } : {}),
         folder: "img/characters/",
         file: pngName,
-        ...(sidecars ? { hd2dChannels: sidecars.hd2dChannels } : {}),
+        ...(sidecars
+          ? {
+              hd2dChannels: sidecars.hd2dChannels,
+              ...(sidecars.hd2dContactName ? { hd2dContact: sidecars.hd2dContactName } : {}),
+            }
+          : {}),
         singleCharacterPrefix: true,
         grid: [3, 4],
         sheetSize: [outW, outH],
@@ -1276,7 +1315,7 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
         cellSize: [cellW, cellH],
         frames: 12,
         warnings,
-        ...(sidecars ? { extraFiles: sidecars.extraFiles } : {}),
+        ...(sidecars ? { extraFiles: sidecars.extraFiles, hasEmissivePixels: sidecars.hasEmissivePixels } : {}),
       };
     }
 
@@ -1409,7 +1448,13 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
     const reportedScale = useRawFrames ? totalScale : Math.max(1, sheet.scale) * totalScale;
     const pngName = `${charPrefix}${cleanCharBase}.png`;
     const pngBytes = encodePng(outW, outH, outBuf.rgba);
-    const sidecars = sheet.hd2dChannels ? buildHd2dSidecarExtraFiles(pngName, outBuf) : undefined;
+    const sidecars = sheet.hd2dChannels
+      ? buildHd2dSidecarExtraFiles(pngName, outBuf, {
+          noContact: options?.noContact,
+          ...(sheet.lintIgnore ? { lintIgnore: sheet.lintIgnore } : {}),
+        })
+      : undefined;
+    if (sidecars) warnings.push(...sidecars.auditWarnings);
     const doc = {
       version: 1,
       generator: "pxgraph",
@@ -1418,7 +1463,12 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
       ...(effectiveRpgObject ? { objectCharacter: true, objectAnimation: objAnim } : {}),
       folder: "img/characters/",
       file: pngName,
-      ...(sidecars ? { hd2dChannels: sidecars.hd2dChannels } : {}),
+      ...(sidecars
+        ? {
+            hd2dChannels: sidecars.hd2dChannels,
+            ...(sidecars.hd2dContactName ? { hd2dContact: sidecars.hd2dContactName } : {}),
+          }
+        : {}),
       singleCharacterPrefix: true,
       grid: [3, 4],
       sheetSize: [outW, outH],
@@ -1442,7 +1492,7 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
       cellSize: [cellW, cellH],
       frames: 12,
       warnings,
-      ...(sidecars ? { extraFiles: sidecars.extraFiles } : {}),
+      ...(sidecars ? { extraFiles: sidecars.extraFiles, hasEmissivePixels: sidecars.hasEmissivePixels } : {}),
     };
   }
 
@@ -1473,11 +1523,17 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
       ? simulateRpgWallAutotileMap(conv.buffer, targetTileSize)
       : simulateRpgFloorAutotileMap(conv.buffer, targetTileSize);
     const pngName = `${sheet.name}.rpgmaker.png`;
-    const simDarkName = `${sheet.name}.rpgmaker.sim.contact.png`;
-    const simLightName = `${sheet.name}.rpgmaker.sim.contact.light.png`;
+    const writeAutoContact = !options?.noContact;
+    const simDarkName = writeAutoContact ? `${sheet.name}.rpgmaker.sim.contact.png` : undefined;
+    const simLightName = writeAutoContact ? `${sheet.name}.rpgmaker.sim.contact.light.png` : undefined;
     const pngBytes = encodePng(conv.buffer.width, conv.buffer.height, conv.buffer.rgba);
-    const simDarkBytes = buildSingleAutotileSimPng(conv.buffer, sim.buffer, sheet.name, targetTileSize, sim.seamIssues, "dark");
-    const simLightBytes = buildSingleAutotileSimPng(conv.buffer, sim.buffer, sheet.name, targetTileSize, sim.seamIssues, "light");
+    const autoExtraFiles: Array<{ readonly name: string; readonly bytes: Uint8Array; readonly role: "sidecar" | "contact" }> = [];
+    if (simDarkName && simLightName) {
+      autoExtraFiles.push(
+        { name: simDarkName, bytes: buildSingleAutotileSimPng(conv.buffer, sim.buffer, sheet.name, targetTileSize, sim.seamIssues, "dark"), role: "contact" },
+        { name: simLightName, bytes: buildSingleAutotileSimPng(conv.buffer, sim.buffer, sheet.name, targetTileSize, sim.seamIssues, "light"), role: "contact" },
+      );
+    }
 
     const doc = {
       version: 1,
@@ -1494,8 +1550,8 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
       sheetSize: [conv.buffer.width, conv.buffer.height],
       seamIssues: sim.seamIssues,
       warnings,
-      simulationContactDark: simDarkName,
-      simulationContactLight: simLightName,
+      ...(simDarkName ? { simulationContactDark: simDarkName } : {}),
+      ...(simLightName ? { simulationContactLight: simLightName } : {}),
       autotile: sheet.autotile,
       note: isWall
         ? "RPG ツクール MZ の A3/A4 壁・屋根オートタイル規格（2T×2T）へ自動変換しました。複数素材を 1 枚のフルシート（768x384 / 768x720）にまとめるには `pxgraph rpgmaker-tiles` を使用してください。"
@@ -1511,10 +1567,7 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
       cellSize: [targetTileSize, targetTileSize],
       frames: 1,
       warnings,
-      extraFiles: [
-        { name: simDarkName, bytes: simDarkBytes },
-        { name: simLightName, bytes: simLightBytes },
-      ],
+      ...(autoExtraFiles.length > 0 ? { extraFiles: autoExtraFiles } : {}),
     };
   }
 
@@ -1640,26 +1693,47 @@ export function writeEngineExport(
   outDir: string,
   format: ExportFormat,
   onPlannedFiles?: (absPaths: readonly string[]) => void,
-): { files: string[]; entry: ExportManifestEntry; warnings?: readonly string[] } {
+  options?: { readonly reportDir?: string; readonly noContact?: boolean },
+): {
+  files: string[];
+  writtenPaths: string[];
+  entry: ExportManifestEntry;
+  warnings?: readonly string[];
+  hasEmissivePixels?: boolean;
+} {
   const files: string[] = [];
+  const writtenPaths: string[] = [];
 
   if (format === "rpgmaker") {
-    const bundle = buildRpgMakerBundle(sheet);
-    const planned = [
-      join(outDir, bundle.pngName),
-      join(outDir, bundle.jsonName),
-      ...(bundle.extraFiles ? bundle.extraFiles.map((ef) => join(outDir, ef.name)) : []),
-    ];
-    if (onPlannedFiles) onPlannedFiles(planned);
-    mkdirSync(outDir, { recursive: true });
-    writeFileSync(join(outDir, bundle.pngName), bundle.pngBytes);
-    writeFileSync(join(outDir, bundle.jsonName), bundle.jsonText, "utf8");
-    files.push(bundle.pngName, bundle.jsonName);
+    const bundle = buildRpgMakerBundle(sheet, { noContact: options?.noContact });
+    const metaDir = options?.reportDir ? resolve(options.reportDir) : resolve(outDir);
+    const writeContact = !options?.noContact;
+    const pngPath = resolve(join(outDir, bundle.pngName));
+    const jsonPath = resolve(join(metaDir, bundle.jsonName));
+    const dataRel = relative(resolve(outDir), jsonPath).replace(/\\/g, "/");
+    const activeExtras: Array<{ name: string; bytes: Uint8Array; destPath: string }> = [];
     if (bundle.extraFiles) {
       for (const ef of bundle.extraFiles) {
-        writeFileSync(join(outDir, ef.name), ef.bytes);
-        files.push(ef.name);
+        if (ef.role === "contact") {
+          if (!writeContact) continue;
+          activeExtras.push({ name: ef.name, bytes: ef.bytes, destPath: resolve(join(metaDir, ef.name)) });
+        } else {
+          activeExtras.push({ name: ef.name, bytes: ef.bytes, destPath: resolve(join(outDir, ef.name)) });
+        }
       }
+    }
+    const planned = [pngPath, jsonPath, ...activeExtras.map((e) => e.destPath)];
+    if (onPlannedFiles) onPlannedFiles(planned);
+    mkdirSync(outDir, { recursive: true });
+    mkdirSync(metaDir, { recursive: true });
+    writeFileSync(pngPath, bundle.pngBytes);
+    writeFileSync(jsonPath, bundle.jsonText, "utf8");
+    files.push(bundle.pngName, bundle.jsonName);
+    writtenPaths.push(pngPath, jsonPath);
+    for (const ef of activeExtras) {
+      writeFileSync(ef.destPath, ef.bytes);
+      files.push(ef.name);
+      writtenPaths.push(ef.destPath);
     }
     const scaleRatioX = sheet.frameWidth > 0 ? bundle.cellSize[0] / sheet.frameWidth : 1;
     const scaleRatioY = sheet.frameHeight > 0 ? bundle.cellSize[1] / sheet.frameHeight : 1;
@@ -1671,7 +1745,7 @@ export function writeEngineExport(
           name: sheet.name,
           source: sheet.source,
           image: bundle.pngName,
-          data: bundle.jsonName,
+          data: dataRel,
           size: [bundle.width, bundle.height],
           frameSize: [bundle.cellSize[0], bundle.cellSize[1]],
           frames: 1,
@@ -1687,7 +1761,7 @@ export function writeEngineExport(
           ...(sidecarNormal ? { normalImage: sidecarNormal } : {}),
           ...(sidecarEmissive ? { emissiveImage: sidecarEmissive } : {}),
           ...(sidecarSpecular ? { specularImage: sidecarSpecular } : {}),
-          data: bundle.jsonName,
+          data: dataRel,
           size: [bundle.width, bundle.height],
           frameSize: [bundle.cellSize[0], bundle.cellSize[1]],
           frames: bundle.frames,
@@ -1697,7 +1771,13 @@ export function writeEngineExport(
           anchor: [Math.round(sheet.anchorPx[0] * scaleRatioX), Math.round(sheet.anchorPx[1] * scaleRatioY)],
           ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
         };
-    return { files, entry, ...(bundle.warnings.length > 0 ? { warnings: bundle.warnings } : {}) };
+    return {
+      files,
+      writtenPaths,
+      entry,
+      ...(bundle.warnings.length > 0 ? { warnings: bundle.warnings } : {}),
+      ...(bundle.hasEmissivePixels !== undefined ? { hasEmissivePixels: bundle.hasEmissivePixels } : {}),
+    };
   }
 
   // Phase 13: ネイティブ `.aseprite` バイナリ書き出し（実レイヤー・フレームタグ・パレット付き・完全往復対応）
@@ -1792,10 +1872,12 @@ export function writeEngineExport(
       ...(tags ? { tags } : {}),
     });
     const aseName = `${sheet.name}.aseprite`;
-    if (onPlannedFiles) onPlannedFiles([join(outDir, aseName)]);
+    const asePath = resolve(join(outDir, aseName));
+    if (onPlannedFiles) onPlannedFiles([asePath]);
     mkdirSync(outDir, { recursive: true });
-    writeFileSync(join(outDir, aseName), bin);
+    writeFileSync(asePath, bin);
     files.push(aseName);
+    writtenPaths.push(asePath);
 
     const entry: ExportManifestEntry = {
       name: sheet.name,
@@ -1813,7 +1895,7 @@ export function writeEngineExport(
       ...(sheet.clips && sheet.clips.length > 0 ? { clips: sheet.clips } : {}),
       ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
     };
-    return { files, entry };
+    return { files, writtenPaths, entry };
   }
 
   const pngName = `${sheet.name}.sheet.png`;
@@ -1947,7 +2029,25 @@ export function writeEngineExport(
     ...(sheet.nineSlice ? { nineSlice: sheet.nineSlice } : {}),
   };
 
-  return { files, entry };
+  let hasEmissivePixels: boolean | undefined;
+  if (sheet.emissivePng) {
+    const decEm = decodePng(sheet.emissivePng);
+    let foundGlow = false;
+    for (let i = 0; i < decEm.rgba.length; i += 4) {
+      if (decEm.rgba[i + 3]! > 0 && (decEm.rgba[i]! > 0 || decEm.rgba[i + 1]! > 0 || decEm.rgba[i + 2]! > 0)) {
+        foundGlow = true;
+        break;
+      }
+    }
+    hasEmissivePixels = foundGlow;
+  }
+
+  return {
+    files,
+    writtenPaths: files.map((f) => resolve(outDir, f)),
+    entry,
+    ...(hasEmissivePixels !== undefined ? { hasEmissivePixels } : {}),
+  };
 }
 
 export function buildManifestJson(entries: readonly ExportManifestEntry[], format: ExportFormat, atlas?: string): string {
