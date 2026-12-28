@@ -198,7 +198,7 @@ export function encodeAsepriteBinary(input: AsepriteBinaryInput): Buffer {
     throw new Error("Aseprite 書き出しには 1 つ以上のレイヤーが必要です。");
   }
   const frameCount = Math.max(1, ...layers.map((l) => l.frames.length));
-  const defaultDuration = Math.max(10, Math.round(1000 / Math.max(1, input.fps)));
+  const defaultDuration = Math.max(10, Math.min(0xffff, Math.round(1000 / Math.max(1, input.fps))));
   const palette = extractSortedPalette(layers);
 
   const frameBuffers: Buffer[] = [];
@@ -227,7 +227,12 @@ export function encodeAsepriteBinary(input: AsepriteBinaryInput): Buffer {
     frameHeader.writeUInt32LE(frameSize, 0);
     frameHeader.writeUInt16LE(0xf1fa, 4); // frame magic
     frameHeader.writeUInt16LE(Math.min(0xffff, chunks.length), 6); // old chunks
-    frameHeader.writeUInt16LE(input.durationsMs?.[f] ?? defaultDuration, 8); // frame duration ms
+    const rawDur = input.durationsMs?.[f];
+    const clampedDur =
+      rawDur !== undefined && Number.isFinite(rawDur)
+        ? Math.max(1, Math.min(0xffff, Math.round(rawDur)))
+        : defaultDuration;
+    frameHeader.writeUInt16LE(clampedDur, 8); // frame duration ms
     // bytes 10..11 = reserved
     frameHeader.writeUInt32LE(chunks.length, 12); // new chunks count
     frameBuffers.push(frameHeader, body);

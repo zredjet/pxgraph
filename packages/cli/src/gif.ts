@@ -75,11 +75,12 @@ export function encodeGif(
   scale: number,
   bg: Rgba | null,
   loop: boolean,
+  frameDurationsMs?: readonly number[],
 ): Buffer {
   const scaledFrames = frames.map((f) => scaleNearestRgba(f.rgba, f.width, f.height, Math.max(1, scale)));
   const width = scaledFrames[0]!.width;
   const height = scaledFrames[0]!.height;
-  const delayCs = Math.max(2, Math.round(100 / Math.max(1, fps)));
+  const defaultDelayCs = Math.max(2, Math.round(100 / Math.max(1, fps)));
 
   // 全フレームの不透明色を収集（インデックス 0 は透過用に予約）
   const colorToIndex = new Map<number, number>();
@@ -171,7 +172,13 @@ export function encodeGif(
   }
 
   const minCodeSize = Math.max(2, tableBits);
-  for (const idxBuf of indexedFrames) {
+  for (let fi = 0; fi < indexedFrames.length; fi++) {
+    const idxBuf = indexedFrames[fi]!;
+    const ms = frameDurationsMs?.[fi];
+    const delayCs =
+      ms !== undefined && Number.isFinite(ms)
+        ? Math.max(2, Math.min(0xffff, Math.round(ms / 10)))
+        : Math.max(2, Math.min(0xffff, defaultDelayCs));
     // Graphic Control Extension（disposal=2: 透明背景リセット）
     const gce = Buffer.alloc(8);
     gce[0] = 0x21;

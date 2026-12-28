@@ -27,6 +27,7 @@ const DICT_SECTIONS = new Set([
   "hitboxes",
   "variants",
   "parts",
+  "groups",
 ]);
 
 /** 2 階層マージする辞書セクション（オブジェクト同士はフィールド単位マージ）。 */
@@ -97,6 +98,16 @@ export function mergeGraphObjects(parent: JsonObject, child: JsonObject): JsonOb
           if (cv === null) delete mergedCanvas[ck];
           else mergedCanvas[ck] = cloneJson(cv);
         }
+        // 子が frames を変更して frameDurations を未指定のとき、長さ不整合の親 frameDurations を自動除去
+        if (
+          childVal.frames !== undefined &&
+          childVal.frameDurations === undefined &&
+          Array.isArray(mergedCanvas.frameDurations) &&
+          typeof mergedCanvas.frames === "number" &&
+          mergedCanvas.frameDurations.length !== mergedCanvas.frames
+        ) {
+          delete mergedCanvas.frameDurations;
+        }
         out.canvas = mergedCanvas;
       } else {
         out.canvas = cloneJson(childVal);
@@ -160,6 +171,17 @@ export function mergeGraphObjects(parent: JsonObject, child: JsonObject): JsonOb
                 sub[sk] = cloneJson(sv);
               }
             }
+            // 子が clips.<name>.frames を変更して frameDurations を未指定なら、長さ不整合の親 frameDurations を除去
+            if (
+              key === "clips" &&
+              dv.frames !== undefined &&
+              dv.frameDurations === undefined &&
+              Array.isArray(sub.frameDurations) &&
+              typeof sub.frames === "number" &&
+              sub.frameDurations.length !== sub.frames
+            ) {
+              delete sub.frameDurations;
+            }
             mergedDict[dk] = sub;
           } else {
             mergedDict[dk] = cloneJson(dv);
@@ -177,7 +199,7 @@ export function mergeGraphObjects(parent: JsonObject, child: JsonObject): JsonOb
   }
 
   // マージ後、null が残っている辞書エントリを念のため除去（親なしで子が null を書いた場合）
-  for (const sec of ["params", "palette", "vars", "rig", "slots", "sockets", "hitboxes", "variants", "clips", "parts", "nodes"]) {
+  for (const sec of ["params", "palette", "vars", "rig", "slots", "sockets", "hitboxes", "variants", "clips", "parts", "groups", "nodes"]) {
     const v = out[sec];
     if (isObj(v)) {
       for (const [k, entry] of Object.entries(v)) {

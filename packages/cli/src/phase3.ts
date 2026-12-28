@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { formatIssues } from "./format";
 import { extractCharaPaletteFromFile } from "./ingest";
 import { isAssetGraphFile, makeGraphLoader, makeStyleLoader } from "./loaders";
+import { runPartExtract } from "./part";
 import { decodePng } from "./png";
 
 function makeImageLoader(graphPath: string): ImageLoader {
@@ -73,7 +74,8 @@ function loadPartsMap(filePath: string): Record<string, JsonObject> | null {
 export function cmdPart(args: string[]): number {
   const sub = args[0];
   if (sub === "list") {
-    const file = args[1] ?? findCommonPartsPath();
+    const asJson = args.includes("--json");
+    const file = args.slice(1).find((a) => !a.startsWith("-")) ?? findCommonPartsPath();
     if (!file) {
       process.stderr.write(
         "ERROR [E_IO] part list: 部品ライブラリが見つかりません。\n  直し方: グラフファイルを指定する（例: pxgraph part list examples/knight-clips.px.json）。\n",
@@ -86,6 +88,22 @@ export function cmdPart(args: string[]): number {
       return 1;
     }
     const names = Object.keys(parts);
+    if (asJson) {
+      const jsonList = names.map((name) => {
+        const p = parts[name]!;
+        return {
+          name,
+          type: `part.${name}`,
+          label: typeof p.label === "string" ? p.label : name,
+          comment: typeof p.comment === "string" ? p.comment : "",
+          inputs: Array.isArray(p.inputs) ? p.inputs.filter((x): x is string => typeof x === "string") : [],
+          params: p.params && typeof p.params === "object" && !Array.isArray(p.params) ? Object.keys(p.params) : [],
+          nodes: p.nodes && typeof p.nodes === "object" && !Array.isArray(p.nodes) ? Object.keys(p.nodes).length : 0,
+        };
+      });
+      process.stdout.write(JSON.stringify(jsonList, null, 2) + "\n");
+      return 0;
+    }
     process.stdout.write(`部品一覧 (${file}) — ${names.length} 件\n`);
     for (const name of names) {
       const p = parts[name]!;
@@ -152,8 +170,12 @@ export function cmdPart(args: string[]): number {
     return 0;
   }
 
+  if (sub === "extract") {
+    return runPartExtract(args.slice(1));
+  }
+
   process.stderr.write(
-    "ERROR [E_CLI] part: サブコマンド list または import を指定してください。\n  直し方: pxgraph part list または pxgraph part import <file> <partName>\n",
+    "ERROR [E_CLI] part: サブコマンド list / import / extract を指定してください。\n  直し方: pxgraph part list | part import <file> <partName> | part extract <file> --auto --write\n",
   );
   return 1;
 }

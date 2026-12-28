@@ -19,7 +19,7 @@ import type {
 
 const IDENT_RE = /^[a-z][a-zA-Z0-9_]*$/;
 const PART_KEYS = new Set(["label", "comment", "inputs", "params", "nodes", "out", "layout"]);
-const RESERVED_PART_KEYS = new Set(["type", "comment"]);
+const RESERVED_PART_KEYS = new Set(["type", "comment", "disabled"]);
 const PARAM_TYPES: readonly ParamType[] = ["int", "number", "bool", "vec2", "color"];
 
 function isObj(v: JsonValue | undefined): v is JsonObject {
@@ -155,7 +155,7 @@ function substitutePartParams(val: JsonValue, paramSubs: ReadonlyMap<string, Jso
   if (isObj(val)) {
     const out: JsonObject = {};
     for (const [k, v] of Object.entries(val)) {
-      out[k] = k === "type" || k === "comment" ? v : substitutePartParams(v, paramSubs);
+      out[k] = k === "type" || k === "comment" || k === "disabled" ? v : substitutePartParams(v, paramSubs);
     }
     return out;
   }
@@ -207,6 +207,8 @@ export interface ExpandedPartsResult {
   expandedNodes: JsonObject;
   /** 展開された内部ノード ID の集合（"." を含む ID を許可するため）。 */
   expandedNodeIds: Set<string>;
+  /** Phase 34: disabled な部品インスタンスの出口ノード ID -> 明示バイパス先（ノード ID または null=透明）。 */
+  partBypassTargets: Map<string, string | null>;
 }
 
 export function parseAndExpandParts(
@@ -219,6 +221,7 @@ export function parseAndExpandParts(
   const parsedRawParts = new Map<string, ParsedPartRaw>();
   const partInstances = new Map<string, CompiledPartInstance>();
   const expandedNodeIds = new Set<string>();
+  const rawPartBypass = new Map<string, string | null>();
 
   // 1. 部品定義（parts）を検証
   if (rawPartsVal !== undefined) {
@@ -359,7 +362,7 @@ export function parseAndExpandParts(
 
     usedParts.add(partName);
     const { def, nodes: innerNodes } = partEntry;
-    const allowedKeys = new Set(["type", "comment", ...def.inputs, ...def.params.keys()]);
+    const allowedKeys = new Set(["type", "comment", "disabled", ...def.inputs, ...def.params.keys()]);
     for (const k of Object.keys(rawNode)) {
       if (!allowedKeys.has(k)) {
         const cand = suggest(k, allowedKeys);
@@ -369,6 +372,15 @@ export function parseAndExpandParts(
           `部品インスタンス "${nodeId}" (part.${partName}) に未知のキー "${k}" があります。`,
           cand ? `"${cand}" の打ち間違いですか？` : `使えるキー: ${[...allowedKeys].filter((x) => x !== "type").join(", ")}`,
         );
+      }
+    }
+
+    let instanceDisabled = false;
+    if (rawNode.disabled !== undefined) {
+      if (typeof rawNode.disabled !== "boolean") {
+        error("E_TYPE", `${nodePath}.disabled`, "disabled は真偽値（true / false）で書きます。");
+      } else {
+        instanceDisabled = rawNode.disabled;
       }
     }
 
@@ -406,7 +418,7 @@ export function parseAndExpandParts(
       const inputKeySet = new Set(Object.keys(innerDef?.inputs ?? {}));
 
       for (const [k, v] of Object.entries(innerRaw)) {
-        if (k === "type" || k === "comment") {
+        if (k === "type" || k === "comment" || k === "disabled") {
           cloned[k] = v;
         } else if (inputKeySet.has(k) && typeof v === "string") {
           cloned[k] = rewriteRef(v, nodeId, partInputMap, innerIdSet);
@@ -428,13 +440,22 @@ export function parseAndExpandParts(
           cloned[k] = substitutePartParams(v, paramSubs);
         }
       }
-
       intermediateNodes[expandedId] = cloned;
       expandedNodeIds.add(expandedId);
       expandedInnerIds.push(expandedId);
     }
 
     const outNodeId = `${nodeId}.${def.out}`;
+    if (instanceDisabled) {
+      // 部品境界でのバイパス: 宣言入力 "in" -> 先頭宣言入力 -> 入力なしなら透明（null）。
+      const primaryKey = def.inputs.includes("in") ? "in" : def.inputs[0];
+      const primarySrc = primaryKey !== undefined ? (partInputMap.get(primaryKey) ?? null) : null;
+      const outRaw = intermediateNodes[outNodeId];
+      if (isObj(outRaw)) {
+        outRaw.disabled = true;
+      }
+      rawPartBypass.set(outNodeId, primarySrc);
+    }
     instanceOutMap.set(nodeId, outNodeId);
     partInstances.set(nodeId, { id: nodeId, part: partName, outNodeId, innerNodeIds: expandedInnerIds });
   }
@@ -445,11 +466,21 @@ export function parseAndExpandParts(
     expandedNodes[id] = isObj(val) ? rewriteOuterNodeRefs(val, instanceOutMap) : val;
   }
 
+  const partBypassTargets = new Map<string, string | null>();
+  for (const [outId, target] of rawPartBypass) {
+    if (target === null) {
+      partBypassTargets.set(outId, null);
+    } else {
+      // 別部品インスタンスへ繋がっていた場合はその出口ノード ID へ解決する
+      partBypassTargets.set(outId, instanceOutMap.get(target) ?? target);
+    }
+  }
+
   for (const partName of parts.keys()) {
     if (!usedParts.has(partName)) {
       warn("W_UNUSED_PART", `parts.${partName}`, `部品 "${partName}" はどのノードからも使われていません。`, "不要なら消すか、nodes から type: \"part." + partName + "\" で使う。");
     }
   }
 
-  return { parts, partInstances, expandedNodes, expandedNodeIds };
+  return { parts, partInstances, expandedNodes, expandedNodeIds, partBypassTargets };
 }

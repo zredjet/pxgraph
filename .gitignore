@@ -2,6 +2,7 @@ node_modules/
 dist/
 out/
 .pxgraph-cache/
+.pxgraph-cache.json
 .DS_Store
 *.tsbuildinfo
 .claude/worktrees/

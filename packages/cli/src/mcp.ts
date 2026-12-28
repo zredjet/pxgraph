@@ -75,9 +75,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CODEGEN_TARGETS, defaultCodegenFileName, generateCatalogCode, type CodegenTarget } from "./codegen";
+import { runCompareJob, type CompareMode } from "./compare";
 import { buildComparisonSheet, buildContactSheet, buildDiffSheet, type ComparisonRowEntry, type SheetTheme } from "./contact";
 import { buildCritiqueContactSheet } from "./critique";
 import { buildDecomposeComparisonSheet } from "./decompose";
+import { runEvolveJob } from "./evolve";
+import { runLintJob } from "./lint";
 import {
   EXPORT_FORMATS,
   detectPixelMetadata,
@@ -144,7 +147,7 @@ interface ToolResult {
 
 const SERVER_INFO = {
   name: "pxgraph",
-  version: "0.33.0",
+  version: "0.34.0",
 };
 
 const TOOL_DEFINITIONS = [
@@ -645,6 +648,55 @@ const TOOL_DEFINITIONS = [
         flipX: { type: "boolean" },
         shadow: { type: "boolean" },
         allVariants: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "px_compare",
+    description:
+      "複数グラフ（およびバリアント・時代ルック・4 方向）を 1 枚の決定的比較グリッド PNG（暗＋明）＋ メタ JSON として並置生成し、画像と採点一覧を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["inputs", "outPath"],
+      properties: {
+        inputs: { type: "array", items: { type: "string" }, description: "比較する *.px.json ファイルまたはフォルダの配列" },
+        outPath: { type: "string", description: "出力 PNG パス（例: out/compare.png）" },
+        mode: { type: "string", enum: ["peak", "strip"], description: "peak=代表フレームグリッド / strip=4コマ横並び" },
+        allVariants: { type: "boolean" },
+        allLooks: { type: "boolean" },
+        allDirections: { type: "boolean" },
+        cols: { type: "integer", description: "列数（1〜16）" },
+        scale: { type: "integer", description: "整数拡大倍率（1〜8）" },
+      },
+    },
+  },
+  {
+    name: "px_lint",
+    description:
+      "グラフ群の静的リント（コンパイル検証・未使用要素・直書き色・ループ非周期式・disabled ノード・自動パーツ化候補）を実行し、構造化診断 JSON を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["inputs"],
+      properties: {
+        inputs: { type: "array", items: { type: "string" }, description: "解析する *.px.json ファイルまたはフォルダの配列" },
+        strict: { type: "boolean", description: "true で警告もエラー扱いにする" },
+      },
+    },
+  },
+  {
+    name: "px_evolve",
+    description:
+      "グラフの params を決定的に変異させ、score + critique 自動採点ランキング＆比較シート PNG（暗＋明）を返す（任意で上位案を variants へ保存）。",
+    inputSchema: {
+      type: "object",
+      required: ["file"],
+      properties: {
+        file: { type: "string", description: "対象 *.px.json パス" },
+        count: { type: "integer", description: "生成候補数（1〜24、既定 6）" },
+        mutate: { type: "number", description: "変異幅（0.05〜1.0、既定 0.3）" },
+        seed: { type: "integer", description: "決定シード（既定 1）" },
+        saveVariants: { type: "integer", description: "上位 K 案を variants へ CST 保存（0〜count、既定 0）" },
+        outDir: { type: "string", description: "出力先フォルダ" },
       },
     },
   },
@@ -1222,7 +1274,14 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         const rr = renderGraph(cc.graph);
         const from = frames.length;
         frames.push(...rr.frames);
-        clips.push({ name: cName, from, to: frames.length - 1, fps: cDef.fps, loop: cDef.loop });
+        clips.push({
+          name: cName,
+          from,
+          to: frames.length - 1,
+          fps: cDef.fps,
+          loop: cDef.loop,
+          ...(cc.graph.canvas.frameDurations ? { frameDurations: cc.graph.canvas.frameDurations } : {}),
+        });
         for (const sl of rr.slots ?? []) {
           let e = slotMap.get(sl.name);
           if (!e) {
@@ -1232,6 +1291,14 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
           e.frames.push(...sl.frames);
         }
       }
+      const anyClipDur = clips.some((cl) => cl.frameDurations !== undefined);
+      const flatDurations = anyClipDur
+        ? clips.flatMap((cl) => {
+            const count = cl.to - cl.from + 1;
+            const fallbackMs = Math.max(10, Math.round(1000 / Math.max(1, cl.fps)));
+            return Array.from({ length: count }, (_, idx) => cl.frameDurations?.[idx] ?? fallbackMs);
+          })
+        : undefined;
       const packed = packSheet(frames, 0, 0, 1);
       sheet = {
         name: assetName,
@@ -1243,6 +1310,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         frameHeight: probe.graph.canvas.height,
         scale: 1,
         fps: probe.graph.canvas.fps,
+        ...(flatDurations && flatDurations.length === packed.rects.length ? { frameDurations: flatDurations } : {}),
         loop: probe.graph.canvas.loop,
         tile: probe.graph.canvas.tile,
         anchorPx: probe.graph.canvas.anchor,
@@ -1277,6 +1345,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         frameHeight: probe.graph.canvas.height * r.sheet.scale,
         scale: r.sheet.scale,
         fps: probe.graph.canvas.fps,
+        ...(probe.graph.canvas.frameDurations ? { frameDurations: probe.graph.canvas.frameDurations } : {}),
         loop: probe.graph.canvas.loop,
         tile: probe.graph.canvas.tile,
         anchorPx: [probe.graph.canvas.anchor[0] * r.sheet.scale, probe.graph.canvas.anchor[1] * r.sheet.scale],
@@ -2353,6 +2422,124 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
       }
     }
     return errResult(`ERROR [E_CLI] px_rpgmaker_tier4: 未知の kind "${kind}" です（weapons / states / balloon / enemies / battleback）。`);
+  }
+
+  if (name === "px_compare") {
+    const allowed = new Set(["inputs", "outPath", "mode", "allVariants", "allLooks", "allDirections", "cols", "scale"]);
+    for (const k of Object.keys(args)) {
+      if (!allowed.has(k)) {
+        return errResult(`ERROR [E_CLI] px_compare: 未知の引数 "${k}" です（許可キー: ${[...allowed].join(", ")}）。`);
+      }
+    }
+    if (!Array.isArray(args.inputs) || args.inputs.length === 0 || !args.inputs.every((x): x is string => typeof x === "string" && x.trim().length > 0)) {
+      return errResult("ERROR [E_CLI] px_compare: inputs は 1 件以上のパス文字列配列で指定してください。");
+    }
+    if (typeof args.outPath !== "string" || args.outPath.trim() === "") {
+      return errResult("ERROR [E_CLI] px_compare: outPath は空でない出力 PNG パスで指定してください。");
+    }
+    if (args.mode !== undefined && args.mode !== "peak" && args.mode !== "strip") {
+      return errResult(`ERROR [E_CLI] px_compare: mode (${String(args.mode)}) は peak または strip で指定してください。`);
+    }
+    for (const bk of ["allVariants", "allLooks", "allDirections"] as const) {
+      if (args[bk] !== undefined && typeof args[bk] !== "boolean") {
+        return errResult(`ERROR [E_CLI] px_compare: ${bk} は boolean で指定してください。`);
+      }
+    }
+    if (args.cols !== undefined && (typeof args.cols !== "number" || !Number.isInteger(args.cols) || args.cols < 1 || args.cols > 16)) {
+      return errResult("ERROR [E_CLI] px_compare: cols は 1〜16 の整数で指定してください。");
+    }
+    if (args.scale !== undefined && (typeof args.scale !== "number" || !Number.isInteger(args.scale) || args.scale < 1 || args.scale > 8)) {
+      return errResult("ERROR [E_CLI] px_compare: scale は 1〜8 の整数で指定してください。");
+    }
+    try {
+      const res = runCompareJob({
+        inputs: args.inputs,
+        outPath: args.outPath.trim(),
+        ...(args.mode ? { mode: args.mode as CompareMode } : {}),
+        allVariants: args.allVariants === true,
+        allLooks: args.allLooks === true,
+        allDirections: args.allDirections === true,
+        ...(args.cols !== undefined ? { cols: args.cols } : {}),
+        ...(args.scale !== undefined ? { scale: args.scale } : {}),
+      });
+      const content: McpContent[] = [];
+      if (existsSync(res.out)) {
+        content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.out).toString("base64") });
+      }
+      content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });
+      return { content };
+    } catch (err) {
+      return errResult(`ERROR [E_CLI] px_compare: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  if (name === "px_lint") {
+    const allowed = new Set(["inputs", "strict"]);
+    for (const k of Object.keys(args)) {
+      if (!allowed.has(k)) {
+        return errResult(`ERROR [E_CLI] px_lint: 未知の引数 "${k}" です（許可キー: inputs, strict）。`);
+      }
+    }
+    if (!Array.isArray(args.inputs) || args.inputs.length === 0 || !args.inputs.every((x): x is string => typeof x === "string" && x.trim().length > 0)) {
+      return errResult("ERROR [E_CLI] px_lint: inputs は 1 件以上のパス文字列配列で指定してください。");
+    }
+    if (args.strict !== undefined && typeof args.strict !== "boolean") {
+      return errResult("ERROR [E_CLI] px_lint: strict は boolean で指定してください。");
+    }
+    try {
+      const res = runLintJob(args.inputs, args.strict === true);
+      return {
+        content: [{ type: "text", text: JSON.stringify(res, null, 2) }],
+        ...(res.ok ? {} : { isError: true }),
+      };
+    } catch (err) {
+      return errResult(`ERROR [E_CLI] px_lint: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  if (name === "px_evolve") {
+    const allowed = new Set(["file", "count", "mutate", "seed", "saveVariants", "outDir"]);
+    for (const k of Object.keys(args)) {
+      if (!allowed.has(k)) {
+        return errResult(`ERROR [E_CLI] px_evolve: 未知の引数 "${k}" です（許可キー: ${[...allowed].join(", ")}）。`);
+      }
+    }
+    if (typeof args.file !== "string" || args.file.trim() === "") {
+      return errResult("ERROR [E_CLI] px_evolve: file を指定してください。");
+    }
+    if (args.count !== undefined && (typeof args.count !== "number" || !Number.isInteger(args.count) || args.count < 1 || args.count > 24)) {
+      return errResult("ERROR [E_CLI] px_evolve: count は 1〜24 の整数で指定してください。");
+    }
+    if (args.mutate !== undefined && (typeof args.mutate !== "number" || !Number.isFinite(args.mutate) || args.mutate <= 0 || args.mutate > 1)) {
+      return errResult("ERROR [E_CLI] px_evolve: mutate は 0 より大きく 1 以下の数値で指定してください。");
+    }
+    if (args.seed !== undefined && (typeof args.seed !== "number" || !Number.isInteger(args.seed))) {
+      return errResult("ERROR [E_CLI] px_evolve: seed は整数で指定してください。");
+    }
+    if (args.saveVariants !== undefined && (typeof args.saveVariants !== "number" || !Number.isInteger(args.saveVariants) || args.saveVariants < 0)) {
+      return errResult("ERROR [E_CLI] px_evolve: saveVariants は 0 以上の整数で指定してください。");
+    }
+    if (args.outDir !== undefined && (typeof args.outDir !== "string" || args.outDir.trim() === "")) {
+      return errResult("ERROR [E_CLI] px_evolve: outDir は空でないパス文字列で指定してください。");
+    }
+    try {
+      const res = runEvolveJob({
+        file: args.file.trim(),
+        ...(args.count !== undefined ? { count: args.count } : {}),
+        ...(args.mutate !== undefined ? { mutate: args.mutate } : {}),
+        ...(args.seed !== undefined ? { seed: args.seed } : {}),
+        ...(args.saveVariants !== undefined ? { saveVariants: args.saveVariants } : {}),
+        ...(args.outDir !== undefined ? { outDir: args.outDir.trim() } : {}),
+      });
+      const content: McpContent[] = [];
+      if (existsSync(res.contactSheet)) {
+        content.push({ type: "image", mimeType: "image/png", data: readFileSync(res.contactSheet).toString("base64") });
+      }
+      content.push({ type: "text", text: JSON.stringify({ ok: true, ...res }, null, 2) });
+      return { content };
+    } catch (err) {
+      return errResult(`ERROR [E_CLI] px_evolve: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   return errResult(`未知のツール "${name}" です。`);

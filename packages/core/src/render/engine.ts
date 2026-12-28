@@ -19,7 +19,7 @@ import type { NodeExecContext, ResolvedLayerEntry, ResolvedPixelPatch, ResolvedR
 import { packSheet } from "../nodes/output/sheet";
 import { applyLookToBuffer } from "../nodes/pixel/look";
 import { NODE_MAP } from "../nodes/registry";
-import type { PixelBuffer } from "./buffer";
+import { PixelBuffer } from "./buffer";
 import { extractEmissiveMap, extractSpecularMap } from "./channels";
 import { analyzeFrames } from "./diagnostics";
 import type { RenderDiagnostics } from "./diagnostics";
@@ -233,6 +233,40 @@ function computeOpaqueBbox(buf: PixelBuffer, pad: number): [number, number, numb
   return [rx, ry, Math.max(1, rx2 - rx + 1), Math.max(1, ry2 - ry + 1)];
 }
 
+/** Phase 34: disabled ノードの非破壊バイパス先フレーム列を解決する（renderGraph / renderFrameAllNodes 共通）。 */
+function resolveDisabledBypassFrames(
+  node: CompiledNode,
+  graph: CompiledGraph,
+  allNodeFrames: ReadonlyMap<string, readonly PixelBuffer[]>,
+  frameCount: number,
+): PixelBuffer[] {
+  if (node.bypassTo === null) {
+    return Array.from({ length: frameCount }, () => new PixelBuffer(graph.canvas.width, graph.canvas.height));
+  }
+  let passthroughSrc: string | undefined;
+  if (typeof node.bypassTo === "string") {
+    passthroughSrc = node.bypassTo;
+  } else if (node.inputs.has("in")) {
+    passthroughSrc = node.inputs.get("in");
+  } else {
+    // mask / map のみのジェネレータノード（vfx.liquid / pixel.caustics 等）を誤って mask 素通ししない
+    for (const [port, src] of node.inputs) {
+      if (port !== "mask" && port !== "map") {
+        passthroughSrc = src;
+        break;
+      }
+    }
+    if (!passthroughSrc && node.layers && node.layers.length > 0) {
+      passthroughSrc = node.layers[0]!.in;
+    }
+  }
+  const existing = passthroughSrc ? allNodeFrames.get(passthroughSrc) : undefined;
+  if (existing && existing.length >= frameCount) {
+    return frameCount === existing.length ? [...existing] : existing.slice(0, frameCount);
+  }
+  return Array.from({ length: frameCount }, () => new PixelBuffer(graph.canvas.width, graph.canvas.height));
+}
+
 export function renderGraph(graph: CompiledGraph, targetNodeId?: string): RenderResult {
   const paramMap = new Map<string, number | boolean | Vec2 | Rgba>();
   for (const [k, def] of graph.params) {
@@ -265,6 +299,11 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string): Render
     !targetNodeId && (graph.parallax.length > 0 || graph.slots.length > 0 || graph.hitboxes.some((hb) => Boolean(hb.node)));
   for (const id of graph.order) {
     const node = graph.nodes.get(id)!;
+    if (node.disabled) {
+      allNodeFrames.set(id, resolveDisabledBypassFrames(node, graph, allNodeFrames, frameCount));
+      if (id === outNodeId && !needExtraNodes) break;
+      continue;
+    }
     const def = NODE_MAP.get(node.type)!;
     const framesOut: PixelBuffer[] = [];
     for (let f = 0; f < frameCount; f++) {
@@ -515,11 +554,16 @@ export function renderFrameAllNodes(graph: CompiledGraph, frame: number): Map<st
     const allNodeFrames = new Map<string, PixelBuffer[]>();
     for (const id of graph.order) {
       const node = graph.nodes.get(id)!;
-      const def = NODE_MAP.get(node.type)!;
-      const framesOut: PixelBuffer[] = [];
-      for (let i = 0; i < graph.canvas.frames; i++) {
-        framesOut.push(def.execute(makeExecContext(node, graph, evalCtxs[i]!, i, allNodeFrames)));
-      }
+      const framesOut: PixelBuffer[] = node.disabled
+        ? resolveDisabledBypassFrames(node, graph, allNodeFrames, graph.canvas.frames)
+        : (() => {
+            const def = NODE_MAP.get(node.type)!;
+            const list: PixelBuffer[] = [];
+            for (let i = 0; i < graph.canvas.frames; i++) {
+              list.push(def.execute(makeExecContext(node, graph, evalCtxs[i]!, i, allNodeFrames)));
+            }
+            return list;
+          })();
       allNodeFrames.set(id, framesOut);
       nodeBuffers.set(id, framesOut[f]!);
     }
@@ -528,8 +572,9 @@ export function renderFrameAllNodes(graph: CompiledGraph, frame: number): Map<st
     const singleFrames = new Map<string, PixelBuffer[]>();
     for (const id of graph.order) {
       const node = graph.nodes.get(id)!;
-      const def = NODE_MAP.get(node.type)!;
-      const buf = def.execute(makeExecContext(node, graph, evalCtx, 0, singleFrames));
+      const buf = node.disabled
+        ? resolveDisabledBypassFrames(node, graph, singleFrames, 1)[0]!
+        : NODE_MAP.get(node.type)!.execute(makeExecContext(node, graph, evalCtx, 0, singleFrames));
       singleFrames.set(id, [buf]);
       nodeBuffers.set(id, buf);
     }

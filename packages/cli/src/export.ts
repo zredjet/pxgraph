@@ -43,6 +43,7 @@ export interface ExportClipSpec {
   readonly to: number;
   readonly fps: number;
   readonly loop: boolean;
+  readonly frameDurations?: readonly number[];
 }
 
 export interface ExportAutotileSpec {
@@ -76,6 +77,8 @@ export interface ExportAssetSheet {
   readonly frameHeight: number;
   readonly scale: number;
   readonly fps: number;
+  /** Phase 34: 各フレームの再生時間（ms、長さ === rects.length）。省略時は fps 均等。 */
+  readonly frameDurations?: readonly number[];
   readonly loop: boolean;
   readonly tile: boolean;
   /** ピクセル座標での基準点 [x, y]。 */
@@ -123,6 +126,7 @@ export interface ExportManifestEntry {
   readonly frameSize: readonly [number, number];
   readonly frames: number;
   readonly fps: number;
+  readonly frameDurations?: readonly number[];
   readonly loop: boolean;
   readonly tile: boolean;
   readonly anchor: readonly [number, number];
@@ -218,7 +222,7 @@ export function detectPixelMetadata(
 
   for (const id of inspectIds) {
     const compiled = graph.nodes.get(id);
-    if (!compiled) continue;
+    if (!compiled || compiled.disabled) continue;
     if (compiled.type === "pattern.autotile") {
       const layoutVal = compiled.params.get("layout")?.(ctx);
       const layout =
@@ -291,6 +295,9 @@ export function buildSheetJson(
     sheetSize: [sheet.width, sheet.height],
     frames: sheet.rects.length,
     fps: sheet.fps,
+    ...(sheet.frameDurations && sheet.frameDurations.length === sheet.rects.length
+      ? { frameDurations: sheet.frameDurations }
+      : {}),
     loop: sheet.loop,
     tile: sheet.tile,
     anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],
@@ -363,6 +370,9 @@ export function buildTexturePackerJson(
       pxgraph: {
         source: sheet.source,
         fps: sheet.fps,
+        ...(sheet.frameDurations && sheet.frameDurations.length === sheet.rects.length
+          ? { frameDurations: sheet.frameDurations }
+          : {}),
         loop: sheet.loop,
         tile: sheet.tile,
         anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],
@@ -395,11 +405,20 @@ export function buildAsepriteJson(
 
   const framesObj: Record<string, unknown> = {};
   sheet.rects.forEach(([x, y, w, h], idx) => {
-    // クリップごとの fps があればそちらを使う
+    // 明示 frameDurations > クリップごとの frameDurations / fps > 既定 fps の優先順
     let dur = frameMs;
-    if (sheet.clips) {
+    if (sheet.frameDurations && sheet.frameDurations[idx] !== undefined) {
+      dur = Math.max(1, Math.round(sheet.frameDurations[idx]!));
+    } else if (sheet.clips) {
       const hit = sheet.clips.find((c) => idx >= c.from && idx <= c.to);
-      if (hit) dur = Math.max(1, Math.round(1000 / Math.max(1, hit.fps)));
+      if (hit) {
+        const localIdx = idx - hit.from;
+        if (hit.frameDurations && hit.frameDurations[localIdx] !== undefined) {
+          dur = Math.max(1, Math.round(hit.frameDurations[localIdx]!));
+        } else {
+          dur = Math.max(1, Math.round(1000 / Math.max(1, hit.fps)));
+        }
+      }
     }
     framesObj[names[idx]!] = {
       frame: { x, y, w, h },
@@ -507,16 +526,29 @@ export function buildGodotSpriteFramesTres(
     );
   });
 
-  const frameEntries = ids.map((id) => `{\n"duration": 1.0,\n"texture": SubResource("${id}")\n}`);
+  const baseMs = 1000 / Math.max(1, sheet.fps);
+  const makeFrameEntry = (id: string, idx: number, fpsForClip: number, clipDurMs?: number): string => {
+    const durMs = clipDurMs ?? sheet.frameDurations?.[idx];
+    const rel = durMs !== undefined ? round4(durMs / (1000 / Math.max(1, fpsForClip))) : 1;
+    return `{\n"duration": ${godotFloat(rel)},\n"texture": SubResource("${id}")\n}`;
+  };
   const animBlocks: string[] = [];
   if (sheet.clips && sheet.clips.length > 0) {
     for (const clip of sheet.clips) {
-      const slice = frameEntries.slice(clip.from, clip.to + 1);
+      const slice: string[] = [];
+      for (let i = clip.from; i <= clip.to && i < ids.length; i++) {
+        slice.push(makeFrameEntry(ids[i]!, i, clip.fps, clip.frameDurations?.[i - clip.from]));
+      }
       animBlocks.push(
         `{\n"frames": [${slice.join(", ")}],\n"loop": ${clip.loop ? "true" : "false"},\n"name": &${JSON.stringify(clip.name)},\n"speed": ${godotFloat(clip.fps)}\n}`,
       );
     }
   } else {
+    const frameEntries = ids.map((id, idx) =>
+      sheet.frameDurations?.[idx] !== undefined
+        ? `{\n"duration": ${godotFloat(round4(sheet.frameDurations[idx]! / baseMs))},\n"texture": SubResource("${id}")\n}`
+        : `{\n"duration": 1.0,\n"texture": SubResource("${id}")\n}`,
+    );
     animBlocks.push(
       `{\n"frames": [${frameEntries.join(", ")}],\n"loop": ${sheet.loop ? "true" : "false"},\n"name": &"default",\n"speed": ${godotFloat(sheet.fps)}\n}`,
     );
@@ -597,8 +629,11 @@ export function buildGodotTileSetTres(
     if (sheet.rects.length > 1) {
       atlasLines.push(`0:0/animation_columns = ${sheet.rects.length}`);
       atlasLines.push(`0:0/animation_speed = ${godotFloat(sheet.fps)}`);
+      const baseTileMs = 1000 / Math.max(1, sheet.fps);
       for (let i = 0; i < sheet.rects.length; i++) {
-        atlasLines.push(`0:0/animation_frame_${i}/duration = 1.0`);
+        const durMs = sheet.frameDurations?.[i];
+        const rel = durMs !== undefined ? round4(durMs / baseTileMs) : 1;
+        atlasLines.push(`0:0/animation_frame_${i}/duration = ${godotFloat(rel)}`);
       }
     }
   }
@@ -1648,16 +1683,20 @@ export function writeEngineExport(
         ? sheet.clips.map((c) => ({ name: c.name, from: c.from, to: c.to, direction: 0 }))
         : undefined;
     const durationsMs =
-      sheet.clips && sheet.clips.length > 0
-        ? (() => {
-            const durs = new Array<number>(sheet.rects.length).fill(Math.max(10, Math.round(1000 / Math.max(1, sheet.fps))));
-            for (const c of sheet.clips) {
-              const d = Math.max(10, Math.round(1000 / Math.max(1, c.fps)));
-              for (let fi = c.from; fi <= c.to && fi < durs.length; fi++) durs[fi] = d;
-            }
-            return durs;
-          })()
-        : undefined;
+      sheet.frameDurations && sheet.frameDurations.length === sheet.rects.length
+        ? sheet.frameDurations
+        : sheet.clips && sheet.clips.length > 0
+          ? (() => {
+              const durs = new Array<number>(sheet.rects.length).fill(Math.max(10, Math.round(1000 / Math.max(1, sheet.fps))));
+              for (const c of sheet.clips) {
+                const fallbackD = Math.max(10, Math.round(1000 / Math.max(1, c.fps)));
+                for (let fi = c.from; fi <= c.to && fi < durs.length; fi++) {
+                  durs[fi] = c.frameDurations?.[fi - c.from] ?? fallbackD;
+                }
+              }
+              return durs;
+            })()
+          : undefined;
 
     const bin = encodeAsepriteBinary({
       width: sheet.frameWidth,
@@ -1680,6 +1719,7 @@ export function writeEngineExport(
       frameSize: [sheet.frameWidth, sheet.frameHeight],
       frames: sheet.rects.length,
       fps: sheet.fps,
+      ...(durationsMs && durationsMs.length === sheet.rects.length ? { frameDurations: durationsMs } : {}),
       loop: sheet.loop,
       tile: sheet.tile,
       anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],
@@ -1783,6 +1823,9 @@ export function writeEngineExport(
     frameSize: [sheet.frameWidth, sheet.frameHeight],
     frames: sheet.rects.length,
     fps: sheet.fps,
+    ...(sheet.frameDurations && sheet.frameDurations.length === sheet.rects.length
+      ? { frameDurations: sheet.frameDurations }
+      : {}),
     loop: sheet.loop,
     tile: sheet.tile,
     anchor: [sheet.anchorPx[0], sheet.anchorPx[1]],

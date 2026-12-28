@@ -46,6 +46,7 @@ JSON 形式（UTF-8、コメント不可、末尾カンマ不可、キー重複�
 | `size` | 必須 | `[幅, 高さ]`（各 1〜512 の整数 px） |
 | `frames` | `1` | フレーム数（1〜128 の整数） |
 | `fps` | `8` | 再生速度メタデータ（1〜60） |
+| `frameDurations` | なし | フレーム別再生時間（ms、10〜60000 の整数配列、長さ === `frames`）。GIF / `.aseprite` / Godot 4 / `preview` へ伝播 |
 | `loop` | `false` | `true` で `t = frame / frames`、`false` で `t = frame / (frames - 1)` |
 | `tile` | `false` | `true` でシームレスタイル扱い（3×3 確認シート＋境界継ぎ目診断） |
 | `anchor` | `[floor(w/2), h-1]` | 基準点 `[x, y]`（px） |
@@ -107,3 +108,7 @@ JSON 形式（UTF-8、コメント不可、末尾カンマ不可、キー重複�
   - `"look": "fc" | "gb" | "snes" | "hd2d" | "pico8" | "sweetie16"` で時代別ルック変換を指定できる（CLI `--look` で上書き可）。
 - **視差多層背景（トップレベル `parallax`）**:
   - `"parallax": [{ "node": "layerSky", "name": "sky", "speed": 0.08 }, ...]` を定義すると、各層 PNG（`layers/`）・`*.parallax.json`・`pxgraph preview` パララックス実演に自動連携する。
+- **Phase 34 拡張（`frameDurations`・`disabled`・`groups`）**:
+  - **`canvas.frameDurations` / `clips.<name>.frameDurations`**: 各フレームの再生時間（ms、10〜60000 の整数配列、長さ === `frames`）。ホールドフレーム・ヒットストップ等の変則タイミングを GIF / `.aseprite` / Godot 4 / Aseprite JSON / `preview` へ正確に書き出す。
+  - **ノード `disabled: true`**: `output.*` 以外の任意ノードを非破壊バイパスする（入力ありノードは `in` / 先頭入力 / 先頭レイヤーを素通し、ソースノードは透明フレームを出力）。
+  - **トップレベル `groups`**: `{ "<groupId>": { "label": "表示名", "color"?: "#rrggbb", "nodes": ["a", "b"], "collapsed"?: false } }`。`pxgraph info --mermaid` で `subgraph` 出力され、GUI エディタで折りたたみ可能なフレームとして扱える。

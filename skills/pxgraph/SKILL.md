@@ -345,4 +345,13 @@ pxgraph は、単一の JSON ノードグラフ（`*.px.json`）から、純粋 
 - **RPG ツクール MZ 48px フルアセットパイプライン ＆ `data/Tilesets.json` 自動連携（Phase 30〜33・MCP v4 全 27 ツール）**:
   - **タイルセット & 通行フラグ自動化**: `pxgraph rpgmaker-tiles`（`build` `kind: "rpgmaker-tileset"`）で A1〜A5・B〜E シートと MZ 実機オートタイル結合確認シートを生成。各エントリの `flags`（`passable` / `passDirs` / `star` / `ladder` / `bush` / `counter` / `damage` / `terrainTag` / `topRowsStar` / `cellOverrides`）から `rmmz_core.js` / `rmmz_objects.js` 準拠の 8192 長 `flags` 配列を構築する。`--tileset-json` で単体エントリ `<name>.tileset.json` を書き出し、`--patch-mz-project <mzDir>`（未存在 DB の初期化時は `--init-db` 併用）で既存 `data/Tilesets.json` へ原子的に非破壊反映できる。
   - **歩行キャラ・オブジェクト・アイコン・顔グラ・ウィンドウ・SV 戦闘キャラ**: `rpgmaker-chars`（`!`/`!$` オブジェクト・`step4` 4 段階開閉・12×8 8 体シート）、`rpgmaker-icons`（`--base` 非破壊追記・index 0 透過保護）、`rpgmaker-faces`（4×2 枠 576×288 @ 144px）、`rpgmaker-window`（192×192 ウィンドウスキン・6 テーマ・`draw.nineSlice` 変換・`render --format rpgmaker --rpg-window`）、`rpgmaker-sv-actor`（9×6 列優先・18 モーション × 3 コマ）。
-  - **Tier 4 残存 MZ 規格**: `rpgmaker-weapons`（`Weapons1~3.png` 576×384）、`rpgmaker-states`（`States.png` 8×N @ 96px）、`rpgmaker-balloon`（`Balloon.png` 8×N @ 48px）、`rpgmaker-enemies`（`img/enemies/`・`sv_enemies/`）、`rpgmaker-battleback`（`img/battlebacks1/2/` 1000×740、`*.scene.px.json` 直接変換対応）。全ターゲットは `pxgraph build` および MCP v4 ツール（`px_rpgmaker_*`）から一気通貫で実行・確認シート画像検証できる。
+  - **Tier 4 残存 MZ 規格**: `rpgmaker-weapons`（`Weapons1~3.png` 576×384）、`rpgmaker-states`（`States.png` 8×N @ 96px）、`rpgmaker-balloon`（`Balloon.png` 8×N @ 48px）、`rpgmaker-enemies`（`img/enemies/`・`sv_enemies/`）、`rpgmaker-battleback`（`img/battlebacks1/2/` 1000×740、`*.scene.px.json` 直接変換対応）。全ターゲットは `pxgraph build` および MCP ツール（`px_rpgmaker_*`）から一気通貫で実行・確認シート画像検証できる。
+- **グラフ言語＆CLI `fxgraph` パリティ拡張（Phase 34・MCP v5 全 30 ツール）**:
+  - **グラフ拡張**: `canvas.frameDurations`（フレーム別再生時間 ms、`clips.*.frameDurations` 含む・GIF / `.aseprite` / Godot 4 / Aseprite JSON / `preview` 全伝播）、ノード単位 `disabled: true`（非破壊バイパス、`output.*` 不可）、トップレベル `groups`（視覚グルーピング・折りたたみ・`info --mermaid` `subgraph` 出力）。
+  - **並列比較・静的リント・安全掃除・部品抽出・自動変異探索・増分ビルド**:
+    - `pxgraph compare <files|dirs...> --out <grid.png> [--mode peak|strip] [--all-variants] [--all-looks] [--all-directions]`（MCP: `px_compare`）
+    - `pxgraph lint <files|dirs...> [--strict] [--json]`（MCP: `px_lint`）
+    - `pxgraph clean <files|dirs...> [--write] [--no-layout] [--no-groups] [--no-palette]`
+    - `pxgraph part extract <file> [partName] (--nodes a,b,c | --auto) [--write]`
+    - `pxgraph evolve <file> [--count N] [--mutate 0.3] [--seed 1] [--save-variants K] [--out <dir>]`（MCP: `px_evolve`）
+    - `pxgraph build` SHA-256 増分キャッシュ（`.pxgraph-cache.json`・`--no-cache` / `--clean-cache`・推移的入力依存＆出力ハッシュ検証）。

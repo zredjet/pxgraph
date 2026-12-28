@@ -38,6 +38,18 @@ import {
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
+  BUILD_CACHE_FILENAME,
+  clearBuildCache,
+  collectTransitiveFileDeps,
+  computeTargetInputHash,
+  isTargetCacheValid,
+  loadBuildCache,
+  nearestExistingDir,
+  normalizePathKey,
+  saveBuildCache,
+  sha256File,
+} from "./build-cache";
+import {
   CODEGEN_TARGETS,
   defaultCodegenFileName,
   generateCatalogCode,
@@ -226,8 +238,7 @@ function makeImageLoader(graphPath: string): ImageLoader {
 }
 
 function normalizeBuildPathKey(p: string): string {
-  const abs = resolve(p);
-  return process.platform === "darwin" || process.platform === "win32" ? abs.toLowerCase() : abs;
+  return normalizePathKey(p);
 }
 
 function collectTargetInputs(t: BuildTarget): string[] {
@@ -810,13 +821,25 @@ function parseBuildConfig(configPath: string): BuildConfig {
     };
   });
 
+  const seenTargetNames = new Set<string>();
+  for (const t of targets) {
+    if (seenTargetNames.has(t.name)) {
+      throw new Error(`${configPath}: ターゲット名 "${t.name}" が重複しています。各ターゲットに一意な name を付けてください。`);
+    }
+    seenTargetNames.add(t.name);
+  }
   return { configPath: abs, baseDir, targets };
 }
 
-function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean): { count: number; warnings: number } {
+function runExportTarget(
+  target: BuildTarget,
+  baseDir: string,
+  strict: boolean,
+): { count: number; warnings: number; writtenFiles: string[] } {
   const files = expandGraphPaths(target.inputs);
   const entries: ExportManifestEntry[] = [];
   const emittedFiles = new Set<string>();
+  const writtenFiles: string[] = [];
   let warnings = 0;
 
   for (const filePath of files) {
@@ -897,8 +920,24 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
             hasSpecular = true;
             allSpeculars.push(...r.specularFrames);
           }
-          clips.push({ name: cName, from, to: allFrames.length - 1, fps: cDef.fps, loop: cDef.loop });
+          clips.push({
+            name: cName,
+            from,
+            to: allFrames.length - 1,
+            fps: cDef.fps,
+            loop: cDef.loop,
+            ...(c.graph.canvas.frameDurations ? { frameDurations: c.graph.canvas.frameDurations } : {}),
+          });
         }
+
+        const anyClipDur = clips.some((cl) => cl.frameDurations !== undefined);
+        const flatDurations = anyClipDur
+          ? clips.flatMap((cl) => {
+              const count = cl.to - cl.from + 1;
+              const fallbackMs = Math.max(10, Math.round(1000 / Math.max(1, cl.fps)));
+              return Array.from({ length: count }, (_, idx) => cl.frameDurations?.[idx] ?? fallbackMs);
+            })
+          : undefined;
 
         const packed = packSheet(allFrames, 0, padPx, scale);
         const png = encodePng(packed.buffer.width, packed.buffer.height, packed.buffer.rgba);
@@ -937,6 +976,7 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
           frameHeight: vGraph.canvas.height * scale,
           scale,
           fps: vGraph.canvas.fps,
+          ...(flatDurations && flatDurations.length === packed.rects.length ? { frameDurations: flatDurations } : {}),
           loop: vGraph.canvas.loop,
           tile: vGraph.canvas.tile,
           anchorPx: [vGraph.canvas.anchor[0] * scale, vGraph.canvas.anchor[1] * scale],
@@ -958,6 +998,7 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
             throw new Error(`ターゲット "${target.name}" で出力ファイル "${f}" が別素材と衝突しました（入力名やプレフィックスを確認してください）。`);
           }
           emittedFiles.add(f);
+          writtenFiles.push(resolve(target.out, f));
         }
         if (res.warnings) warnings += res.warnings.length;
         entries.push(res.entry);
@@ -1007,6 +1048,7 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
           frameHeight: activeGraph.canvas.height * r.sheet.scale,
           scale: r.sheet.scale,
           fps: activeGraph.canvas.fps,
+          ...(activeGraph.canvas.frameDurations ? { frameDurations: activeGraph.canvas.frameDurations } : {}),
           loop: activeGraph.canvas.loop,
           tile: activeGraph.canvas.tile,
           anchorPx: [activeGraph.canvas.anchor[0] * r.sheet.scale, activeGraph.canvas.anchor[1] * r.sheet.scale],
@@ -1028,6 +1070,7 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
             throw new Error(`ターゲット "${target.name}" で出力ファイル "${f}" が別素材と衝突しました（入力名やプレフィックスを確認してください）。`);
           }
           emittedFiles.add(f);
+          writtenFiles.push(resolve(target.out, f));
         }
         if (res.warnings) warnings += res.warnings.length;
         entries.push(res.entry);
@@ -1047,30 +1090,39 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
           for (const sl of r.slots) {
             const packedS = packSheet(sl.frames, r.sheet.columns, r.sheet.paddingPx, r.sheet.scale);
             const sFile = `${assetName}_${sl.name}.sheet.png`;
-            writeFileSync(join(slotsDir, sFile), encodePng(packedS.buffer.width, packedS.buffer.height, packedS.buffer.rgba));
+            const sPath = join(slotsDir, sFile);
+            writeFileSync(sPath, encodePng(packedS.buffer.width, packedS.buffer.height, packedS.buffer.rgba));
+            writtenFiles.push(resolve(sPath));
             const item: (typeof slotList)[number] = { name: sl.name, z: sl.z, sheet: `slots/${sFile}` };
             if (sl.normalFrames) {
               const pn = packSheet(sl.normalFrames, r.sheet.columns, r.sheet.paddingPx, r.sheet.scale);
               const nFile = `${assetName}_${sl.name}.normal.png`;
-              writeFileSync(join(slotsDir, nFile), encodePng(pn.buffer.width, pn.buffer.height, pn.buffer.rgba));
+              const nPath = join(slotsDir, nFile);
+              writeFileSync(nPath, encodePng(pn.buffer.width, pn.buffer.height, pn.buffer.rgba));
+              writtenFiles.push(resolve(nPath));
               item.normal = `slots/${nFile}`;
             }
             if (sl.emissiveFrames) {
               const pe = packSheet(sl.emissiveFrames, r.sheet.columns, r.sheet.paddingPx, r.sheet.scale);
               const eFile = `${assetName}_${sl.name}.emissive.png`;
-              writeFileSync(join(slotsDir, eFile), encodePng(pe.buffer.width, pe.buffer.height, pe.buffer.rgba));
+              const ePath = join(slotsDir, eFile);
+              writeFileSync(ePath, encodePng(pe.buffer.width, pe.buffer.height, pe.buffer.rgba));
+              writtenFiles.push(resolve(ePath));
               item.emissive = `slots/${eFile}`;
             }
             if (sl.specularFrames) {
               const ps = packSheet(sl.specularFrames, r.sheet.columns, r.sheet.paddingPx, r.sheet.scale);
               const spFile = `${assetName}_${sl.name}.specular.png`;
-              writeFileSync(join(slotsDir, spFile), encodePng(ps.buffer.width, ps.buffer.height, ps.buffer.rgba));
+              const spPath = join(slotsDir, spFile);
+              writeFileSync(spPath, encodePng(ps.buffer.width, ps.buffer.height, ps.buffer.rgba));
+              writtenFiles.push(resolve(spPath));
               item.specular = `slots/${spFile}`;
             }
             slotList.push(item);
           }
+          const slotsJsonPath = join(target.out, `${assetName}.slots.json`);
           writeFileSync(
-            join(target.out, `${assetName}.slots.json`),
+            slotsJsonPath,
             JSON.stringify(
               {
                 name: assetName,
@@ -1085,6 +1137,7 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
             ) + "\n",
             "utf8",
           );
+          writtenFiles.push(resolve(slotsJsonPath));
         }
 
         // Phase 10: パララックス多層レイヤー書き出し（pxgraph.config.json の exportParallax: true）
@@ -1096,11 +1149,14 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
             const pl = r.parallaxLayers[li]!;
             const packedL = packSheet(pl.frames, 0, 0, r.sheet.scale);
             const fName = `${assetName}_${String(li).padStart(2, "0")}_${pl.name}.png`;
-            writeFileSync(join(layersDir, fName), encodePng(packedL.buffer.width, packedL.buffer.height, packedL.buffer.rgba));
+            const lPath = join(layersDir, fName);
+            writeFileSync(lPath, encodePng(packedL.buffer.width, packedL.buffer.height, packedL.buffer.rgba));
+            writtenFiles.push(resolve(lPath));
             manifestLayers.push({ index: li, name: pl.name, speed: pl.speed, file: `layers/${fName}` });
           }
+          const parallaxJsonPath = join(target.out, `${assetName}.parallax.json`);
           writeFileSync(
-            join(target.out, `${assetName}.parallax.json`),
+            parallaxJsonPath,
             JSON.stringify(
               {
                 name: assetName,
@@ -1114,6 +1170,7 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
             ) + "\n",
             "utf8",
           );
+          writtenFiles.push(resolve(parallaxJsonPath));
         }
       }
     }
@@ -1123,6 +1180,7 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
     const mPath = resolve(target.out, target.manifest);
     mkdirSync(dirname(mPath), { recursive: true });
     writeFileSync(mPath, buildManifestJson(entries, target.format), "utf8");
+    writtenFiles.push(mPath);
   }
   if (target.codegen) {
     const gd = findGodotProject(target.out);
@@ -1132,15 +1190,44 @@ function runExportTarget(target: BuildTarget, baseDir: string, strict: boolean):
       : join(target.out, defaultCodegenFileName(target.codegen));
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, code, "utf8");
+    writtenFiles.push(resolve(outPath));
   }
   if (strict && warnings > 0) {
     throw new Error(`ターゲット "${target.name}" で警告 ${warnings} 件が発生しました（--strict）。`);
   }
-  return { count: entries.length, warnings };
+  return { count: entries.length, warnings, writtenFiles };
 }
 
-function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, strict: boolean): void {
+interface ExecuteBuildOptions {
+  readonly strict?: boolean;
+  readonly noCache?: boolean;
+  readonly cleanCache?: boolean;
+}
+
+function expandTargetInputFilesForCache(target: BuildTarget): string[] {
+  const raw = collectTargetInputs(target);
+  const files: string[] = [];
+  for (const p of raw) {
+    if (existsSync(p) && statSync(p).isDirectory()) {
+      files.push(...expandGraphPaths([p]));
+    } else {
+      files.push(p);
+    }
+  }
+  return files;
+}
+
+function executeBuild(
+  config: BuildConfig,
+  targetFilters: ReadonlySet<string>,
+  strict: boolean,
+  opts: ExecuteBuildOptions = {},
+): void {
   const t0 = Date.now();
+  const useCache = opts.noCache !== true;
+  const cachePath = resolve(join(config.baseDir, BUILD_CACHE_FILENAME));
+  const cacheKey = normalizeBuildPathKey(cachePath);
+
   const active =
     targetFilters.size > 0 ? config.targets.filter((t) => targetFilters.has(t.name)) : config.targets;
   if (active.length === 0) {
@@ -1154,12 +1241,23 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
       protectedInputKeys.add(normalizeBuildPathKey(inp));
     }
   }
+  if ((useCache || opts.cleanCache) && protectedInputKeys.has(cacheKey)) {
+    throw new Error(
+      `キャッシュファイル "${cachePath}" が設定ファイルまたは入力ファイルと衝突しています。設定ファイル名を変えるか --no-cache を指定してください。`,
+    );
+  }
   const reservedOutputs = new Map<string, string>();
+  const reservedByTarget = new Map<string, string[]>();
   const reserveOutput = (absPath: string, owner: string): void => {
     const key = normalizeBuildPathKey(absPath);
     if (protectedInputKeys.has(key)) {
       throw new Error(
         `ターゲット "${owner}": 出力ファイル "${resolve(absPath)}" が設定ファイルまたは入力ファイルと同一パスになるため上書きを拒否しました。`,
+      );
+    }
+    if ((useCache || opts.cleanCache) && key === cacheKey) {
+      throw new Error(
+        `ターゲット "${owner}": 出力ファイル "${resolve(absPath)}" がビルドキャッシュ（${BUILD_CACHE_FILENAME}）と衝突しています。出力先またはファイル名を変更してください。`,
       );
     }
     const prev = reservedOutputs.get(key);
@@ -1169,7 +1267,20 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
       );
     }
     reservedOutputs.set(key, owner);
+    const baseOwner = owner.replace(/:(manifest|codegen)$/, "");
+    const list = reservedByTarget.get(baseOwner) ?? [];
+    list.push(resolve(absPath));
+    reservedByTarget.set(baseOwner, list);
   };
+
+  // 全設定ターゲット基準で共有 MZ DB を数える（--target で部分実行しても共有先を見落とさない）
+  const mzDbShareCount = new Map<string, number>();
+  for (const t of config.targets) {
+    if (t.patchMzProject) {
+      const dbKey = normalizeBuildPathKey(join(resolve(t.patchMzProject), "data", "Tilesets.json"));
+      mzDbShareCount.set(dbKey, (mzDbShareCount.get(dbKey) ?? 0) + 1);
+    }
+  }
 
   const patchedMzDbPaths = new Set<string>();
   const patchedMzSheetSlots = new Set<string>();
@@ -1285,7 +1396,38 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
     }
   }
 
+  // 全出力予約検証が通ってからキャッシュ初期化・読み込みを行う
+  if (opts.cleanCache) {
+    clearBuildCache(cachePath);
+  }
+  const cache = useCache ? loadBuildCache(cachePath) : null;
+  let cacheDirty = false;
+  let cachedCount = 0;
+
+  try {
   for (const target of active) {
+    const mzDbPath = target.patchMzProject ? join(resolve(target.patchMzProject), "data", "Tilesets.json") : undefined;
+    const isSharedMzDb = mzDbPath !== undefined && (mzDbShareCount.get(normalizeBuildPathKey(mzDbPath)) ?? 0) > 1;
+    const targetCacheEnabled = cache !== null && !isSharedMzDb;
+    const godotProject = findGodotProject(target.out);
+    const targetSig = {
+      target,
+      godotProject: godotProject ? { root: godotProject.root, resDir: godotProject.resDir } : null,
+    };
+    const inputHash = targetCacheEnabled
+      ? computeTargetInputHash(targetSig, expandTargetInputFilesForCache(target), strict)
+      : "";
+    if (targetCacheEnabled && isTargetCacheValid(cache, target.name, inputHash)) {
+      cachedCount++;
+      process.stdout.write(`[cached:${target.name}] 入力ハッシュ一致のためスキップ (${target.out})\n`);
+      continue;
+    }
+
+    const targetWrittenFiles: string[] = [];
+    const recordWritten = (p: string | undefined): void => {
+      if (p) targetWrittenFiles.push(resolve(p));
+    };
+
     if (target.kind === "rpgmaker-tileset") {
       const res = runRpgMakerTilesetJob({
         name: target.atlas,
@@ -1305,6 +1447,10 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         ...(target.initMzDb ? { initMzDb: true } : {}),
       });
       for (const s of res.sheets) {
+        recordWritten(s.png);
+        recordWritten(s.json);
+        recordWritten(s.simDark);
+        recordWritten(s.simLight);
         process.stdout.write(
           `[rpgmaker-tileset:${target.name}] ${s.sheet} -> ${basename(s.png)} (${s.width}x${s.height}, ${res.tileSize}px, ${s.slots} スロット, seam=${s.seamIssues})\n`,
         );
@@ -1312,6 +1458,8 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           process.stdout.write(`  WARN: ${w}\n`);
         }
       }
+      recordWritten(res.tilesetJsonPath);
+      recordWritten(res.patchedTilesetsJsonPath);
       if (res.patchedTilesetsJsonPath) {
         process.stdout.write(
           `[rpgmaker-tileset:${target.name}] MZ DB 更新 -> ${res.patchedTilesetsJsonPath} (id=${res.patchedTilesetId}, flags=${res.updatedTileFlagCount})\n`,
@@ -1335,6 +1483,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           const mPath = resolve(target.out, target.manifest);
           mkdirSync(dirname(mPath), { recursive: true });
           writeFileSync(mPath, buildManifestJson(tsEntries, "rpgmaker", target.atlas), "utf8");
+          recordWritten(mPath);
         }
         if (target.codegen) {
           const gd = findGodotProject(target.out);
@@ -1348,6 +1497,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
             : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
           mkdirSync(dirname(outCode), { recursive: true });
           writeFileSync(outCode, code, "utf8");
+          recordWritten(outCode);
         }
       }
       if (strict && (res.totalWarnings > 0 || res.totalSeamIssues > 0)) {
@@ -1369,6 +1519,10 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         ...(target.rpgClip ? { clip: target.rpgClip } : {}),
         allVariants: target.allVariants,
       });
+      recordWritten(res.pngPath);
+      recordWritten(res.jsonPath);
+      recordWritten(res.contactDarkPath);
+      recordWritten(res.contactLightPath);
       process.stdout.write(
         `[rpgmaker-characters:${target.name}] ${res.slotCount}/8 体 -> ${basename(res.pngPath)} (${res.width}x${res.height}, cell=${res.cellSize[0]}x${res.cellSize[1]})\n`,
       );
@@ -1391,6 +1545,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           const mPath = resolve(target.out, target.manifest);
           mkdirSync(dirname(mPath), { recursive: true });
           writeFileSync(mPath, buildManifestJson([entry], "rpgmaker", target.atlas), "utf8");
+          recordWritten(mPath);
         }
         if (target.codegen) {
           const gd = findGodotProject(target.out);
@@ -1400,6 +1555,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
             : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
           mkdirSync(dirname(outCode), { recursive: true });
           writeFileSync(outCode, code, "utf8");
+          recordWritten(outCode);
         }
       }
       if (strict && res.warnings.length > 0) {
@@ -1422,6 +1578,10 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         ...(target.rpgClip ? { clip: target.rpgClip } : {}),
         allVariants: target.allVariants,
       });
+      recordWritten(res.pngPath);
+      recordWritten(res.jsonPath);
+      recordWritten(res.contactDarkPath);
+      recordWritten(res.contactLightPath);
       process.stdout.write(
         `[rpgmaker-icons:${target.name}] ${res.iconCount} アイコン -> ${basename(res.pngPath)} (${res.width}x${res.height}, icon=${res.iconSize}px)\n`,
       );
@@ -1444,6 +1604,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           const mPath = resolve(target.out, target.manifest);
           mkdirSync(dirname(mPath), { recursive: true });
           writeFileSync(mPath, buildManifestJson([entry], "rpgmaker", target.atlas), "utf8");
+          recordWritten(mPath);
         }
         if (target.codegen) {
           const gd = findGodotProject(target.out);
@@ -1453,6 +1614,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
             : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
           mkdirSync(dirname(outCode), { recursive: true });
           writeFileSync(outCode, code, "utf8");
+          recordWritten(outCode);
         }
       }
       if (strict && res.warnings.length > 0) {
@@ -1474,6 +1636,10 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         allVariants: target.allVariants,
         ...(target.frame !== undefined ? { frame: target.frame } : {}),
       });
+      recordWritten(res.pngPath);
+      recordWritten(res.jsonPath);
+      recordWritten(res.contactDarkPath);
+      recordWritten(res.contactLightPath);
       process.stdout.write(
         `[rpgmaker-faces:${target.name}] ${res.slotCount}/8 枠 -> ${basename(res.pngPath)} (${res.width}x${res.height}, face=${res.faceSize}px)\n`,
       );
@@ -1496,6 +1662,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           const mPath = resolve(target.out, target.manifest);
           mkdirSync(dirname(mPath), { recursive: true });
           writeFileSync(mPath, buildManifestJson([entry], "rpgmaker", target.atlas), "utf8");
+          recordWritten(mPath);
         }
         if (target.codegen) {
           const gd = findGodotProject(target.out);
@@ -1505,6 +1672,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
             : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
           mkdirSync(dirname(outCode), { recursive: true });
           writeFileSync(outCode, code, "utf8");
+          recordWritten(outCode);
         }
       }
       if (strict && res.warnings.length > 0) {
@@ -1518,6 +1686,10 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         baseDir: config.baseDir,
         configFilePath: config.configPath,
       });
+      recordWritten(res.pngPath);
+      recordWritten(res.jsonPath);
+      recordWritten(res.contactDarkPath);
+      recordWritten(res.contactLightPath);
       process.stdout.write(
         `[rpgmaker-window:${target.name}] ${basename(res.pngPath)} (${res.width}x${res.height}, theme=${res.theme}, contrast=${res.normalTextContrast}:1)\n`,
       );
@@ -1540,6 +1712,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           const mPath = resolve(target.out, target.manifest);
           mkdirSync(dirname(mPath), { recursive: true });
           writeFileSync(mPath, buildManifestJson([entry], "rpgmaker", target.atlas), "utf8");
+          recordWritten(mPath);
         }
         if (target.codegen) {
           const gd = findGodotProject(target.out);
@@ -1549,6 +1722,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
             : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
           mkdirSync(dirname(outCode), { recursive: true });
           writeFileSync(outCode, code, "utf8");
+          recordWritten(outCode);
         }
       }
       if (strict && res.warnings.length > 0) {
@@ -1570,6 +1744,10 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         }
       }
       for (const sh of res.sheets) {
+        recordWritten(sh.pngPath);
+        recordWritten(sh.jsonPath);
+        recordWritten(sh.contactDarkPath);
+        recordWritten(sh.contactLightPath);
         process.stdout.write(
           `[rpgmaker-sv-actor:${target.name}] ${basename(sh.pngPath)} (${sh.width}x${sh.height}, cell=${sh.cellSize[0]}x${sh.cellSize[1]}, explicit=${sh.explicitCount}/18)\n`,
         );
@@ -1593,6 +1771,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           const mPath = resolve(target.out, target.manifest);
           mkdirSync(dirname(mPath), { recursive: true });
           writeFileSync(mPath, buildManifestJson(svEntries, "rpgmaker", target.atlas), "utf8");
+          recordWritten(mPath);
         }
         if (target.codegen) {
           const gd = findGodotProject(target.out);
@@ -1602,6 +1781,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
             : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
           mkdirSync(dirname(outCode), { recursive: true });
           writeFileSync(outCode, code, "utf8");
+          recordWritten(outCode);
         }
       }
       if (strict && res.warnings.length > 0) {
@@ -1623,10 +1803,14 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         strict,
       });
       for (const p of res.pages) {
+        recordWritten(p.pngPath);
+        recordWritten(p.contactDarkPath);
+        recordWritten(p.contactLightPath);
         process.stdout.write(
           `[rpgmaker-weapons:${target.name}] ${basename(p.pngPath)} (${p.width}x${p.height}, ${p.count} 武器)\n`,
         );
       }
+      recordWritten(res.jsonPath);
       for (const w of res.warnings) process.stdout.write(`  WARN: ${w}\n`);
       if (target.manifest || target.codegen) {
         const wEntries: ExportManifestEntry[] = res.pages.map((p) => ({
@@ -1646,6 +1830,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           const mPath = resolve(target.out, target.manifest);
           mkdirSync(dirname(mPath), { recursive: true });
           writeFileSync(mPath, buildManifestJson(wEntries, "rpgmaker", target.atlas), "utf8");
+          recordWritten(mPath);
         }
         if (target.codegen) {
           const gd = findGodotProject(target.out);
@@ -1655,6 +1840,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
             : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
           mkdirSync(dirname(outCode), { recursive: true });
           writeFileSync(outCode, code, "utf8");
+          recordWritten(outCode);
         }
       }
     } else if (target.kind === "rpgmaker-states" || target.kind === "rpgmaker-balloon") {
@@ -1675,6 +1861,10 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         allVariants: target.allVariants,
         strict,
       });
+      recordWritten(res.pngPath);
+      recordWritten(res.jsonPath);
+      recordWritten(res.contactDarkPath);
+      recordWritten(res.contactLightPath);
       process.stdout.write(
         `[${target.kind}:${target.name}] ${basename(res.pngPath)} (${res.width}x${res.height}, cell=${res.cellSize}px, ${res.count}/${res.rows} 行)\n`,
       );
@@ -1697,6 +1887,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           const mPath = resolve(target.out, target.manifest);
           mkdirSync(dirname(mPath), { recursive: true });
           writeFileSync(mPath, buildManifestJson([rowEntry], "rpgmaker", target.atlas), "utf8");
+          recordWritten(mPath);
         }
         if (target.codegen) {
           const gd = findGodotProject(target.out);
@@ -1706,6 +1897,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
             : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
           mkdirSync(dirname(outCode), { recursive: true });
           writeFileSync(outCode, code, "utf8");
+          recordWritten(outCode);
         }
       }
     } else if (target.kind === "rpgmaker-enemies") {
@@ -1725,6 +1917,10 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         allVariants: target.allVariants,
         strict,
       });
+      for (const e of res.enemies) recordWritten(e.pngPath);
+      recordWritten(res.jsonPath);
+      recordWritten(res.contactDarkPath);
+      recordWritten(res.contactLightPath);
       process.stdout.write(
         `[rpgmaker-enemies:${target.name}] ${res.enemies.length} 体 -> ${target.out} (${res.folder})\n`,
       );
@@ -1747,6 +1943,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           const mPath = resolve(target.out, target.manifest);
           mkdirSync(dirname(mPath), { recursive: true });
           writeFileSync(mPath, buildManifestJson(eEntries, "rpgmaker", target.atlas), "utf8");
+          recordWritten(mPath);
         }
         if (target.codegen) {
           const gd = findGodotProject(target.out);
@@ -1756,6 +1953,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
             : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
           mkdirSync(dirname(outCode), { recursive: true });
           writeFileSync(outCode, code, "utf8");
+          recordWritten(outCode);
         }
       }
     } else if (target.kind === "rpgmaker-battleback" && target.battlebackConfig) {
@@ -1767,6 +1965,10 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         configFilePath: config.configPath,
         strict,
       });
+      recordWritten(res.pngPath);
+      recordWritten(res.jsonPath);
+      recordWritten(res.contactDarkPath);
+      recordWritten(res.contactLightPath);
       process.stdout.write(
         `[rpgmaker-battleback:${target.name}] ${basename(res.pngPath)} (${res.width}x${res.height}, ${res.scale}x, fit=${res.fit}, ${res.folder})\n`,
       );
@@ -1789,6 +1991,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
           const mPath = resolve(target.out, target.manifest);
           mkdirSync(dirname(mPath), { recursive: true });
           writeFileSync(mPath, buildManifestJson([bbEntry], "rpgmaker", target.atlas), "utf8");
+          recordWritten(mPath);
         }
         if (target.codegen) {
           const gd = findGodotProject(target.out);
@@ -1798,6 +2001,7 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
             : join(target.out, defaultCodegenFileName(target.codegen, target.atlas));
           mkdirSync(dirname(outCode), { recursive: true });
           writeFileSync(outCode, code, "utf8");
+          recordWritten(outCode);
         }
       }
     } else if (target.kind === "pack") {
@@ -1819,15 +2023,44 @@ function executeBuild(config: BuildConfig, targetFilters: ReadonlySet<string>, s
         ...(target.tileSize ? { rpgTileSize: target.tileSize } : {}),
         ...(target.scale !== undefined ? { rpgScale: target.scale } : {}),
       });
+      for (const wf of res.writtenFiles) recordWritten(wf);
       process.stdout.write(
         `[pack:${target.name}] ${res.assetCount} 素材 -> ${basename(res.atlasPng)} (${res.width}x${res.height}, ${res.uniqueFrames}/${res.totalFrames}F)\n`,
       );
     } else {
       const res = runExportTarget(target, config.baseDir, strict);
+      for (const wf of res.writtenFiles) recordWritten(wf);
       process.stdout.write(`[export:${target.name}] ${res.count} 素材 -> ${target.out} (${target.format})\n`);
     }
+
+    if (targetCacheEnabled && cache) {
+      const outputSet = new Set<string>([...(reservedByTarget.get(target.name) ?? []), ...targetWrittenFiles]);
+      if (mzDbPath && existsSync(mzDbPath)) outputSet.add(resolve(mzDbPath));
+      const hashedOutputs: Record<string, string> = {};
+      let allHashed = true;
+      for (const absOut of [...outputSet].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+        if (normalizeBuildPathKey(absOut) === cacheKey) continue;
+        const h = sha256File(absOut);
+        if (!h) {
+          allHashed = false;
+          break;
+        }
+        hashedOutputs[absOut] = h;
+      }
+      if (allHashed && Object.keys(hashedOutputs).length > 0) {
+        cache.targets[target.name] = { inputHash, outputs: hashedOutputs };
+        cacheDirty = true;
+      }
+    }
   }
-  process.stdout.write(`ビルド完了 (${Date.now() - t0}ms)\n`);
+  } finally {
+    if (cache && (cacheDirty || opts.cleanCache)) {
+      saveBuildCache(cachePath, cache);
+    }
+  }
+  process.stdout.write(
+    `ビルド完了 (${Date.now() - t0}ms${cachedCount > 0 ? `、キャッシュヒット ${cachedCount}/${active.length}` : ""})\n`,
+  );
 }
 
 export async function cmdBuild(args: string[]): Promise<number> {
@@ -1835,21 +2068,36 @@ export async function cmdBuild(args: string[]): Promise<number> {
   const targetFilters = new Set<string>();
   let strict = false;
   let watchMode = false;
+  let noCache = false;
+  let cleanCache = false;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (a === "--target") {
       const t = args[++i];
-      if (t) targetFilters.add(t);
+      if (!t || t.startsWith("-")) {
+        process.stderr.write("ERROR [E_CLI] --target: ターゲット名を指定してください。\n  直し方: --target sprites\n");
+        return 1;
+      }
+      targetFilters.add(t);
     } else if (a === "--strict") strict = true;
     else if (a === "--watch") watchMode = true;
-    else if (!a.startsWith("-")) configPath = a;
+    else if (a === "--no-cache") noCache = true;
+    else if (a === "--clean-cache") cleanCache = true;
+    else if (a.startsWith("-")) {
+      process.stderr.write(
+        `ERROR [E_CLI] build: 未知のオプション "${a}" です。\n  直し方: pxgraph build [pxgraph.config.json] [--target <name>] [--strict] [--watch] [--no-cache] [--clean-cache]\n`,
+      );
+      return 1;
+    } else {
+      configPath = a;
+    }
   }
 
   let config: BuildConfig;
   try {
     config = parseBuildConfig(configPath);
-    executeBuild(config, targetFilters, strict);
+    executeBuild(config, targetFilters, strict, { noCache, cleanCache });
   } catch (err) {
     process.stderr.write(`ERROR [E_BUILD] build: ${err instanceof Error ? err.message : String(err)}\n  直し方: pxgraph.config.json の内容と入力パスを確認する。\n`);
     return 1;
@@ -1895,16 +2143,32 @@ export async function cmdBuild(args: string[]): Promise<number> {
         genFiles.add(normalizeBuildPathKey(join(resolve(t.patchMzProject), "data", "Tilesets.json")));
       }
       const paths = collectTargetInputs(t);
+      const entryFiles: string[] = [];
       for (const inp of paths) {
-        if (existsSync(inp)) {
-          const absInp = resolve(inp);
+        const absInp = resolve(inp);
+        if (existsSync(absInp)) {
           if (statSync(absInp).isDirectory()) {
             collectSubDirs(absInp, dirs);
+            try {
+              entryFiles.push(...expandGraphPaths([absInp]));
+            } catch {
+              // ignore unreadable dir
+            }
           } else {
             inputs.add(normalizeBuildPathKey(absInp));
             dirs.add(dirname(absInp));
+            entryFiles.push(absInp);
           }
+        } else {
+          const parent = nearestExistingDir(absInp);
+          if (parent) dirs.add(parent);
         }
+      }
+      // extends / style / image.load / scene サブグラフ等の推移的依存もすべて監視対象へ登録する
+      for (const dep of collectTransitiveFileDeps(entryFiles)) {
+        inputs.add(normalizeBuildPathKey(dep));
+        const watchDir = nearestExistingDir(dep);
+        if (watchDir) dirs.add(watchDir);
       }
     }
     watchedDirs = dirs;
@@ -1931,6 +2195,7 @@ export async function cmdBuild(args: string[]): Promise<number> {
       lower.endsWith(".balloon.json") ||
       lower.endsWith(".enemies.json") ||
       lower.endsWith(".battleback.json") ||
+      lower === BUILD_CACHE_FILENAME ||
       lower.includes(".pxtmp.") ||
       lower.includes(".sim.contact") ||
       lower.endsWith(".contact.png") ||
@@ -1994,7 +2259,7 @@ export async function cmdBuild(args: string[]): Promise<number> {
       config = parseBuildConfig(configPath);
       computeWatchState(config);
       syncWatchers();
-      executeBuild(config, targetFilters, strict);
+      executeBuild(config, targetFilters, strict, { noCache });
     } catch (err) {
       process.stderr.write(
         `ERROR [E_BUILD] build (--watch): ${err instanceof Error ? err.message : String(err)}\n  直し方: pxgraph.config.json と変更したグラフファイルを確認する。\n`,

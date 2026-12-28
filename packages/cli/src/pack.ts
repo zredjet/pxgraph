@@ -46,7 +46,7 @@ import {
   type UnitySecondaryTex,
 } from "./export";
 import { formatIssues } from "./format";
-import { makeGraphLoader, makeStyleLoader } from "./loaders";
+import { isAssetGraphFile, makeGraphLoader, makeStyleLoader } from "./loaders";
 import { decodePng, encodePng } from "./png";
 import { buildRpgMakerSimContactSheet, runRpgMakerSheetSimulations } from "./rpgmaker";
 
@@ -77,6 +77,7 @@ export interface PackAssetEntry {
   frameWidth: number;
   frameHeight: number;
   fps: number;
+  frameDurations?: readonly number[];
   loop: boolean;
   tile: boolean;
   anchorPx: readonly [number, number];
@@ -105,7 +106,7 @@ export function expandGraphPaths(inputs: readonly string[]): string[] {
       if (entry.isDirectory()) {
         if (entry.name === "node_modules" || entry.name === "out" || entry.name.startsWith(".")) continue;
         walkDir(full);
-      } else if (entry.name.endsWith(".px.json")) {
+      } else if (isAssetGraphFile(entry.name)) {
         addFile(full);
       }
     }
@@ -115,8 +116,15 @@ export function expandGraphPaths(inputs: readonly string[]): string[] {
     if (!existsSync(abs)) {
       throw new Error(`入力パス "${input}" が見つかりません。`);
     }
-    if (statSync(abs).isDirectory()) walkDir(abs);
-    else addFile(abs);
+    if (statSync(abs).isDirectory()) {
+      walkDir(abs);
+    } else {
+      const base = basename(abs);
+      if (base.endsWith(".scene.px.json") || base.endsWith(".wardrobe.px.json")) {
+        throw new Error(`"${input}" はシーン／着せ替え定義ファイルです。単体アセットグラフ（*.px.json）を指定してください。`);
+      }
+      addFile(abs);
+    }
   }
   return out;
 }
@@ -287,8 +295,24 @@ function renderOneEntry(
       } else {
         for (const f of r.frames) speculars.push(new PixelBuffer(f.width, f.height));
       }
-      clips.push({ name: cName, from, to: frames.length - 1, fps: cDef.fps, loop: cDef.loop });
+      clips.push({
+        name: cName,
+        from,
+        to: frames.length - 1,
+        fps: cDef.fps,
+        loop: cDef.loop,
+        ...(c.graph.canvas.frameDurations ? { frameDurations: c.graph.canvas.frameDurations } : {}),
+      });
     }
+
+    const anyClipDur = clips.some((cl) => cl.frameDurations !== undefined);
+    const flatDurations = anyClipDur
+      ? clips.flatMap((cl) => {
+          const count = cl.to - cl.from + 1;
+          const fallbackMs = Math.max(10, Math.round(1000 / Math.max(1, cl.fps)));
+          return Array.from({ length: count }, (_, idx) => cl.frameDurations?.[idx] ?? fallbackMs);
+        })
+      : undefined;
 
     return {
       name: entryName,
@@ -296,6 +320,7 @@ function renderOneEntry(
       frameWidth: probe.graph.canvas.width,
       frameHeight: probe.graph.canvas.height,
       fps: probe.graph.canvas.fps,
+      ...(flatDurations ? { frameDurations: flatDurations } : {}),
       loop: probe.graph.canvas.loop,
       tile: probe.graph.canvas.tile,
       anchorPx: probe.graph.canvas.anchor,
@@ -329,6 +354,7 @@ function renderOneEntry(
     frameWidth: g.canvas.width,
     frameHeight: g.canvas.height,
     fps: g.canvas.fps,
+    ...(g.canvas.frameDurations ? { frameDurations: g.canvas.frameDurations } : {}),
     loop: g.canvas.loop,
     tile: g.canvas.tile,
     anchorPx: g.canvas.anchor,
@@ -346,6 +372,7 @@ export interface PackSummary {
   emissivePng?: string;
   specularPng?: string;
   dataFile: string;
+  writtenFiles: string[];
   width: number;
   height: number;
   assetCount: number;
@@ -490,10 +517,17 @@ export function runPack(options: PackRunOptions): PackSummary {
       };
     });
 
+    const rpgWrittenFiles: string[] = [
+      resolve(pngPath),
+      resolve(jsonPath),
+      resolve(join(options.outDir, simDarkName)),
+      resolve(join(options.outDir, simLightName)),
+    ];
     if (options.manifest) {
       const mPath = resolve(options.outDir, options.manifest);
       mkdirSync(dirname(mPath), { recursive: true });
       writeFileSync(mPath, buildManifestJson(manifestEntries, "rpgmaker", options.atlasName), "utf8");
+      rpgWrittenFiles.push(mPath);
     }
 
     if (options.codegen) {
@@ -508,11 +542,13 @@ export function runPack(options: PackRunOptions): PackSummary {
         : join(options.outDir, defaultCodegenFileName(options.codegen, options.atlasName));
       mkdirSync(dirname(outCode), { recursive: true });
       writeFileSync(outCode, code, "utf8");
+      rpgWrittenFiles.push(resolve(outCode));
     }
 
     return {
       atlasPng: pngPath,
       dataFile: jsonPath,
+      writtenFiles: rpgWrittenFiles,
       width: sheetRes.buffer.width,
       height: sheetRes.buffer.height,
       assetCount: assets.length,
@@ -607,10 +643,12 @@ export function runPack(options: PackRunOptions): PackSummary {
   }
 
   mkdirSync(options.outDir, { recursive: true });
+  const writtenFiles: string[] = [];
   const atlasPngName = `${options.atlasName}.png`;
   const atlasPngPath = join(options.outDir, atlasPngName);
   const pngBytes = encodePng(atlasBuf.width, atlasBuf.height, atlasBuf.rgba);
   writeFileSync(atlasPngPath, pngBytes);
+  writtenFiles.push(resolve(atlasPngPath));
 
   let normalPngName: string | undefined;
   let normalPngPath: string | undefined;
@@ -620,6 +658,7 @@ export function runPack(options: PackRunOptions): PackSummary {
     normalPngPath = join(options.outDir, normalPngName);
     normalBytes = encodePng(normalBuf.width, normalBuf.height, normalBuf.rgba);
     writeFileSync(normalPngPath, normalBytes);
+    writtenFiles.push(resolve(normalPngPath));
   }
   let emissivePngName: string | undefined;
   let emissivePngPath: string | undefined;
@@ -629,6 +668,7 @@ export function runPack(options: PackRunOptions): PackSummary {
     emissivePngPath = join(options.outDir, emissivePngName);
     emissiveBytes = encodePng(emissiveBuf.width, emissiveBuf.height, emissiveBuf.rgba);
     writeFileSync(emissivePngPath, emissiveBytes);
+    writtenFiles.push(resolve(emissivePngPath));
   }
   let specularPngName: string | undefined;
   let specularPngPath: string | undefined;
@@ -638,6 +678,7 @@ export function runPack(options: PackRunOptions): PackSummary {
     specularPngPath = join(options.outDir, specularPngName);
     specularBytes = encodePng(specularBuf.width, specularBuf.height, specularBuf.rgba);
     writeFileSync(specularPngPath, specularBytes);
+    writtenFiles.push(resolve(specularPngPath));
   }
   const auxMaps: ExportAuxMaps | undefined =
     emissivePngName || specularPngName
@@ -681,6 +722,7 @@ export function runPack(options: PackRunOptions): PackSummary {
           to: assetStart + c.to,
           fps: c.fps,
           loop: c.loop,
+          ...(c.frameDurations ? { frameDurations: c.frameDurations } : {}),
         });
       }
     } else {
@@ -690,6 +732,7 @@ export function runPack(options: PackRunOptions): PackSummary {
         to: assetStart + refs.length - 1,
         fps: a.fps,
         loop: a.loop,
+        ...(a.frameDurations ? { frameDurations: a.frameDurations } : {}),
       });
     }
 
@@ -705,6 +748,7 @@ export function runPack(options: PackRunOptions): PackSummary {
       frameSize: [a.frameWidth, a.frameHeight],
       frames: refs.length,
       fps: a.fps,
+      ...(a.frameDurations && a.frameDurations.length === refs.length ? { frameDurations: a.frameDurations } : {}),
       loop: a.loop,
       tile: a.tile,
       anchor: [a.anchorPx[0], a.anchorPx[1]],
@@ -716,6 +760,7 @@ export function runPack(options: PackRunOptions): PackSummary {
               to: c.to,
               fps: c.fps,
               loop: c.loop,
+              ...(c.frameDurations ? { frameDurations: c.frameDurations } : {}),
             })),
           }
         : {}),
@@ -733,6 +778,14 @@ export function runPack(options: PackRunOptions): PackSummary {
     });
   });
 
+  const anyCombinedDurations = assets.some((a) => a.frameDurations !== undefined || a.clips?.some((c) => c.frameDurations !== undefined));
+  const combinedDurations = anyCombinedDurations
+    ? assets.flatMap((a) => {
+        const fallbackMs = Math.max(10, Math.round(1000 / Math.max(1, a.fps)));
+        return Array.from({ length: a.frames.length }, (_, idx) => a.frameDurations?.[idx] ?? fallbackMs);
+      })
+    : undefined;
+
   const combinedSheet: ExportAssetSheet = {
     name: options.atlasName,
     source: `${assets.length} graphs`,
@@ -746,6 +799,7 @@ export function runPack(options: PackRunOptions): PackSummary {
     frameHeight: assets[0]!.frameHeight,
     scale: 1,
     fps: assets[0]!.fps,
+    ...(combinedDurations && combinedDurations.length === allRects.length ? { frameDurations: combinedDurations } : {}),
     loop: true,
     tile: false,
     anchorPx: [Math.floor(assets[0]!.frameWidth / 2), Math.floor(assets[0]!.frameHeight / 2)],
@@ -770,17 +824,25 @@ export function runPack(options: PackRunOptions): PackSummary {
     const secondary: UnitySecondaryTex[] = [];
     if (normalPngName) {
       secondary.push({ shaderProp: "_NormalMap", fileName: normalPngName, guid: unityGuid(normalPngName) });
-      writeFileSync(join(options.outDir, `${normalPngName}.meta`), buildUnityAuxiliaryMeta(normalPngName, "normal"), "utf8");
+      const nmMeta = join(options.outDir, `${normalPngName}.meta`);
+      writeFileSync(nmMeta, buildUnityAuxiliaryMeta(normalPngName, "normal"), "utf8");
+      writtenFiles.push(resolve(nmMeta));
     }
     if (emissivePngName) {
       secondary.push({ shaderProp: "_EmissionMap", fileName: emissivePngName, guid: unityGuid(emissivePngName) });
-      writeFileSync(join(options.outDir, `${emissivePngName}.meta`), buildUnityAuxiliaryMeta(emissivePngName, "emissive"), "utf8");
+      const emMeta = join(options.outDir, `${emissivePngName}.meta`);
+      writeFileSync(emMeta, buildUnityAuxiliaryMeta(emissivePngName, "emissive"), "utf8");
+      writtenFiles.push(resolve(emMeta));
     }
     if (specularPngName) {
       secondary.push({ shaderProp: "_MaskTex", fileName: specularPngName, guid: unityGuid(specularPngName) });
-      writeFileSync(join(options.outDir, `${specularPngName}.meta`), buildUnityAuxiliaryMeta(specularPngName, "specular"), "utf8");
+      const spMeta = join(options.outDir, `${specularPngName}.meta`);
+      writeFileSync(spMeta, buildUnityAuxiliaryMeta(specularPngName, "specular"), "utf8");
+      writtenFiles.push(resolve(spMeta));
     }
-    writeFileSync(join(options.outDir, `${atlasPngName}.meta`), buildUnityTextureMeta(combinedSheet, atlasPngName, secondary), "utf8");
+    const mainMeta = join(options.outDir, `${atlasPngName}.meta`);
+    writeFileSync(mainMeta, buildUnityTextureMeta(combinedSheet, atlasPngName, secondary), "utf8");
+    writtenFiles.push(resolve(mainMeta));
     writeFileSync(dataPath, buildUnityJson(combinedSheet, atlasPngName, secondary), "utf8");
   } else {
     // sheet メガアトラス JSON
@@ -794,16 +856,19 @@ export function runPack(options: PackRunOptions): PackSummary {
       deduped: options.dedupe,
       totalFrames,
       uniqueFrames: uniqueSlices.length,
+      ...(combinedDurations && combinedDurations.length === allRects.length ? { frameDurations: combinedDurations } : {}),
       frames: Object.fromEntries(allFrameNames.map((fn, idx) => [fn, allRects[idx]])),
       assets: manifestEntries,
     };
     writeFileSync(dataPath, JSON.stringify(sheetDoc, null, 2) + "\n", "utf8");
   }
+  writtenFiles.push(resolve(dataPath));
 
   if (options.manifest) {
     const mPath = resolve(options.outDir, options.manifest);
     mkdirSync(dirname(mPath), { recursive: true });
     writeFileSync(mPath, buildManifestJson(manifestEntries, options.format, options.atlasName), "utf8");
+    writtenFiles.push(mPath);
   }
 
   if (options.codegen) {
@@ -818,6 +883,7 @@ export function runPack(options: PackRunOptions): PackSummary {
       : join(options.outDir, defaultCodegenFileName(options.codegen, options.atlasName));
     mkdirSync(dirname(outCode), { recursive: true });
     writeFileSync(outCode, code, "utf8");
+    writtenFiles.push(resolve(outCode));
   }
 
   return {
@@ -826,6 +892,7 @@ export function runPack(options: PackRunOptions): PackSummary {
     ...(emissivePngPath ? { emissivePng: emissivePngPath } : {}),
     ...(specularPngPath ? { specularPng: specularPngPath } : {}),
     dataFile: dataPath,
+    writtenFiles,
     width: packed.width,
     height: packed.height,
     assetCount: assets.length,

@@ -31,6 +31,7 @@ import {
   type CompiledClipDef,
   type CompiledColorMapEntry,
   type CompiledEventDef,
+  type CompiledGroupDef,
   type CompiledHitboxDef,
   type CompiledLayerSpec,
   type CompiledLegendEntry,
@@ -77,7 +78,8 @@ import { ALL_NODES, NODE_MAP } from "../nodes/registry";
 
 const IDENT_RE = /^[a-z][a-zA-Z0-9_]*$/;
 const VARIANT_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
-const TOP_KEYS = new Set(["version", "description", "extends", "style", "look", "motion", "directions", "events", "locales", "parallax", "canvas", "palette", "params", "vars", "rig", "slots", "sockets", "hitboxes", "variants", "clips", "parts", "nodes", "layout"]);
+const TOP_KEYS = new Set(["version", "description", "extends", "style", "look", "motion", "directions", "events", "locales", "parallax", "canvas", "palette", "params", "vars", "rig", "slots", "sockets", "hitboxes", "variants", "clips", "parts", "groups", "nodes", "layout"]);
+const GROUP_KEYS = new Set(["label", "color", "nodes", "collapsed"]);
 const PARALLAX_KEYS = new Set(["node", "name", "speed"]);
 const RIG_BONE_KEYS = new Set(["parent", "offset", "angle", "pivot", "ik", "spring"]);
 const RIG_IK_KEYS = new Set(["target", "len1", "len2", "bend"]);
@@ -93,8 +95,8 @@ const VOXEL_SHAPE_KEYS = new Set(["kind", "pos", "size", "rot", "ramp", "color",
 const SDF_KINDS = new Set<SdfPrimitiveKind>(["circle", "box", "roundedBox", "capsule", "polygon", "ring", "star", "crescent"]);
 const SDF_OPS = new Set<SdfOp>(["union", "smoothUnion", "subtract", "smoothSubtract", "intersect"]);
 const SDF_SHAPE_KEYS = new Set(["kind", "op", "smoothK", "pos", "to", "size", "r", "r2", "angle", "points", "spikes", "cutOffset", "onion", "ramp"]);
-const CLIP_KEYS = new Set(["description", "frames", "fps", "loop", "anchor", "params", "motion", "events"]);
-const CANVAS_KEYS = new Set(["size", "frames", "fps", "loop", "tile", "anchor", "allowSemiAlpha"]);
+const CLIP_KEYS = new Set(["description", "frames", "fps", "frameDurations", "loop", "anchor", "params", "motion", "events"]);
+const CANVAS_KEYS = new Set(["size", "frames", "fps", "frameDurations", "loop", "tile", "anchor", "allowSemiAlpha"]);
 const PARAM_LONG_KEYS = new Set(["type", "value", "min", "max", "label"]);
 const PARAM_TYPES: readonly ParamType[] = ["int", "number", "bool", "vec2", "color"];
 const LAYER_MODES = new Set<LayerBlendMode>(LAYER_BLEND_MODES);
@@ -474,11 +476,46 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       }
     }
 
+    let frameDurations: number[] | undefined;
+    if (c.frameDurations !== undefined) {
+      if (!Array.isArray(c.frameDurations) || c.frameDurations.length !== frames) {
+        error(
+          "E_CANVAS",
+          "canvas.frameDurations",
+          `"canvas.frameDurations" は frames (${frames}) と同じ長さの正の整数配列（ms）で書きます。`,
+          `例: "frameDurations": [${Array.from({ length: Math.min(frames, 4) }, () => 100).join(", ")}${frames > 4 ? ", ..." : ""}]`,
+        );
+      } else {
+        const parsedDurs: number[] = [];
+        let ok = true;
+        for (let fi = 0; fi < c.frameDurations.length; fi++) {
+          const d = c.frameDurations[fi];
+          if (typeof d !== "number" || !Number.isInteger(d) || d < 10 || d > 60000) {
+            error("E_CANVAS", `canvas.frameDurations[${fi}]`, `frameDurations[${fi}] は 10〜60000 の整数（ms）で書きます。`);
+            ok = false;
+          } else {
+            parsedDurs.push(d);
+          }
+        }
+        if (ok) frameDurations = parsedDurs;
+      }
+    }
+
     if (width * frames > 4096 && Math.ceil(Math.sqrt(frames)) * Math.max(width, height) > 4096) {
       error("E_CANVAS", "canvas", `サイズ ${width}×${height}、${frames} フレームはスプライトシート上限（4096px）を超えます。`, "サイズまたはフレーム数を減らす。");
     }
 
-    canvas = { width, height, frames, fps, loop, tile, anchor, allowSemiAlpha };
+    canvas = {
+      width,
+      height,
+      frames,
+      fps,
+      ...(frameDurations ? { frameDurations } : {}),
+      loop,
+      tile,
+      anchor,
+      allowSemiAlpha,
+    };
   }
 
   // params（共有スタイル style.params をベースにし、グラフ固有 params で上書き）
@@ -670,6 +707,29 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
             error("E_CLIP", `${cPath}.fps`, "clips.*.fps は 1〜60 の数値で書きます。");
           } else cFps = rawC.fps;
         }
+        let cFrameDurations: number[] | undefined;
+        if (rawC.frameDurations !== undefined) {
+          if (!Array.isArray(rawC.frameDurations) || rawC.frameDurations.length !== cFrames) {
+            error(
+              "E_CLIP",
+              `${cPath}.frameDurations`,
+              `clips.${cName}.frameDurations はフレーム数 (${cFrames}) と同じ長さの正の整数配列（ms）で書きます。`,
+            );
+          } else {
+            const parsedDurs: number[] = [];
+            let ok = true;
+            for (let fi = 0; fi < rawC.frameDurations.length; fi++) {
+              const d = rawC.frameDurations[fi];
+              if (typeof d !== "number" || !Number.isInteger(d) || d < 10 || d > 60000) {
+                error("E_CLIP", `${cPath}.frameDurations[${fi}]`, `frameDurations[${fi}] は 10〜60000 の整数（ms）で書きます。`);
+                ok = false;
+              } else {
+                parsedDurs.push(d);
+              }
+            }
+            if (ok) cFrameDurations = parsedDurs;
+          }
+        }
         let cLoop = canvas.loop;
         if (rawC.loop !== undefined) {
           if (typeof rawC.loop !== "boolean") {
@@ -727,6 +787,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
           ...(cDesc ? { description: cDesc } : {}),
           frames: cFrames,
           fps: cFps,
+          ...(cFrameDurations ? { frameDurations: cFrameDurations } : {}),
           loop: cLoop,
           ...(cAnchor ? { anchor: cAnchor } : {}),
           ...(cMotion ? { motion: cMotion } : {}),
@@ -760,12 +821,19 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       activeClip = clipDef.name;
       activeClipMotion = clipDef.motion;
       activeClipEvents = clipDef.events;
+      const nextFrameDurations =
+        clipDef.frameDurations ??
+        (canvas.frameDurations && canvas.frameDurations.length === clipDef.frames ? canvas.frameDurations : undefined);
       canvas = {
-        ...canvas,
+        width: canvas.width,
+        height: canvas.height,
         frames: clipDef.frames,
         fps: clipDef.fps,
+        ...(nextFrameDurations ? { frameDurations: nextFrameDurations } : {}),
         loop: clipDef.loop,
-        ...(clipDef.anchor ? { anchor: clipDef.anchor } : {}),
+        tile: canvas.tile,
+        anchor: clipDef.anchor ?? canvas.anchor,
+        allowSemiAlpha: canvas.allowSemiAlpha,
       };
       const cp = clipParsedParams.get(clipDef.name);
       if (cp) {
@@ -1225,7 +1293,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
     return { issues };
   }
 
-  const { parts, partInstances, expandedNodes: rawNodes, expandedNodeIds } = parseAndExpandParts(
+  const { parts, partInstances, expandedNodes: rawNodes, expandedNodeIds, partBypassTargets } = parseAndExpandParts(
     rootVal.parts,
     rootVal.nodes,
     error,
@@ -1273,7 +1341,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       }
     }
 
-    const allowedKeys = new Set(["type", "comment", ...Object.keys(def.inputs), ...Object.keys(def.params)]);
+    const allowedKeys = new Set(["type", "comment", "disabled", ...Object.keys(def.inputs), ...Object.keys(def.params)]);
     for (const key of Object.keys(rawNode)) {
       if (!allowedKeys.has(key)) {
         const cand = suggest(key, allowedKeys);
@@ -1292,6 +1360,17 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
         error("E_TYPE", `${nodePath}.comment`, "comment は文字列で書きます。");
       } else {
         comment = rawNode.comment;
+      }
+    }
+
+    let disabled: boolean | undefined;
+    if (rawNode.disabled !== undefined) {
+      if (typeof rawNode.disabled !== "boolean") {
+        error("E_TYPE", `${nodePath}.disabled`, "disabled は真偽値（true / false）で書きます。");
+      } else if (rawNode.disabled && def.type.startsWith("output.")) {
+        error("E_OUTPUT", `${nodePath}.disabled`, `出力ノード "${nodeId}" (${def.type}) は disabled にできません。`, "disabled を外すか false にする。");
+      } else if (rawNode.disabled) {
+        disabled = true;
       }
     }
 
@@ -1400,10 +1479,14 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       }
     }
 
+    const hasBypass = partBypassTargets.has(nodeId);
+    const bypassTo = hasBypass ? partBypassTargets.get(nodeId) : undefined;
     compiledNodes.set(nodeId, {
       id: nodeId,
       type: def.type,
       comment,
+      ...(disabled ? { disabled: true } : {}),
+      ...(hasBypass ? { bypassTo } : {}),
       inputs,
       layers: compiledLayers,
       params: paramResolvers,
@@ -1435,6 +1518,9 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
     const deps = [...node.inputs.values()];
     if (node.layers) {
       for (const l of node.layers) deps.push(l.in);
+    }
+    if (typeof node.bypassTo === "string" && !deps.includes(node.bypassTo)) {
+      deps.push(node.bypassTo);
     }
     return deps;
   };
@@ -1728,6 +1814,73 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
     }
   }
 
+  // Phase 34: トップレベル groups（視覚グルーピング・折りたたみ・Mermaid subgraph）
+  const groups = new Map<string, CompiledGroupDef>();
+  const rawTopNodeIds = new Set(Object.keys(rootVal.nodes));
+  if (rootVal.groups !== undefined) {
+    if (!isObj(rootVal.groups)) {
+      error("E_GROUP", "groups", '"groups" は { "body": { "label": "胴体", "nodes": ["torso", "cape"] } } のオブジェクトで書きます。');
+    } else {
+      for (const [gId, rawG] of Object.entries(rootVal.groups)) {
+        const gPath = `groups.${gId}`;
+        if (!IDENT_RE.test(gId)) {
+          error("E_GROUP", gPath, `グループ ID "${gId}" が命名規則に合いません。`, "英小文字で始まり英数字と _ だけの ID にする。");
+          continue;
+        }
+        if (!isObj(rawG)) {
+          error("E_GROUP", gPath, `groups.${gId} はオブジェクトで書きます。`);
+          continue;
+        }
+        for (const k of Object.keys(rawG)) {
+          if (!GROUP_KEYS.has(k)) {
+            const cand = suggest(k, GROUP_KEYS);
+            error("E_UNKNOWN_KEY", `${gPath}.${k}`, `groups.${gId} に未知のキー "${k}" があります。`, cand ? `"${cand}" の打ち間違いですか？` : `使えるキー: ${[...GROUP_KEYS].join(", ")}`);
+          }
+        }
+        if (typeof rawG.label !== "string" || rawG.label.trim() === "") {
+          error("E_GROUP", `${gPath}.label`, `groups.${gId}.label は空でない文字列で書きます。`);
+          continue;
+        }
+        let color: string | undefined;
+        if (rawG.color !== undefined) {
+          if (typeof rawG.color !== "string" || !parseHexColor(rawG.color)) {
+            error("E_GROUP", `${gPath}.color`, `groups.${gId}.color は "#rrggbb" 等の有効な色文字列で書きます。`);
+          } else {
+            color = rawG.color;
+          }
+        }
+        let collapsed: boolean | undefined;
+        if (rawG.collapsed !== undefined) {
+          if (typeof rawG.collapsed !== "boolean") {
+            error("E_GROUP", `${gPath}.collapsed`, `groups.${gId}.collapsed は真偽値（true / false）で書きます。`);
+          } else if (rawG.collapsed) {
+            collapsed = true;
+          }
+        }
+        if (!Array.isArray(rawG.nodes) || !rawG.nodes.every((n) => typeof n === "string")) {
+          error("E_GROUP", `${gPath}.nodes`, `groups.${gId}.nodes はノード ID（文字列）の配列で書きます。`);
+          continue;
+        }
+        const gNodes: string[] = [];
+        for (let ni = 0; ni < rawG.nodes.length; ni++) {
+          const nid = rawG.nodes[ni] as string;
+          if (!rawTopNodeIds.has(nid) && !nodeIds.has(nid)) {
+            warn("W_GROUP_NODE", `${gPath}.nodes[${ni}]`, `グループ "${gId}" が存在しないノード "${nid}" を参照しています。`, "`pxgraph clean --write` で孤立参照を掃除できます。");
+          } else if (!gNodes.includes(nid)) {
+            gNodes.push(nid);
+          }
+        }
+        groups.set(gId, {
+          id: gId,
+          label: rawG.label,
+          ...(color ? { color } : {}),
+          nodes: gNodes,
+          ...(collapsed ? { collapsed: true } : {}),
+        });
+      }
+    }
+  }
+
   const hasErrorsSoFar = issues.some((i) => i.severity === "error");
   if (!hasErrorsSoFar) {
     const solvedCtxs = buildAllFrameContexts(canvas, paramValues, palette, vars, varOrder, rig, rigOrder, activeMotion);
@@ -1829,6 +1982,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
       ...(activeClip ? { activeClip } : {}),
       variants,
       ...(activeVariant ? { activeVariant } : {}),
+      ...(groups.size > 0 ? { groups } : {}),
       nodes: compiledNodes,
       order,
       outputs: outputNodes,

@@ -12,6 +12,7 @@ export * from "./graph/extends";
 export * from "./graph/motions";
 export * from "./graph/rig";
 export * from "./graph/compile";
+export * from "./graph/lint";
 export * from "./scene/types";
 export * from "./scene/autotileResolve";
 export * from "./scene/lighting";

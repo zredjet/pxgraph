@@ -1,6 +1,7 @@
 // グラフファイルへの純粋な CST 編集操作（SPEC 14.1）。
 // すべての関数は `text -> text` の純粋関数で、変更しない行は 1 バイトも変えない。
 
+import { parseHexColor } from "../graph/color";
 import type { JsonObject, JsonValue, LayerBlendMode } from "../graph/types";
 import type { NodeDef } from "../nodes/define";
 import { NODE_MAP } from "../nodes/registry";
@@ -31,10 +32,14 @@ export class EditError extends Error {
 }
 
 const IDENT = /^[a-z][a-zA-Z0-9_]*$/;
-const TOP_ORDER = ["version", "description", "canvas", "palette", "params", "vars", "variants", "clips", "parts", "nodes", "layout"];
-const CANVAS_ORDER = ["size", "frames", "fps", "loop", "tile", "anchor", "allowSemiAlpha"];
+const VARIANT_IDENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
+const TOP_ORDER = ["version", "description", "extends", "style", "look", "motion", "directions", "events", "locales", "parallax", "canvas", "palette", "params", "vars", "rig", "slots", "sockets", "hitboxes", "variants", "clips", "parts", "groups", "nodes", "layout"];
+const CANVAS_ORDER = ["size", "frames", "fps", "frameDurations", "loop", "tile", "anchor", "allowSemiAlpha"];
 const PARAM_ORDER = ["type", "value", "min", "max", "label"];
 const LAYER_ORDER = ["in", "mode", "offset", "visible"];
+const GROUP_ORDER = ["label", "color", "nodes", "collapsed"];
+const PART_PREFIX = "part.";
+const RESERVED_PART_INPUT = new Set(["type", "comment", "disabled"]);
 
 type TextEdit = { start: number; end: number; insert: string };
 
@@ -70,6 +75,22 @@ function defOf(text: string, node: CstObject): NodeDef | undefined {
   return type === undefined ? undefined : NODE_MAP.get(type);
 }
 
+function nodeInputKeys(text: string, node: CstObject): string[] {
+  const type = stringAt(text, findMember(node, "type")?.value);
+  if (type?.startsWith(PART_PREFIX)) {
+    return partDeclaredInputs(text, type.slice(PART_PREFIX.length));
+  }
+  return Object.keys(defOf(text, node)?.inputs ?? {});
+}
+
+function nodeKeyOrderFor(text: string, node: CstObject): string[] {
+  const type = stringAt(text, findMember(node, "type")?.value);
+  if (type?.startsWith(PART_PREFIX)) {
+    return ["type", ...partDeclaredInputs(text, type.slice(PART_PREFIX.length)), "disabled", "comment"];
+  }
+  return nodeKeyOrder(defOf(text, node));
+}
+
 function isOutputType(type: string | undefined): boolean {
   return type !== undefined && type.startsWith("output.");
 }
@@ -85,7 +106,7 @@ function insertIndex(object: CstObject, order: readonly string[], key: string): 
 }
 
 function nodeKeyOrder(def: NodeDef | undefined): string[] {
-  return ["type", ...Object.keys(def?.inputs ?? {}), ...Object.keys(def?.params ?? {}), "comment"];
+  return ["type", ...Object.keys(def?.inputs ?? {}), ...Object.keys(def?.params ?? {}), "disabled", "comment"];
 }
 
 function setMember(
@@ -135,11 +156,10 @@ function freshNodeId(type: string, used: CstObject, baseOverride?: string): stri
   }
 }
 
-/** ノードが直接依存しているノード ID（inputs + composite.layers）。 */
+/** ノードが直接依存しているノード ID（inputs + part.* 宣言入力 + composite.layers）。 */
 export function nodeDependencies(text: string, node: CstObject): string[] {
   const deps: string[] = [];
-  const def = defOf(text, node);
-  for (const input of Object.keys(def?.inputs ?? {})) {
+  for (const input of nodeInputKeys(text, node)) {
     const src = stringAt(text, findMember(node, input)?.value);
     if (src !== undefined) deps.push(src);
   }
@@ -193,6 +213,7 @@ export function setNodeValue(text: string, nodeId: string, key: string, value: J
   const def = defOf(text, node);
   const known =
     key === "comment" ||
+    key === "disabled" ||
     def === undefined ||
     Object.hasOwn(def.inputs, key) ||
     Object.hasOwn(def.params, key);
@@ -202,14 +223,15 @@ export function setNodeValue(text: string, nodeId: string, key: string, value: J
   return setMember(text, node, nodeKeyOrder(def), key, value);
 }
 
-/** 入力をつなぐ。sourceId が null ならつなぎを外す。 */
+/** 入力をつなぐ。sourceId が null ならつなぎを外す。`part.*` ノードの宣言入力にも対応する。 */
 export function connectInput(text: string, nodeId: string, input: string, sourceId: string | null): string {
   const node = nodeMember(text, nodeId).value;
-  const def = defOf(text, node);
-  if (!def || !Object.hasOwn(def.inputs, input)) {
+  const inputKeys = nodeInputKeys(text, node);
+  if (!inputKeys.includes(input)) {
     throw new EditError("E_EDIT_TARGET", `ノード "${nodeId}" に "${input}" という入力はありません。`);
   }
-  if (sourceId === null) return setMember(text, node, nodeKeyOrder(def), input, undefined);
+  const order = nodeKeyOrderFor(text, node);
+  if (sourceId === null) return setMember(text, node, order, input, undefined);
   const source = nodeMember(text, sourceId).value;
   if (isOutputType(stringAt(text, findMember(source, "type")?.value))) {
     throw new EditError("E_EDIT_TARGET", `"${sourceId}" は出力ノードなので他の入力にはつなげません。`);
@@ -217,7 +239,7 @@ export function connectInput(text: string, nodeId: string, input: string, source
   if (dependsOn(text, sourceId, nodeId)) {
     throw new EditError("E_EDIT_CYCLE", `"${sourceId}" を "${nodeId}" の ${input} につなぐと循環になります。`);
   }
-  return setMember(text, node, nodeKeyOrder(def), input, sourceId);
+  return setMember(text, node, order, input, sourceId);
 }
 
 /** `composite.layers` の layers 配列にレイヤーを 1 つ追加する。 */
@@ -350,8 +372,8 @@ export function addNode(text: string, type: string, options: AddNodeOptions = {}
   return { text: insertMember(text, all, id, node, { index, multiline: true }), id };
 }
 
-/** ノードを消す。参照していた inputs・composite.layers・layout も掃除する。 */
-export function removeNode(text: string, nodeId: string): string {
+/** ノードを消す。参照していた inputs・part.* 入力・composite.layers・layout・groups も掃除する。 */
+export function removeNode(text: string, nodeId: string, options?: { preserveGroups?: boolean }): string {
   const all = nodesObject(text);
   const idx = all.members.findLastIndex((member) => member.key === nodeId);
   if (idx < 0) throw new EditError("E_EDIT_TARGET", `ノード "${nodeId}" がありません。`);
@@ -361,8 +383,7 @@ export function removeNode(text: string, nodeId: string): string {
     let changed = false;
     for (const member of nodesObject(result).members) {
       if (member.value.kind !== "object") continue;
-      const def = defOf(result, member.value);
-      const input = Object.keys(def?.inputs ?? {}).find(
+      const input = nodeInputKeys(result, member.value).find(
         (name) => stringAt(result, findMember(member.value, name)?.value) === nodeId,
       );
       if (input !== undefined) {
@@ -386,10 +407,34 @@ export function removeNode(text: string, nodeId: string): string {
     }
     if (!changed) break;
   }
-  return removeLayoutEntry(result, nodeId);
+  result = removeLayoutEntry(result, nodeId);
+
+  if (options?.preserveGroups !== true) {
+    const groupsSec = section(result, "groups");
+    if (groupsSec) {
+      const groupIds = groupsSec.members.map((m) => m.key);
+      for (const gid of groupIds) {
+        const curGroups = section(result, "groups");
+        const gm = findMember(curGroups, gid);
+        if (!gm || gm.value.kind !== "object") continue;
+        const gNodesVal = findMember(gm.value, "nodes")?.value;
+        if (gNodesVal?.kind !== "array") continue;
+        const rawList = valueOf(result, gNodesVal);
+        if (!Array.isArray(rawList)) continue;
+        const kept = rawList.filter((n): n is string => typeof n === "string" && n !== nodeId);
+        if (kept.length === rawList.length) continue;
+        if (kept.length === 0) {
+          result = removeGroup(result, gid);
+        } else {
+          result = setMember(result, gm.value, GROUP_ORDER, "nodes", kept);
+        }
+      }
+    }
+  }
+  return result;
 }
 
-/** ノード ID を変える。inputs・composite.layers・layout の参照もまとめて変える。 */
+/** ノード ID を変える。inputs・part.* 入力・composite.layers・layout・groups・slots・hitboxes・parallax の参照もまとめて変える。 */
 export function renameNode(text: string, oldId: string, newId: string): string {
   if (oldId === newId) return text;
   const all = nodesObject(text);
@@ -399,8 +444,7 @@ export function renameNode(text: string, oldId: string, newId: string): string {
   const edits: TextEdit[] = [{ start: target.keyStart, end: target.keyEnd, insert: JSON.stringify(newId) }];
   for (const member of all.members) {
     if (member.value.kind !== "object") continue;
-    const def = defOf(text, member.value);
-    for (const input of Object.keys(def?.inputs ?? {})) {
+    for (const input of nodeInputKeys(text, member.value)) {
       const source = findMember(member.value, input)?.value;
       if (source && stringAt(text, source) === oldId) {
         edits.push({ start: source.start, end: source.end, insert: JSON.stringify(newId) });
@@ -422,6 +466,55 @@ export function renameNode(text: string, oldId: string, newId: string): string {
   }
   const position = findMember(section(text, "layout"), oldId);
   if (position) edits.push({ start: position.keyStart, end: position.keyEnd, insert: JSON.stringify(newId) });
+  const groups = section(text, "groups");
+  if (groups) {
+    for (const gm of groups.members) {
+      if (gm.value.kind !== "object") continue;
+      const gNodes = findMember(gm.value, "nodes")?.value;
+      if (gNodes?.kind === "array") {
+        for (const item of gNodes.items) {
+          if (item.kind === "string" && valueOf(text, item) === oldId) {
+            edits.push({ start: item.start, end: item.end, insert: JSON.stringify(newId) });
+          }
+        }
+      }
+    }
+  }
+  const slots = section(text, "slots");
+  if (slots) {
+    for (const sm of slots.members) {
+      if (sm.value.kind === "string" && valueOf(text, sm.value) === oldId) {
+        edits.push({ start: sm.value.start, end: sm.value.end, insert: JSON.stringify(newId) });
+      } else if (sm.value.kind === "object") {
+        const nVal = findMember(sm.value, "node")?.value;
+        if (nVal && stringAt(text, nVal) === oldId) {
+          edits.push({ start: nVal.start, end: nVal.end, insert: JSON.stringify(newId) });
+        }
+      }
+    }
+  }
+  const hitboxes = section(text, "hitboxes");
+  if (hitboxes) {
+    for (const hm of hitboxes.members) {
+      if (hm.value.kind === "object") {
+        const nVal = findMember(hm.value, "node")?.value;
+        if (nVal && stringAt(text, nVal) === oldId) {
+          edits.push({ start: nVal.start, end: nVal.end, insert: JSON.stringify(newId) });
+        }
+      }
+    }
+  }
+  const parallaxVal = findMember(rootObject(text), "parallax")?.value;
+  if (parallaxVal?.kind === "array") {
+    for (const item of parallaxVal.items) {
+      if (item.kind === "object") {
+        const nVal = findMember(item, "node")?.value;
+        if (nVal && stringAt(text, nVal) === oldId) {
+          edits.push({ start: nVal.start, end: nVal.end, insert: JSON.stringify(newId) });
+        }
+      }
+    }
+  }
   return applyEdits(text, edits);
 }
 
@@ -457,9 +550,8 @@ export function duplicateNodes(text: string, nodeIds: readonly string[]): { text
   }
 
   const built = ordered.map((member) => {
-    const def = defOf(text, member.value);
     const edits: TextEdit[] = [];
-    for (const input of Object.keys(def?.inputs ?? {})) {
+    for (const input of nodeInputKeys(text, member.value)) {
       const source = findMember(member.value, input)?.value;
       const sourceId = stringAt(text, source);
       const mapped = sourceId === undefined ? undefined : idMap.get(sourceId);
@@ -675,12 +767,21 @@ export function renamePaletteEntry(text: string, oldName: string, newName: strin
 
 export function setCanvasField(
   text: string,
-  key: "size" | "frames" | "fps" | "loop" | "tile" | "anchor" | "allowSemiAlpha",
+  key: "size" | "frames" | "fps" | "frameDurations" | "loop" | "tile" | "anchor" | "allowSemiAlpha",
   value: JsonValue | undefined,
 ): string {
   const canvas = section(text, "canvas");
   if (!canvas) throw new EditError("E_EDIT_FILE", '"canvas" がありません。');
-  return setMember(text, canvas, CANVAS_ORDER, key, value);
+  let result = setMember(text, canvas, CANVAS_ORDER, key, value);
+  if (key === "frames") {
+    const nextFrames = typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : 1;
+    const updatedCanvas = section(result, "canvas");
+    const fdNode = findMember(updatedCanvas, "frameDurations")?.value;
+    if (updatedCanvas && fdNode?.kind === "array" && fdNode.items.length !== nextFrames) {
+      result = setMember(result, updatedCanvas, CANVAS_ORDER, "frameDurations", undefined);
+    }
+  }
+  return result;
 }
 
 export function setDescription(text: string, value: string | undefined): string {
@@ -1204,4 +1305,794 @@ export function setSceneEntityPos(sceneText: string, entityIndex: number, x: num
     out = setMember(out, item2, SCENE_ENTITY_ORDER, "y", Math.round(y));
   }
   return out;
+}
+
+// ---- Phase 34: disabled バイパス・groups・frameDurations・variants・エッジ挿入・ノード置換・clean・part extract ----
+
+/** ノードの `disabled`（非破壊バイパス）を最小差分で設定する。false の場合はキー自体を除去する。 */
+export function setNodeDisabled(text: string, nodeId: string, disabled: boolean): string {
+  const node = nodeMember(text, nodeId).value;
+  const type = stringAt(text, findMember(node, "type")?.value);
+  if (disabled && isOutputType(type)) {
+    throw new EditError("E_EDIT_TARGET", `出力ノード "${nodeId}" は disabled にできません。`);
+  }
+  const def = defOf(text, node);
+  return setMember(text, node, nodeKeyOrder(def), "disabled", disabled ? true : undefined);
+}
+
+/** `canvas.frameDurations`（各フレームの ms）を最小差分で設定・クリアする。 */
+export function setFrameDurations(text: string, durations: readonly number[] | undefined): string {
+  if (!durations || durations.length === 0) {
+    return setCanvasField(text, "frameDurations", undefined);
+  }
+  const expectedFrames = canvasFramesCount(text);
+  if (durations.length !== expectedFrames) {
+    throw new EditError(
+      "E_EDIT_TARGET",
+      `frameDurations の長さ（${durations.length}）は canvas.frames（${expectedFrames}）と一致する必要があります。`,
+    );
+  }
+  const normalized = durations.map((d) => {
+    if (typeof d !== "number" || !Number.isFinite(d) || d < 10 || d > 60000) {
+      throw new EditError("E_EDIT_TARGET", `frameDurations の値 "${String(d)}" は 10〜60000 ms の数値で指定してください。`);
+    }
+    return Math.round(d);
+  });
+  return setCanvasField(text, "frameDurations", normalized);
+}
+
+export interface GroupEntryInput {
+  label: string;
+  color?: string;
+  nodes: readonly string[];
+  collapsed?: boolean;
+}
+
+/** トップレベル `groups.<id>` を追加または更新する。 */
+export function setGroup(text: string, id: string, group: GroupEntryInput): string {
+  if (!IDENT.test(id)) {
+    throw new EditError("E_EDIT_NAME", `グループ ID "${id}" は英小文字始まりの識別子にしてください。`);
+  }
+  if (!group.label.trim()) {
+    throw new EditError("E_EDIT_TARGET", "グループの label は空にできません。");
+  }
+  if (group.color !== undefined && group.color !== "" && parseHexColor(group.color) === null) {
+    throw new EditError("E_EDIT_TARGET", `グループの color "${group.color}" は #RRGGBB 形式で指定してください。`);
+  }
+  let result = text;
+  if (!section(result, "groups")) {
+    const top = rootObject(result);
+    if (findMember(top, "groups")) throw new EditError("E_EDIT_FILE", '"groups" がオブジェクトではありません。');
+    result = insertMember(result, top, "groups", {}, { index: insertIndex(top, TOP_ORDER, "groups"), multiline: true });
+  }
+  const groups = section(result, "groups")!;
+  const obj: JsonObject = {
+    label: group.label,
+    ...(group.color ? { color: group.color } : {}),
+    nodes: [...new Set(group.nodes)],
+    ...(group.collapsed ? { collapsed: true } : {}),
+  };
+  const idx = groups.members.findLastIndex((m) => m.key === id);
+  return idx >= 0
+    ? replaceValue(result, groups.members[idx]!.value, obj)
+    : insertMember(result, groups, id, obj, { multiline: true });
+}
+
+/** トップレベル `groups.<id>` を削除する。最後の 1 件なら `groups` キーごと消す。 */
+export function removeGroup(text: string, id: string): string {
+  const groups = section(text, "groups");
+  const idx = groups?.members.findLastIndex((m) => m.key === id) ?? -1;
+  if (!groups || idx < 0) return text;
+  if (groups.members.length > 1) return removeMember(text, groups, idx);
+  const top = rootObject(text);
+  const keyIdx = top.members.findLastIndex((m) => m.key === "groups");
+  return keyIdx < 0 ? text : removeMember(text, top, keyIdx);
+}
+
+/** トップレベル `variants.<name>` を追加または更新する。 */
+export function setVariant(text: string, name: string, overrides: Readonly<Record<string, JsonValue>>): string {
+  if (!VARIANT_IDENT.test(name)) {
+    throw new EditError("E_EDIT_NAME", `バリアント名 "${name}" が命名規則に合いません。`);
+  }
+  let result = text;
+  if (!section(result, "variants")) {
+    const top = rootObject(result);
+    if (findMember(top, "variants")) throw new EditError("E_EDIT_FILE", '"variants" がオブジェクトではありません。');
+    result = insertMember(result, top, "variants", {}, { index: insertIndex(top, TOP_ORDER, "variants"), multiline: true });
+  }
+  const variants = section(result, "variants")!;
+  const obj: JsonObject = { ...overrides };
+  const idx = variants.members.findLastIndex((m) => m.key === name);
+  return idx >= 0
+    ? replaceValue(result, variants.members[idx]!.value, obj)
+    : insertMember(result, variants, name, obj, { multiline: true });
+}
+
+/** トップレベル `variants.<name>` を削除する。最後の 1 件なら `variants` キーごと消す。 */
+export function removeVariant(text: string, name: string): string {
+  const variants = section(text, "variants");
+  const idx = variants?.members.findLastIndex((m) => m.key === name) ?? -1;
+  if (!variants || idx < 0) return text;
+  if (variants.members.length > 1) return removeMember(text, variants, idx);
+  const top = rootObject(text);
+  const keyIdx = top.members.findLastIndex((m) => m.key === "variants");
+  return keyIdx < 0 ? text : removeMember(text, top, keyIdx);
+}
+
+/**
+ * 既存エッジ（`sourceId -> targetId`）の途中に単一入力ノード（`in` ポートを持つフィルタ／変換等）を割り込ませる。
+ * `targetInput === "layers"` かつ `layerIndex` 指定時は `composite.layers[layerIndex]` を張り替える。
+ */
+export function insertNodeOnEdge(
+  text: string,
+  sourceId: string,
+  targetId: string,
+  targetInput: string,
+  newType: string,
+  layerIndex?: number,
+): { text: string; id: string } {
+  const newDef = NODE_MAP.get(newType);
+  if (!newDef) throw new EditError("E_EDIT_TARGET", `"${newType}" という種類のノードはありません。`);
+  if (isOutputType(newType)) {
+    throw new EditError("E_EDIT_TARGET", `出力ノード "${newType}" はエッジの途中に挿入できません。`);
+  }
+  const newInputKeys = Object.keys(newDef.inputs);
+  const primaryIn = newInputKeys.includes("in") ? "in" : newInputKeys[0];
+  if (!primaryIn) {
+    throw new EditError("E_EDIT_TARGET", `"${newType}" には入力ポートがないためエッジの途中に挿入できません。`);
+  }
+
+  // 接続の存在を確認
+  nodeMember(text, sourceId);
+  const targetNode = nodeMember(text, targetId).value;
+  if (targetInput === "layers") {
+    const layersVal = findMember(targetNode, "layers")?.value;
+    if (layersVal?.kind !== "array") {
+      throw new EditError("E_EDIT_TARGET", `ノード "${targetId}" に layers がありません。`);
+    }
+    const layerSourceOf = (it: CstNode): string | undefined =>
+      it.kind === "string"
+        ? (valueOf(text, it) as string)
+        : it.kind === "object"
+          ? stringAt(text, findMember(it, "in")?.value)
+          : undefined;
+    let idx: number;
+    if (layerIndex !== undefined) {
+      if (!Number.isInteger(layerIndex) || layerIndex < 0 || layerIndex >= layersVal.items.length) {
+        throw new EditError("E_EDIT_TARGET", `ノード "${targetId}" の layers[${layerIndex}] がありません。`);
+      }
+      if (layerSourceOf(layersVal.items[layerIndex]!) !== sourceId) {
+        throw new EditError(
+          "E_EDIT_TARGET",
+          `ノード "${targetId}.layers[${layerIndex}]" は "${sourceId}" に接続されていません。`,
+        );
+      }
+      idx = layerIndex;
+    } else {
+      idx = layersVal.items.findIndex((it) => layerSourceOf(it) === sourceId);
+    }
+    if (idx < 0 || idx >= layersVal.items.length) {
+      throw new EditError("E_EDIT_TARGET", `ノード "${targetId}" の layers に "${sourceId}" からの接続がありません。`);
+    }
+    const added = addNode(text, newType, { values: { [primaryIn]: sourceId } });
+    const rewired = setLayerField(added.text, targetId, idx, "in", added.id);
+    return { text: rewired, id: added.id };
+  }
+
+  const curSrc = stringAt(text, findMember(targetNode, targetInput)?.value);
+  if (curSrc !== sourceId) {
+    throw new EditError("E_EDIT_TARGET", `ノード "${targetId}.${targetInput}" は "${sourceId}" に接続されていません。`);
+  }
+  const targetType = stringAt(text, findMember(targetNode, "type")?.value);
+  const added = addNode(text, newType, { values: { [primaryIn]: sourceId } });
+  let rewired = connectInput(added.text, targetId, targetInput, added.id);
+  // 複数 output.* ノードが同一の sourceId を参照している場合、すべて同じ新規ノードへ張り替える（E_OUTPUT 防止）
+  if (isOutputType(targetType) && targetInput === "in") {
+    const siblingOutputs = nodesObject(rewired).members
+      .filter((m) => {
+        if (m.key === targetId || m.value.kind !== "object") return false;
+        const mType = stringAt(rewired, findMember(m.value, "type")?.value);
+        return isOutputType(mType) && stringAt(rewired, findMember(m.value, "in")?.value) === sourceId;
+      })
+      .map((m) => m.key);
+    for (const outId of siblingOutputs) {
+      rewired = connectInput(rewired, outId, "in", added.id);
+    }
+  }
+  return { text: rewired, id: added.id };
+}
+
+/**
+ * 既存ノードの ID・位置・下流配線を保ったまま、別種類のノードへ差し替える。
+ * 同名入力・同名同型パラメータ・`disabled`・`comment` を可能な限り引き継ぐ。`part.*` からの差し替えにも対応する。
+ */
+export function replaceNodeType(text: string, nodeId: string, newType: string): string {
+  const member = nodeMember(text, nodeId);
+  const oldType = stringAt(text, findMember(member.value, "type")?.value);
+  if (isOutputType(oldType)) {
+    throw new EditError("E_EDIT_TARGET", `出力ノード "${nodeId}" は別種別へ差し替えできません。`);
+  }
+  if (isOutputType(newType)) {
+    throw new EditError("E_EDIT_TARGET", `出力ノード "${newType}" へは差し替えできません。`);
+  }
+  const newDef = NODE_MAP.get(newType);
+  if (!newDef) {
+    throw new EditError("E_EDIT_TARGET", `ノード種類 "${newType}" が見つかりません。`);
+  }
+  if (oldType === newType) return text;
+
+  const oldDef = defOf(text, member.value);
+  const oldInputs = nodeInputKeys(text, member.value);
+  const newInputs = Object.keys(newDef.inputs);
+
+  const connectedInputs = new Map<string, string>();
+  for (const key of oldInputs) {
+    const ref = stringAt(text, findMember(member.value, key)?.value);
+    if (ref !== undefined) connectedInputs.set(key, ref);
+  }
+  // composite.layers からの差し替え時は全レイヤーソースを拾う
+  const layerSources: string[] = [];
+  const layersVal = findMember(member.value, "layers")?.value;
+  if (layersVal?.kind === "array") {
+    for (const item of layersVal.items) {
+      if (item.kind === "string") layerSources.push(valueOf(text, item) as string);
+      else if (item.kind === "object") {
+        const ref = stringAt(text, findMember(item, "in")?.value);
+        if (ref !== undefined) layerSources.push(ref);
+      }
+    }
+  }
+  const allSources = [...connectedInputs.values(), ...layerSources];
+  const firstConnected = allSources[0];
+
+  if (newType === "composite.layers" && allSources.length === 0) {
+    throw new EditError("E_EDIT_TARGET", `入力接続のないノード "${nodeId}" は composite.layers へ直接差し替えできません。`);
+  }
+  if (newType === "image.load" && !findMember(member.value, "file")) {
+    throw new EditError("E_EDIT_TARGET", `file パラメータを持たないノード "${nodeId}" は image.load へ直接差し替えできません。`);
+  }
+
+  const nextObj: JsonObject = { type: newType };
+
+  // 1. 入力引き継ぎ
+  let mappedAny = false;
+  for (const key of newInputs) {
+    const exact = connectedInputs.get(key);
+    if (exact !== undefined) {
+      nextObj[key] = exact;
+      mappedAny = true;
+    }
+  }
+  if (!mappedAny && firstConnected !== undefined && newInputs.length > 0) {
+    const primary = newInputs.includes("in") ? "in" : newInputs[0]!;
+    nextObj[primary] = firstConnected;
+  }
+  if (newType === "composite.layers") {
+    nextObj.layers = [...allSources];
+  }
+
+  // 2. 同名・同型パラメータの引き継ぎ
+  const oldParams = oldDef?.params ?? {};
+  for (const [key, newParam] of Object.entries(newDef.params)) {
+    if (key === "layers" && nextObj.layers !== undefined) continue;
+    const oldParam = oldParams[key];
+    if (!oldParam || oldParam.kind !== newParam.kind) continue;
+    const existing = findMember(member.value, key)?.value;
+    if (existing !== undefined) {
+      const val = valueOf(text, existing) as JsonValue;
+      // enum の場合は新しい候補集合に含まれる値のみ引き継ぐ
+      if (newParam.kind === "enum" && (!newParam.options || !newParam.options.includes(val as string | number))) {
+        continue;
+      }
+      nextObj[key] = val;
+    }
+  }
+
+  // 3. disabled / comment を引き継ぐ
+  const disabledNode = findMember(member.value, "disabled")?.value;
+  if (disabledNode && valueOf(text, disabledNode) === true) {
+    nextObj.disabled = true;
+  }
+  const commentStr = stringAt(text, findMember(member.value, "comment")?.value);
+  if (commentStr !== undefined) {
+    nextObj.comment = commentStr;
+  }
+
+  return replaceValue(text, member.value, nextObj);
+}
+
+export interface CleanGraphOptions {
+  removeNodes?: readonly string[];
+  removeParams?: readonly string[];
+  removePalette?: readonly string[];
+  pruneLayout?: boolean;
+  pruneGroups?: boolean;
+  /** `extends` 継承後の有効ノード／部品インスタンス ID 集合。指定時は継承先ノードを消さずに残す。 */
+  validNodeIds?: ReadonlySet<string>;
+}
+
+export interface CleanGraphResult {
+  text: string;
+  removedNodes: string[];
+  removedParams: string[];
+  removedPalette: string[];
+  removedLayout: string[];
+  prunedGroups: string[];
+}
+
+/**
+ * 未使用ノード・未使用 params・未使用 palette・孤立 layout・孤立 groups 参照を CST 編集で安全に掃除する（`pxgraph clean` 用）。
+ */
+export function cleanGraphCst(text: string, options: CleanGraphOptions): CleanGraphResult {
+  let result = text;
+  const removedNodes: string[] = [];
+  const removedParams: string[] = [];
+  const removedPalette: string[] = [];
+  const removedLayout: string[] = [];
+  const prunedGroups: string[] = [];
+
+  for (const id of options.removeNodes ?? []) {
+    const localNodes = section(result, "nodes");
+    if (localNodes && findMember(localNodes, id)) {
+      result = removeNode(result, id, { preserveGroups: options.pruneGroups === false });
+      removedNodes.push(id);
+    }
+  }
+  for (const name of options.removeParams ?? []) {
+    if (findMember(section(result, "params"), name)) {
+      result = removeGraphParam(result, name);
+      removedParams.push(name);
+    }
+  }
+  if (removedParams.length > 0) {
+    const removedSet = new Set(removedParams);
+    const variants = section(result, "variants");
+    if (variants) {
+      const entries = variants.members.map((m) => ({ name: m.key, raw: valueOf(result, m.value) }));
+      for (const entry of entries) {
+        if (!entry.raw || typeof entry.raw !== "object" || Array.isArray(entry.raw)) continue;
+        const obj = entry.raw as JsonObject;
+        const keptEntries = Object.entries(obj).filter(([k]) => !removedSet.has(k));
+        if (keptEntries.length === Object.keys(obj).length) continue;
+        if (keptEntries.length === 0) result = removeVariant(result, entry.name);
+        else result = setVariant(result, entry.name, Object.fromEntries(keptEntries));
+      }
+    }
+    // clips.<name>.params からも削除済みパラメータを掃除
+    const clips = section(result, "clips");
+    if (clips) {
+      const clipNames = clips.members.map((m) => m.key);
+      for (const cName of clipNames) {
+        const curClips = section(result, "clips");
+        const cm = findMember(curClips, cName);
+        if (!cm || cm.value.kind !== "object") continue;
+        const cParamsM = findMember(cm.value, "params");
+        if (!cParamsM || cParamsM.value.kind !== "object") continue;
+        const paramKeys = cParamsM.value.members.map((m) => m.key).filter((k) => removedSet.has(k));
+        if (paramKeys.length === 0) continue;
+        const remainingCount = cParamsM.value.members.length - paramKeys.length;
+        if (remainingCount <= 0) {
+          const idx = cm.value.members.findLastIndex((m) => m.key === "params");
+          if (idx >= 0) result = removeMember(result, cm.value, idx);
+        } else {
+          for (const pk of paramKeys) {
+            const curCm = findMember(section(result, "clips"), cName);
+            const curCp = curCm?.value.kind === "object" ? findMember(curCm.value, "params")?.value : undefined;
+            if (curCp?.kind === "object") {
+              const pIdx = curCp.members.findLastIndex((m) => m.key === pk);
+              if (pIdx >= 0) result = removeMember(result, curCp, pIdx);
+            }
+          }
+        }
+      }
+    }
+  }
+  for (const name of options.removePalette ?? []) {
+    if (findMember(section(result, "palette"), name)) {
+      result = removePaletteEntry(result, name);
+      removedPalette.push(name);
+    }
+  }
+
+  const hasExtends = findMember(rootObject(result), "extends") !== undefined;
+  const computeValidIds = (): Set<string> | null => {
+    if (options.validNodeIds) {
+      const s = new Set(options.validNodeIds);
+      for (const id of removedNodes) s.delete(id);
+      return s;
+    }
+    if (hasExtends) return null;
+    const localNodes = section(result, "nodes");
+    return new Set(localNodes ? localNodes.members.map((m) => m.key) : []);
+  };
+
+  if (options.pruneLayout !== false) {
+    const validIds = computeValidIds();
+    const layout = section(result, "layout");
+    if (layout && validIds) {
+      const stale = layout.members.map((m) => m.key).filter((id) => !validIds.has(id));
+      for (const id of stale) {
+        result = removeLayoutEntry(result, id);
+        removedLayout.push(id);
+      }
+    }
+  }
+  if (options.pruneGroups !== false) {
+    const validIds = computeValidIds();
+    const groups = section(result, "groups");
+    if (groups && validIds) {
+      const entries = groups.members.map((m) => ({ id: m.key, raw: valueOf(result, m.value) }));
+      for (const entry of entries) {
+        if (!entry.raw || typeof entry.raw !== "object" || Array.isArray(entry.raw)) continue;
+        const obj = entry.raw as JsonObject;
+        if (!Array.isArray(obj.nodes)) continue;
+        const kept = obj.nodes.filter((n): n is string => typeof n === "string" && validIds.has(n));
+        if (kept.length === obj.nodes.length) continue;
+        prunedGroups.push(entry.id);
+        if (kept.length === 0) {
+          result = removeGroup(result, entry.id);
+        } else {
+          result = setGroup(result, entry.id, {
+            label: typeof obj.label === "string" ? obj.label : entry.id,
+            ...(typeof obj.color === "string" ? { color: obj.color } : {}),
+            nodes: kept,
+            ...(obj.collapsed === true ? { collapsed: true } : {}),
+          });
+        }
+      }
+    }
+  }
+
+  return { text: result, removedNodes, removedParams, removedPalette, removedLayout, prunedGroups };
+}
+
+export interface PartPlanInput {
+  name: string;
+  source: string;
+}
+
+export interface PartPlan {
+  inputs: PartPlanInput[];
+  out: string;
+}
+
+function partDeclaredInputs(text: string, partName: string): string[] {
+  const partsSec = section(text, "parts");
+  const partVal = findMember(partsSec, partName)?.value;
+  if (partVal?.kind !== "object") return [];
+  const inArr = findMember(partVal, "inputs")?.value;
+  if (inArr?.kind !== "array") return [];
+  const out: string[] = [];
+  for (const item of inArr.items) {
+    if (item.kind === "string") out.push(valueOf(text, item) as string);
+  }
+  return out;
+}
+
+function collectSectionPinnedNodes(text: string): Set<string> {
+  const pinned = new Set<string>();
+  const root = rootObject(text);
+  const plM = findMember(root, "parallax")?.value;
+  if (plM?.kind === "array") {
+    for (const item of plM.items) {
+      if (item.kind === "object") {
+        const n = stringAt(text, findMember(item, "node")?.value);
+        if (n) pinned.add(n);
+      }
+    }
+  }
+  const slM = section(text, "slots");
+  if (slM) {
+    for (const m of slM.members) {
+      if (m.value.kind === "string") pinned.add(valueOf(text, m.value) as string);
+      else if (m.value.kind === "object") {
+        const n = stringAt(text, findMember(m.value, "node")?.value);
+        if (n) pinned.add(n);
+      }
+    }
+  }
+  const hbM = section(text, "hitboxes");
+  if (hbM) {
+    for (const m of hbM.members) {
+      if (m.value.kind === "object") {
+        const n = stringAt(text, findMember(m.value, "node")?.value);
+        if (n) pinned.add(n);
+      }
+    }
+  }
+  return pinned;
+}
+
+export interface PartExtractOptions {
+  /** 継承先等で予約済みのノード ID（選択ノード以外と衝突させないため）。 */
+  readonly reservedIds?: ReadonlySet<string>;
+  /** 継承先等で予約済みの部品名。 */
+  readonly reservedPartNames?: ReadonlySet<string>;
+  /** 継承先等の parallax / slots / hitboxes から参照されている移動不可ノード ID。 */
+  readonly pinnedNodeIds?: ReadonlySet<string>;
+}
+
+/** 選択ノード群を `parts` へ抽出できるか検証し、外部入力一覧と単一出口ノード ID を算出する。 */
+export function partPlan(text: string, nodeIds: readonly string[], options?: PartExtractOptions): PartPlan {
+  const all = nodesObject(text);
+  const selected = new Set(nodeIds);
+  if (selected.size === 0) throw new EditError("E_EDIT_TARGET", "部品にするノードを 1 つ以上選んでください。");
+
+  const pinned = collectSectionPinnedNodes(text);
+  if (options?.pinnedNodeIds) {
+    for (const id of options.pinnedNodeIds) pinned.add(id);
+  }
+  for (const id of selected) {
+    const member = nodeMember(text, id);
+    const type = stringAt(text, findMember(member.value, "type")?.value);
+    if (isOutputType(type)) {
+      throw new EditError("E_EDIT_TARGET", `出力ノード "${id}" は部品に入れられません。出力ノードを外して選び直してください。`);
+    }
+    if (type?.startsWith(PART_PREFIX)) {
+      throw new EditError("E_EDIT_TARGET", `部品インスタンス "${id}" は別の部品の中に入れられません（入れ子不可）。`);
+    }
+    if (pinned.has(id)) {
+      throw new EditError("E_EDIT_TARGET", `ノード "${id}" は parallax / slots / hitboxes から直接参照されているため部品内部へ移動できません。`);
+    }
+  }
+
+  const sources: string[] = [];
+  const external = new Set<string>();
+  const internal = new Set<string>();
+  const depsByNode = new Map<string, string[]>();
+
+  for (const member of all.members) {
+    if (member.value.kind !== "object") continue;
+    const deps = nodeDependencies(text, member.value);
+    depsByNode.set(member.key, deps);
+
+    for (const source of deps) {
+      if (selected.has(member.key)) {
+        if (selected.has(source)) internal.add(source);
+        else if (!sources.includes(source)) sources.push(source);
+      } else if (selected.has(source)) {
+        external.add(source);
+      }
+    }
+  }
+
+  const order = all.members.map((m) => m.key).filter((id) => selected.has(id));
+  const outs = external.size > 0 ? order.filter((id) => external.has(id)) : order.filter((id) => !internal.has(id));
+  if (outs.length !== 1) {
+    const what = external.size > 0 ? "外へつながるノード" : "どこにもつながれていないノード";
+    throw new EditError(
+      "E_EDIT_TARGET",
+      `${what}が ${outs.length} つあります（${outs.join("、")}）。部品の出力は 1 つです。1 つにまとまる範囲を選んでください。`,
+    );
+  }
+
+  // 凸性検査: 外部入力（sources）から未選択ノードを経由して選択内ノードへ戻れる場合、
+  // 1 つの部品ノードへ畳むと循環依存（part -> 外部 -> part）になるため拒否する。
+  const visitedOutside = new Set<string>();
+  const stack = [...sources];
+  while (stack.length > 0) {
+    const cur = stack.pop()!;
+    if (selected.has(cur)) {
+      throw new EditError(
+        "E_EDIT_CYCLE",
+        `選択範囲が外部ノードを経由して戻ってくる経路（"${cur}" を含む）があるため、1 つの部品にまとめると循環になります。中間のノードも含めて選び直してください。`,
+      );
+    }
+    if (visitedOutside.has(cur)) continue;
+    visitedOutside.add(cur);
+    for (const dep of depsByNode.get(cur) ?? []) {
+      stack.push(dep);
+    }
+  }
+
+  const usedNames = new Set<string>(selected);
+  const inputs: PartPlanInput[] = sources.map((source) => {
+    let name = source;
+    for (let n = 1; RESERVED_PART_INPUT.has(name) || usedNames.has(name) || !IDENT.test(name); n++) {
+      name = `in${n === 1 ? "" : n}`;
+    }
+    usedNames.add(name);
+    return { name, source };
+  });
+
+  return { inputs, out: outs[0]! };
+}
+
+/**
+ * 選択ノード群をトップレベル `parts.<partName>` へ CST 抽出し、元の位置に `type: "part.<partName>"` インスタンスを配置する。
+ * named inputs、`composite.layers`、`layout`、`groups` も整合的に張り替える。
+ */
+export function extractPartCst(
+  text: string,
+  nodeIds: readonly string[],
+  partName: string,
+  label?: string,
+  options?: PartExtractOptions,
+): { text: string; id: string; plan: PartPlan } {
+  const plan = partPlan(text, nodeIds, options);
+  if (!IDENT.test(partName)) {
+    throw new EditError("E_EDIT_NAME", `部品名 "${partName}" は英小文字始まりの識別子にしてください。`);
+  }
+  if (findMember(section(text, "parts"), partName) || options?.reservedPartNames?.has(partName)) {
+    throw new EditError("E_EDIT_NAME", `部品名 "${partName}" はすでに存在します。`);
+  }
+
+  const selected = new Set(nodeIds);
+  const all = nodesObject(text);
+  const inputNameBySource = new Map(plan.inputs.map((inp) => [inp.source, inp.name]));
+
+  // 抽出ノードの本文を書き方のまま取り出し、外部参照だけ部品入力名へ置換する
+  const moved = all.members.flatMap((member) => {
+    if (!selected.has(member.key) || member.value.kind !== "object") return [];
+    const def = defOf(text, member.value);
+    const edits: TextEdit[] = [];
+    for (const input of Object.keys(def?.inputs ?? {})) {
+      const sourceNode = findMember(member.value, input)?.value;
+      const srcId = stringAt(text, sourceNode);
+      const renamed = srcId === undefined ? undefined : inputNameBySource.get(srcId);
+      if (sourceNode && renamed !== undefined && renamed !== srcId) {
+        edits.push({ start: sourceNode.start, end: sourceNode.end, insert: JSON.stringify(renamed) });
+      }
+    }
+    const layersVal = findMember(member.value, "layers")?.value;
+    if (layersVal?.kind === "array") {
+      for (const item of layersVal.items) {
+        if (item.kind === "string") {
+          const srcId = valueOf(text, item) as string;
+          const renamed = inputNameBySource.get(srcId);
+          if (renamed !== undefined && renamed !== srcId) {
+            edits.push({ start: item.start, end: item.end, insert: JSON.stringify(renamed) });
+          }
+        } else if (item.kind === "object") {
+          const inVal = findMember(item, "in")?.value;
+          const srcId = stringAt(text, inVal);
+          const renamed = srcId === undefined ? undefined : inputNameBySource.get(srcId);
+          if (inVal && renamed !== undefined && renamed !== srcId) {
+            edits.push({ start: inVal.start, end: inVal.end, insert: JSON.stringify(renamed) });
+          }
+        }
+      }
+    }
+    return [
+      {
+        id: member.key,
+        raw: sliceWithEdits(text, member.value.start, member.value.end, edits),
+        indent: lineIndent(text, member.keyStart),
+      },
+    ];
+  });
+
+  const layout = section(text, "layout");
+  const positions: Record<string, [number, number]> = {};
+  for (const node of moved) {
+    const posNode = findMember(layout, node.id)?.value;
+    const val = posNode ? valueOf(text, posNode) : undefined;
+    if (Array.isArray(val) && typeof val[0] === "number" && typeof val[1] === "number") {
+      positions[node.id] = [val[0], val[1]];
+    }
+  }
+
+  // 新しい部品インスタンス ID を決定（残存ノード ID および継承先予約 ID との衝突を回避）
+  const remainingIds = new Set(all.members.filter((m) => !selected.has(m.key)).map((m) => m.key));
+  if (options?.reservedIds) {
+    for (const rid of options.reservedIds) {
+      if (!selected.has(rid)) remainingIds.add(rid);
+    }
+  }
+  let id = partName;
+  for (let n = 2; remainingIds.has(id); n++) id = `${partName}${n}`;
+
+  // 外部ノードから plan.out への参照（named inputs / composite.layers / part.* inputs）を新しいインスタンス ID へ張り替える
+  let result = text;
+  if (id !== plan.out) {
+    const edits: TextEdit[] = [];
+    for (const member of all.members) {
+      if (selected.has(member.key) || member.value.kind !== "object") continue;
+      for (const inKey of nodeInputKeys(text, member.value)) {
+        const srcNode = findMember(member.value, inKey)?.value;
+        if (srcNode && stringAt(text, srcNode) === plan.out) {
+          edits.push({ start: srcNode.start, end: srcNode.end, insert: JSON.stringify(id) });
+        }
+      }
+      const layersVal = findMember(member.value, "layers")?.value;
+      if (layersVal?.kind === "array") {
+        for (const item of layersVal.items) {
+          if (item.kind === "string" && valueOf(text, item) === plan.out) {
+            edits.push({ start: item.start, end: item.end, insert: JSON.stringify(id) });
+          } else if (item.kind === "object") {
+            const inVal = findMember(item, "in")?.value;
+            if (inVal && stringAt(text, inVal) === plan.out) {
+              edits.push({ start: inVal.start, end: inVal.end, insert: JSON.stringify(id) });
+            }
+          }
+        }
+      }
+    }
+    result = applyEdits(result, edits);
+  }
+
+  // plan.out 以外の抽出ノードをトップレベル nodes から削除
+  for (const node of moved) {
+    if (node.id === plan.out) continue;
+    const cur = nodesObject(result);
+    const rmIdx = cur.members.findLastIndex((m) => m.key === node.id);
+    if (rmIdx >= 0) result = removeMember(result, cur, rmIdx);
+  }
+
+  // plan.out の位置を部品インスタンスへ置換し、必要ならキー名を変更
+  const usage: JsonObject = { type: `${PART_PREFIX}${partName}` };
+  for (const inp of plan.inputs) usage[inp.name] = inp.source;
+  result = replaceValue(result, nodeMember(result, plan.out).value, usage);
+  if (id !== plan.out) {
+    const outMember = nodeMember(result, plan.out);
+    result = applyEdits(result, [{ start: outMember.keyStart, end: outMember.keyEnd, insert: JSON.stringify(id) }]);
+  }
+
+  // layout を更新
+  const outPos = positions[plan.out];
+  for (const node of moved) result = removeLayoutEntry(result, node.id);
+  if (outPos) result = setLayout(result, { [id]: outPos });
+
+  // groups の抽出ノード参照を新しいインスタンス ID へ置換
+  const groupsSec = section(result, "groups");
+  if (groupsSec) {
+    const groupIds = groupsSec.members.map((m) => m.key);
+    for (const gid of groupIds) {
+      const curGroups = section(result, "groups");
+      const gm = findMember(curGroups, gid);
+      if (!gm || gm.value.kind !== "object") continue;
+      const gNodesM = findMember(gm.value, "nodes");
+      if (!gNodesM || gNodesM.value.kind !== "array") continue;
+      const list = valueOf(result, gNodesM.value);
+      if (!Array.isArray(list)) continue;
+      const touched = list.some((item) => typeof item === "string" && selected.has(item));
+      if (!touched) continue;
+      const nextList: string[] = [];
+      let inserted = false;
+      for (const item of list) {
+        if (typeof item !== "string") continue;
+        if (selected.has(item)) {
+          if (!inserted) {
+            nextList.push(id);
+            inserted = true;
+          }
+        } else if (!nextList.includes(item)) {
+          nextList.push(item);
+        }
+      }
+      result = setMember(result, gm.value, GROUP_ORDER, "nodes", nextList);
+    }
+  }
+
+  // parts.<partName> セクションを CST 挿入
+  if (!section(result, "parts")) {
+    const top = rootObject(result);
+    if (findMember(top, "parts")) throw new EditError("E_EDIT_FILE", '"parts" がオブジェクトではありません。');
+    result = insertMember(result, top, "parts", {}, { index: insertIndex(top, TOP_ORDER, "parts"), multiline: true });
+  }
+  result = insertMember(result, section(result, "parts")!, partName, {}, { multiline: true });
+  const getPartObj = (t: string): CstObject => {
+    const m = findMember(section(t, "parts"), partName);
+    if (!m || m.value.kind !== "object") throw new EditError("E_EDIT_FILE", `parts.${partName} の挿入に失敗しました。`);
+    return m.value;
+  };
+  if (label !== undefined && label !== "") {
+    result = insertMember(result, getPartObj(result), "label", label, { multiline: true });
+  }
+  if (plan.inputs.length > 0) {
+    result = insertMember(result, getPartObj(result), "inputs", plan.inputs.map((inp) => inp.name), { multiline: true });
+  }
+  result = insertMember(result, getPartObj(result), "nodes", {}, { multiline: true });
+  for (const node of moved) {
+    const partNodesObj = findMember(getPartObj(result), "nodes")?.value;
+    if (partNodesObj?.kind === "object") {
+      result = insertRawMember(result, partNodesObj, node.id, node.raw, node.indent, { multiline: true });
+    }
+  }
+  result = insertMember(result, getPartObj(result), "out", plan.out, { multiline: true });
+  if (Object.keys(positions).length > 0) {
+    result = insertMember(result, getPartObj(result), "layout", positions, { multiline: true });
+  }
+
+  return { text: result, id, plan };
 }

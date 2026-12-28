@@ -32,6 +32,7 @@ interface PreviewItem {
   height: number;
   frames: number;
   fps: number;
+  frameDurations?: readonly number[];
   loop: boolean;
   tile: boolean;
   colors: number;
@@ -254,6 +255,7 @@ for (const item of ITEMS) {
       btn.onclick = () => {
         state.clipIdx = idx;
         state.frame = c.from;
+        state.acc = 0;
         bar.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-pressed", j === idx ? "true" : "false"));
       };
       bar.appendChild(btn);
@@ -391,7 +393,7 @@ Promise.all(preloadUris.map(u => loadImg(u).then(img => { if (img) loadedAssets.
   }
 
   function tick(now) {
-    const dt = (now - last) / 1000;
+    const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
     last = now;
     if (!gallery.hidden) {
       for (const st of cards) {
@@ -401,12 +403,20 @@ Promise.all(preloadUris.map(u => loadImg(u).then(img => { if (img) loadedAssets.
         const to = clip ? clip.to : Math.max(0, it.frames - 1);
         const fps = clip ? clip.fps : it.fps;
         if (playing && to > from) {
-          st.acc += dt * fps;
-          if (st.acc >= 1) {
-            const adv = Math.floor(st.acc);
-            st.acc -= adv;
-            st.frame = from + ((st.frame - from + adv) % (to - from + 1));
+          const getDurMs = (f) =>
+            (clip && clip.frameDurations && clip.frameDurations[f - from]) ||
+            (it.frameDurations && it.frameDurations[f]) ||
+            (1000 / Math.max(1, fps));
+          st.acc += dt * 1000;
+          let steps = 0;
+          while (steps < 8) {
+            const curDurMs = Math.max(10, getDurMs(st.frame));
+            if (st.acc < curDurMs) break;
+            st.acc -= curDurMs;
+            st.frame = from + ((st.frame - from + 1) % (to - from + 1));
+            steps++;
           }
+          if (steps >= 8) st.acc = 0;
         }
         drawCard(st, now);
       }
@@ -582,6 +592,8 @@ PARALLAX_ITEMS.forEach((it, idx) => {
 
 function syncParallaxLayerChecks() {
   if (PARALLAX_ITEMS.length === 0) return;
+  pFrameAcc = 0;
+  pFrameIdx = 0;
   const it = PARALLAX_ITEMS[Number(parallaxSelect.value) || 0];
   pVisibleLayers = it.parallaxLayers.map(() => true);
   parallaxLayersDiv.innerHTML = "";
@@ -622,14 +634,22 @@ function renderParallaxStage(dt) {
     pCameraX += dt * 36 * speedMul;
   }
   if (playing && it.frames > 1) {
-    pFrameAcc += dt * it.fps;
-    if (pFrameAcc >= 1) {
-      const adv = Math.floor(pFrameAcc);
-      pFrameAcc -= adv;
-      pFrameIdx = (pFrameIdx + adv) % it.frames;
+    pFrameAcc += dt * 1000;
+    let steps = 0;
+    while (steps < 8) {
+      const curDurMs = Math.max(
+        10,
+        (it.frameDurations && it.frameDurations[pFrameIdx]) || (1000 / Math.max(1, it.fps)),
+      );
+      if (pFrameAcc < curDurMs) break;
+      pFrameAcc -= curDurMs;
+      pFrameIdx = (pFrameIdx + 1) % it.frames;
+      steps++;
     }
+    if (steps >= 8) pFrameAcc = 0;
   } else {
     pFrameIdx = 0;
+    pFrameAcc = 0;
   }
 
   const scale = Math.max(2, Math.min(8, Math.floor(384 / Math.max(1, it.height))));
@@ -713,7 +733,14 @@ export function cmdPreview(args: string[]): number {
           hasNorm = true;
           normAccum.push(...r.normalFrames);
         }
-        clips.push({ name: cName, from, to: frames.length - 1, fps: cDef.fps, loop: cDef.loop });
+        clips.push({
+          name: cName,
+          from,
+          to: frames.length - 1,
+          fps: cDef.fps,
+          loop: cDef.loop,
+          ...(c.graph.canvas.frameDurations ? { frameDurations: c.graph.canvas.frameDurations } : {}),
+        });
       }
       if (hasNorm && normAccum.length === frames.length) normalFrames = normAccum;
     } else {
@@ -748,6 +775,7 @@ export function cmdPreview(args: string[]): number {
       height: g.canvas.height,
       frames: frames.length,
       fps: g.canvas.fps,
+      ...(g.canvas.frameDurations && !clips ? { frameDurations: g.canvas.frameDurations } : {}),
       loop: g.canvas.loop,
       tile: g.canvas.tile,
       colors: baseRender.diagnostics.totalColors,

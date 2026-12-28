@@ -39,6 +39,8 @@ export interface CompiledCanvas {
   height: number;
   frames: number;
   fps: number;
+  /** Phase 34: フレームごとの再生時間（ms、長さ === frames）。省略時は 1000 / fps 均等。 */
+  frameDurations?: readonly number[];
   loop: boolean;
   tile: boolean;
   anchor: Vec2;
@@ -164,12 +166,25 @@ export interface CompiledNode {
   id: string;
   type: string;
   comment?: string;
+  /** Phase 34: true なら非破壊バイパス（入力素通し／ソースノードは透明フレーム）。 */
+  disabled?: boolean;
+  /** Phase 34: disabled 部品インスタンス出口ノード用の明示バイパス先（ノード ID または null=透明）。 */
+  bypassTo?: string | null;
   /** 単一入力ポート（入力名 -> 接続元ノード ID）。 */
   inputs: ReadonlyMap<string, string>;
   /** `composite.layers` 用の可変長レイヤー接続。 */
   layers?: readonly CompiledLayerSpec[];
   /** パラメータ名 -> フレームごとに評価するリゾルバ。 */
   params: ReadonlyMap<string, ValueResolver<unknown>>;
+}
+
+/** Phase 34: トップレベル `groups`（ノード群の視覚グルーピング・折りたたみ・Mermaid subgraph）。 */
+export interface CompiledGroupDef {
+  id: string;
+  label: string;
+  color?: string;
+  nodes: readonly string[];
+  collapsed?: boolean;
 }
 
 export interface CompiledVarDef {
@@ -255,6 +270,8 @@ export interface CompiledClipDef {
   description?: string;
   frames: number;
   fps: number;
+  /** Phase 34: クリップ固有のフレーム別再生時間（ms、長さ === frames）。 */
+  frameDurations?: readonly number[];
   loop: boolean;
   anchor?: Vec2;
   params: ReadonlyMap<string, JsonValue>;
@@ -392,6 +409,8 @@ export interface CompiledGraph {
   activeClip?: string;
   variants: ReadonlyMap<string, CompiledVariantDef>;
   activeVariant?: string;
+  /** Phase 34: トップレベル `groups` 定義（空なら未定義またはサイズ 0）。 */
+  groups?: ReadonlyMap<string, CompiledGroupDef>;
   nodes: ReadonlyMap<string, CompiledNode>;
   /** トポロジカルソート済みの評価順（出力ノードを含む）。 */
   order: readonly string[];

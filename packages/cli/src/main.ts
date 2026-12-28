@@ -77,6 +77,10 @@ import { cmdAnalyze, cmdAudit, cmdFix, cmdPart, cmdRecolor, cmdScore } from "./p
 import { decodePng, encodePng, scaleNearestRgba } from "./png";
 import { cmdPresets } from "./presets";
 import { cmdPreview } from "./preview";
+import { cmdClean } from "./clean";
+import { cmdCompare } from "./compare";
+import { cmdEvolve } from "./evolve";
+import { cmdLint } from "./lint";
 import { cmdPrompt } from "./prompt";
 import { cmdRpgMakerSvActor, cmdRpgMakerWindow } from "./rpgmaker-tier3";
 import {
@@ -110,8 +114,16 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
       グラフを描画し、成果物（sheet / normal / gif / sequence / エンジン別形式）・確認シート（暗/明）・統計を出力する。
   pxgraph pack <inputs...> --out <dir> [--name <atlas>] [--format texturepacker|godot|aseprite|unity|rpgmaker|sheet] [--dedupe] [--padding <px>] [--pot] [--tile-size 48] [--scale <N>] [--all-clips] [--all-variants] [--manifest <file>] [--codegen ts|gd|cs]
       複数グラフを 1 枚のメガアトラスへ決定的パッキングする（重複排除・法線/自発光/光沢同期・カタログ生成・RPG ツクール B シート対応）。
-  pxgraph build [pxgraph.config.json] [--target <name>] [--strict] [--watch]
-      プロジェクト設定ファイルに従って複数ターゲット（export / pack / rpgmaker-tileset / rpgmaker-characters / rpgmaker-icons / rpgmaker-faces / rpgmaker-window / rpgmaker-sv-actor / rpgmaker-weapons / rpgmaker-states / rpgmaker-balloon / rpgmaker-enemies / rpgmaker-battleback）を一括ビルドする。
+  pxgraph build [pxgraph.config.json] [--target <name>] [--strict] [--no-cache] [--clean-cache] [--watch]
+      プロジェクト設定ファイルに従って複数ターゲット（export / pack / rpgmaker-*）を SHA-256 増分キャッシュ付きで一括ビルドする。
+  pxgraph compare <files|dirs...> --out <grid.png> [--mode peak|strip] [--all-variants] [--all-looks] [--all-directions] [--cols N] [--scale N] [--json]
+      複数グラフ・バリアント・時代ルック・4 方向を 1 枚の決定的比較グリッド PNG（暗＋明）＋ JSON へ並置出力する。
+  pxgraph lint <files|dirs...> [--strict] [--json]
+      コンパイル検証・未使用要素・直書き色・ループ非周期式・disabled ノード・自動パーツ化候補を静的解析する。
+  pxgraph clean <files|dirs...> [--write] [--no-layout] [--no-groups] [--no-palette] [--json]
+      未使用ノード・未使用 params / palette・孤立 layout / groups 参照を CST 最小差分で安全に掃除する（既定はドライラン）。
+  pxgraph evolve <file> [--count N] [--mutate 0.3] [--seed 1] [--save-variants K] [--out <dir>] [--json]
+      params を決定的に変異させ score + critique 自動採点ランキング＆比較シート生成・上位案 variants 保存を行う。
   pxgraph rpgmaker-tiles (--sheet A1|A2|A3|A4|A5|B|C|D|E <files...> | --config <file.json>) [--tile-size 48] [--name <prefix>] [--out <dir>] [--scale <N>] [--align bottom-center|center|top-left] [--all-variants] [--tileset-json] [--tileset-id <N>] [--tileset-mode 0|1] [--tileset-note <text>] [--patch-mz-project <dir>] [--init-db] [--water <f>] [--shore <f>] [--waterfall <f>] [--pair <top>:<wall>] [--top <f>] [--wall <f>] [--strict] [--json]
       RPG ツクール MZ 規格（既定 48px）のタイルセットシート（A1〜A5・B〜E）と MZ 実機オートタイル結合シミュレーション確認シート、および data/Tilesets.json 通行フラグ・非破壊パッチを生成する。
   pxgraph rpgmaker-chars (<files...> | --config <file.json>) [--name <sheet>] [--out <dir>] [--object] [--object-anim loop|step4] [--tile-size 48] [--scale <N>] [--clip <name>] [--all-variants] [--look <era>] [--strict] [--json]
@@ -138,8 +150,8 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
       外部通信ゼロの自己完結 HTML ギャラリー＋インタラクティブタイル確認画面を生成する。
   pxgraph editor <file|dir> [--port <n>] [--no-open]
       ローカル GUI エディタを起動する（127.0.0.1 限定・CST 最小差分書き戻し・1px タッチアップ対応）。
-  pxgraph part list [<file>] | import <target> <partName> [--from <source>]
-      再利用部品（parts）の一覧表示と CST 最小差分取り込みを行う。
+  pxgraph part list [<file>] [--json] | import <target> <partName> [--from <source>] | extract <file> [partName] (--nodes id1,id2 | --auto) [--label <表示名>] [--write] [--json]
+      再利用部品（parts）の一覧表示・CST 最小差分取り込み・既存ノード群の部品抽出を行う。
   pxgraph score <file> [--clip <name>] [--variant <name>] [--critique] [--json]
       ピクセルアート品質スコア（0〜100 点・S〜D ランク）と改善ヒントを表示する（--critique で v3 職人批評併記）。
   pxgraph critique <file> [--out <dir>] [--clip <name>] [--direction <dir>] [--json] [--strict]
@@ -191,7 +203,7 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
   pxgraph ci-diff --base <git-ref> [--head <git-ref>] [--dir <dir>] [--out <dir>] [--md <report.md>]
       Git PR や 2 フォルダ間の全 *.px.json 視覚差分ボード・スコア増減・PR レビュー用 Markdown を自動生成する。
   pxgraph mcp
-      AI エージェント向けネイティブ Stdio JSON-RPC 2.0 MCP v4 サーバー（全 27 ツール＋3 リソース）を起動する。
+      AI エージェント向けネイティブ Stdio JSON-RPC 2.0 MCP v5 サーバー（全 30 ツール＋3 リソース）を起動する。
 
 render オプション:
   --out <dir>              出力先フォルダ（既定: out/<ファイル名>/）
@@ -533,8 +545,36 @@ function cmdInfo(args: string[]): number {
 
   if (asMermaid) {
     const lines = ["flowchart LR"];
+    const groupedIds = new Set<string>();
+    const escapeLabel = (s: string) => s.replace(/"/g, "'");
+    if (g.groups && g.groups.size > 0) {
+      for (const [gId, grp] of g.groups) {
+        const members: string[] = [];
+        for (const nid of grp.nodes) {
+          const partInst = g.partInstances.get(nid);
+          if (partInst) {
+            for (const innerId of partInst.innerNodeIds) {
+              if (g.nodes.has(innerId) && !groupedIds.has(innerId) && !members.includes(innerId)) {
+                members.push(innerId);
+              }
+            }
+          } else if (g.nodes.has(nid) && !groupedIds.has(nid) && !members.includes(nid)) {
+            members.push(nid);
+          }
+        }
+        if (members.length === 0) continue;
+        lines.push(`  subgraph ${gId}["${escapeLabel(grp.label)}"]`);
+        for (const nid of members) {
+          const node = g.nodes.get(nid)!;
+          lines.push(`    ${nid}["${nid} (${node.type})${node.disabled ? " [OFF]" : ""}"]`);
+          groupedIds.add(nid);
+        }
+        lines.push("  end");
+      }
+    }
     for (const [id, node] of g.nodes) {
-      lines.push(`  ${id}["${id} (${node.type})"]`);
+      if (groupedIds.has(id)) continue;
+      lines.push(`  ${id}["${id} (${node.type})${node.disabled ? " [OFF]" : ""}"]`);
     }
     for (const [id, node] of g.nodes) {
       for (const src of node.inputs.values()) lines.push(`  ${src} --> ${id}`);
@@ -564,6 +604,9 @@ function cmdInfo(args: string[]): number {
     sockets: g.sockets.map((s) => s.name),
     hitboxes: g.hitboxes.map((h) => ({ name: h.name, kind: h.kind, ...(h.node ? { node: h.node } : {}) })),
     parts: [...g.parts.keys()],
+    ...(g.groups && g.groups.size > 0
+      ? { groups: [...g.groups.values()].map((gr) => ({ id: gr.id, label: gr.label, nodes: gr.nodes, ...(gr.color ? { color: gr.color } : {}), ...(gr.collapsed ? { collapsed: true } : {}) })) }
+      : {}),
     clips: [...g.clips.keys()],
     variants: [...g.variants.keys()],
     palette: formatPaletteSummary(g.palette),
@@ -1190,6 +1233,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
           frameHeight: c.graph.canvas.height * r.sheet.scale,
           scale: r.sheet.scale,
           fps: c.graph.canvas.fps,
+          ...(c.graph.canvas.frameDurations ? { frameDurations: c.graph.canvas.frameDurations } : {}),
           loop: c.graph.canvas.loop,
           tile: c.graph.canvas.tile,
           anchorPx: [c.graph.canvas.anchor[0] * r.sheet.scale, c.graph.canvas.anchor[1] * r.sheet.scale],
@@ -1282,7 +1326,10 @@ function runRenderOnce(opts: RenderCliOptions): number {
       mkdirSync(dDir, { recursive: true });
       writeFileSync(join(dDir, `${name}_${dir}.sheet.png`), encodePng(r.sheet.buffer.width, r.sheet.buffer.height, r.sheet.buffer.rgba));
       if (r.gif) {
-        writeFileSync(join(dDir, `${name}_${dir}.gif`), encodeGif(r.frames, c.graph.canvas.fps, r.gif.scale, r.gif.bg, c.graph.canvas.loop));
+        writeFileSync(
+          join(dDir, `${name}_${dir}.gif`),
+          encodeGif(r.frames, c.graph.canvas.fps, r.gif.scale, r.gif.bg, c.graph.canvas.loop, c.graph.canvas.frameDurations),
+        );
       }
       const startFrame = allFrames.length;
       allFrames.push(...r.frames);
@@ -1294,6 +1341,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
         to: allFrames.length - 1,
         fps: c.graph.canvas.fps,
         loop: c.graph.canvas.loop,
+        ...(c.graph.canvas.frameDurations ? { frameDurations: c.graph.canvas.frameDurations } : {}),
       });
       if (r.events) {
         for (const ev of r.events) {
@@ -1311,6 +1359,14 @@ function runRenderOnce(opts: RenderCliOptions): number {
     if (formats.length > 0 || manifest || codegen) {
       const extraMeta = detectPixelMetadata(probe.graph, rawJson);
       const isTileOrUi = Boolean(rpgWindow || extraMeta.autotile || extraMeta.nineSlice || probe.graph.canvas.tile);
+      const anyDirDur = clipSpecs.some((cl) => cl.frameDurations !== undefined);
+      const flatDirDurations = anyDirDur
+        ? clipSpecs.flatMap((cl) => {
+            const count = cl.to - cl.from + 1;
+            const fallbackMs = Math.max(10, Math.round(1000 / Math.max(1, cl.fps)));
+            return Array.from({ length: count }, (_, idx) => cl.frameDurations?.[idx] ?? fallbackMs);
+          })
+        : undefined;
       const exportSheet: ExportAssetSheet = {
         name,
         source: basename(file),
@@ -1321,6 +1377,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
         frameHeight: probe.graph.canvas.height * scale,
         scale,
         fps: probe.graph.canvas.fps,
+        ...(flatDirDurations && flatDirDurations.length === packedAll.rects.length ? { frameDurations: flatDirDurations } : {}),
         loop: probe.graph.canvas.loop,
         tile: probe.graph.canvas.tile,
         anchorPx: [probe.graph.canvas.anchor[0] * scale, probe.graph.canvas.anchor[1] * scale],
@@ -1377,7 +1434,17 @@ function runRenderOnce(opts: RenderCliOptions): number {
     const allAlbedoFrames: PixelBuffer[] = [];
     const allNormalFrames: PixelBuffer[] = [];
     const allSlotFrames = new Map<string, { z: number; frames: PixelBuffer[] }>();
-    const clipsMeta: Record<string, { frames: number; fps: number; loop: boolean; startFrame: number; rects: [number, number, number, number][] }> = {};
+    const clipsMeta: Record<
+      string,
+      {
+        frames: number;
+        fps: number;
+        frameDurations?: readonly number[];
+        loop: boolean;
+        startFrame: number;
+        rects: [number, number, number, number][];
+      }
+    > = {};
     let hasAnyNormal = false;
     let scale = 1;
     let padPx = 0;
@@ -1409,7 +1476,10 @@ function runRenderOnce(opts: RenderCliOptions): number {
       mkdirSync(cDir, { recursive: true });
       writeFileSync(join(cDir, `${name}_${cName}.sheet.png`), encodePng(r.sheet.buffer.width, r.sheet.buffer.height, r.sheet.buffer.rgba));
       if (r.gif) {
-        writeFileSync(join(cDir, `${name}_${cName}.gif`), encodeGif(r.frames, c.graph.canvas.fps, r.gif.scale, r.gif.bg, c.graph.canvas.loop));
+        writeFileSync(
+          join(cDir, `${name}_${cName}.gif`),
+          encodeGif(r.frames, c.graph.canvas.fps, r.gif.scale, r.gif.bg, c.graph.canvas.loop, c.graph.canvas.frameDurations),
+        );
       }
       if (r.sheet.normal && r.sheet.normalBuffer && r.normalFrames) {
         hasAnyNormal = true;
@@ -1428,7 +1498,14 @@ function runRenderOnce(opts: RenderCliOptions): number {
       }
       const startFrame = allAlbedoFrames.length;
       allAlbedoFrames.push(...r.frames);
-      clipsMeta[cName] = { frames: cDef.frames, fps: cDef.fps, loop: cDef.loop, startFrame, rects: [] };
+      clipsMeta[cName] = {
+        frames: cDef.frames,
+        fps: cDef.fps,
+        ...(c.graph.canvas.frameDurations ? { frameDurations: c.graph.canvas.frameDurations } : {}),
+        loop: cDef.loop,
+        startFrame,
+        rects: [],
+      };
       rows.push({ label: `${cName} ${cDef.frames}F ${cDef.fps}FPS${cDef.loop ? " LOOP" : ""}`, frames: r.frames });
     }
 
@@ -1443,8 +1520,17 @@ function runRenderOnce(opts: RenderCliOptions): number {
         to: entry.startFrame + entry.frames - 1,
         fps: entry.fps,
         loop: entry.loop,
+        ...(entry.frameDurations ? { frameDurations: entry.frameDurations } : {}),
       });
     }
+    const anyClipDur = clipSpecs.some((cl) => cl.frameDurations !== undefined);
+    const flatClipDurations = anyClipDur
+      ? clipSpecs.flatMap((cl) => {
+          const count = cl.to - cl.from + 1;
+          const fallbackMs = Math.max(10, Math.round(1000 / Math.max(1, cl.fps)));
+          return Array.from({ length: count }, (_, idx) => cl.frameDurations?.[idx] ?? fallbackMs);
+        })
+      : undefined;
     const mergedPng = encodePng(packedAll.buffer.width, packedAll.buffer.height, packedAll.buffer.rgba);
     const mergedSheetPath = join(resolvedOut, `${name}.clips.sheet.png`);
     const mergedMetaPath = join(resolvedOut, `${name}.clips.sheet.json`);
@@ -1513,6 +1599,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
         frameHeight: probe.graph.canvas.height * scale,
         scale,
         fps: probe.graph.canvas.fps,
+        ...(flatClipDurations && flatClipDurations.length === packedAll.rects.length ? { frameDurations: flatClipDurations } : {}),
         loop: probe.graph.canvas.loop,
         tile: probe.graph.canvas.tile,
         anchorPx: [probe.graph.canvas.anchor[0] * scale, probe.graph.canvas.anchor[1] * scale],
@@ -1653,6 +1740,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
         size: [graph.canvas.width, graph.canvas.height],
         frames: graph.canvas.frames,
         fps: graph.canvas.fps,
+        ...(graph.canvas.frameDurations ? { frameDurations: graph.canvas.frameDurations } : {}),
         loop: graph.canvas.loop,
         tile: graph.canvas.tile,
         anchor: graph.canvas.anchor,
@@ -1743,6 +1831,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
           frameHeight: graph.canvas.height * res.sheet.scale,
           scale: res.sheet.scale,
           fps: graph.canvas.fps,
+          ...(graph.canvas.frameDurations ? { frameDurations: graph.canvas.frameDurations } : {}),
           loop: graph.canvas.loop,
           tile: graph.canvas.tile,
           anchorPx: [graph.canvas.anchor[0] * res.sheet.scale, graph.canvas.anchor[1] * res.sheet.scale],
@@ -1780,7 +1869,14 @@ function runRenderOnce(opts: RenderCliOptions): number {
 
     if (res.gif) {
       const gifPath = join(resolvedOut, `${name}.gif`);
-      const gifBuf = encodeGif(res.frames, graph.canvas.fps, res.gif.scale, res.gif.bg, res.gif.loop);
+      const gifBuf = encodeGif(
+        res.frames,
+        graph.canvas.fps,
+        res.gif.scale,
+        res.gif.bg,
+        res.gif.loop,
+        graph.canvas.frameDurations,
+      );
       writeFileSync(gifPath, gifBuf);
       process.stdout.write(`成果物(gif): ${gifPath}\n`);
     }
@@ -2350,6 +2446,10 @@ async function main(): Promise<void> {
   else if (cmd === "render") code = await cmdRender(args.slice(1));
   else if (cmd === "pack") code = cmdPack(args.slice(1));
   else if (cmd === "build") code = await cmdBuild(args.slice(1));
+  else if (cmd === "compare") code = cmdCompare(args.slice(1));
+  else if (cmd === "lint") code = cmdLint(args.slice(1));
+  else if (cmd === "clean") code = cmdClean(args.slice(1));
+  else if (cmd === "evolve") code = cmdEvolve(args.slice(1));
   else if (cmd === "rpgmaker-tiles") code = cmdRpgMakerTiles(args.slice(1));
   else if (cmd === "rpgmaker-chars") code = cmdRpgMakerChars(args.slice(1));
   else if (cmd === "rpgmaker-icons") code = cmdRpgMakerIcons(args.slice(1));
@@ -2401,6 +2501,10 @@ async function main(): Promise<void> {
       "render",
       "pack",
       "build",
+      "compare",
+      "lint",
+      "clean",
+      "evolve",
       "rpgmaker-tiles",
       "rpgmaker-chars",
       "rpgmaker-icons",

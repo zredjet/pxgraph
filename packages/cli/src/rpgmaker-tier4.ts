@@ -166,9 +166,10 @@ export function collectBattlebackInputPaths(filePath: string): string[] {
     const addRel = (g: string | undefined) => {
       if (g) out.add(isAbsolute(g) ? g : resolve(baseDir, g));
     };
+    if (sc.style) addRel(sc.style);
     if (sc.parallax) addRel(sc.parallax.graph);
     for (const fg of sc.foreground ?? []) addRel(fg.graph);
-    for (const ts of Object.values(sc.tilesets)) addRel(ts.graph);
+    for (const ts of sc.tilesets.values()) addRel(ts.graph);
     for (const ent of sc.entities) addRel(ent.graph);
     for (const h of sc.hud) addRel(h.graph);
   } catch {
