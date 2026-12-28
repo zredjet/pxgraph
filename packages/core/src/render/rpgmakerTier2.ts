@@ -4,6 +4,7 @@
 
 import type { Direction4, Rgba } from "../graph/types";
 import { PixelBuffer } from "./buffer";
+import { bakeNormalOverrideIfNeeded, clearPixelMeta, copyPixelMeta } from "./channels";
 import { scalePixelBufferNearest, type RpgMakerTileSize } from "./rpgmaker";
 
 export const RPGMAKER_CHAR8_COLS = 4;
@@ -117,18 +118,21 @@ function blitAligned(
       const dx = cellX + ox + x;
       if (dx < 0 || dx >= dst.width) continue;
       const sx = flipX ? copyW - 1 - x : x;
-      const sp = (y * src.width + sx) * 4;
+      const si = y * src.width + sx;
+      const sp = si * 4;
       const sa = src.rgba[sp + 3]!;
       if (sa === 0) continue;
-      const dp = (dy * dst.width + dx) * 4;
-      if (sa === 255 || dst.rgba[dp + 3]! === 0) {
+      const di = dy * dst.width + dx;
+      const dp = di * 4;
+      const prevDa = dst.rgba[dp + 3]!;
+      if (sa === 255 || prevDa === 0) {
         dst.rgba[dp] = src.rgba[sp]!;
         dst.rgba[dp + 1] = src.rgba[sp + 1]!;
         dst.rgba[dp + 2] = src.rgba[sp + 2]!;
         dst.rgba[dp + 3] = sa;
       } else {
         // セル背景色（bgColor）上への正しいアルファ合成
-        const da = dst.rgba[dp + 3]! / 255;
+        const da = prevDa / 255;
         const saF = sa / 255;
         const outA = saF + da * (1 - saF);
         dst.rgba[dp] = Math.round((src.rgba[sp]! * saF + dst.rgba[dp]! * da * (1 - saF)) / outA);
@@ -136,6 +140,7 @@ function blitAligned(
         dst.rgba[dp + 2] = Math.round((src.rgba[sp + 2]! * saF + dst.rgba[dp + 2]! * da * (1 - saF)) / outA);
         dst.rgba[dp + 3] = Math.min(255, Math.round(outA * 255));
       }
+      copyPixelMeta(src, si, dst, di, flipX, sa, prevDa);
     }
   }
 }
@@ -475,7 +480,7 @@ export function assembleRpgMakerCharacterSheet8(
     for (let ri = 0; ri < 4; ri++) {
       const rSpec = p.rows[ri]!;
       for (let ci = 0; ci < 3; ci++) {
-        const rawFrame = rSpec.frames[ci]!;
+        const rawFrame = bakeNormalOverrideIfNeeded(rSpec.frames[ci]!);
         const scaledFrame = p.scale === 1 ? rawFrame : scalePixelBufferNearest(rawFrame, p.scale);
         blitAligned(
           scaledFrame,
@@ -775,11 +780,13 @@ export function assembleRpgMakerIconSet(
     if (baseSheet && p.explicitIndex && p.index < baseSlotCount && allowOverwriteBase) {
       for (let y = py; y < py + iconSize; y++) {
         for (let x = px; x < px + iconSize; x++) {
-          const dp = (y * out.width + x) * 4;
+          const di = y * out.width + x;
+          const dp = di * 4;
           out.rgba[dp] = 0;
           out.rgba[dp + 1] = 0;
           out.rgba[dp + 2] = 0;
           out.rgba[dp + 3] = 0;
+          clearPixelMeta(out, di);
         }
       }
     }

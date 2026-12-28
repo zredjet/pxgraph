@@ -13,6 +13,7 @@ import {
   assembleRpgMakerFaces,
   assembleRpgMakerIconSet,
   compileGraphText,
+  extractHd2dChannels,
   isLookPreset,
   isRpgMakerIconSize,
   isRpgMakerTileSize,
@@ -281,11 +282,15 @@ export interface RpgMakerCharsJobConfig {
   readonly allVariants?: boolean;
   readonly lookOverride?: LookPreset;
   readonly configFilePath?: string;
+  readonly hd2dChannels?: boolean;
 }
 
 export interface RpgMakerCharsJobOutput {
   readonly name: string;
   readonly pngPath: string;
+  readonly normalPngPath?: string;
+  readonly emissivePngPath?: string;
+  readonly specularPngPath?: string;
   readonly jsonPath: string;
   readonly contactDarkPath: string;
   readonly contactLightPath: string;
@@ -587,7 +592,17 @@ export function runRpgMakerCharsJob(config: RpgMakerCharsJobConfig): RpgMakerCha
     }
   }
 
-  assertNoOutputCollisions([pngPath, jsonPath, contactDarkPath, contactLightPath], protectedInputs, "rpgmaker-chars");
+  const normalPngPath = config.hd2dChannels ? pngPath.replace(/\.png$/i, ".normal.png") : undefined;
+  const emissivePngPath = config.hd2dChannels ? pngPath.replace(/\.png$/i, ".emissive.png") : undefined;
+  const specularPngPath = config.hd2dChannels ? pngPath.replace(/\.png$/i, ".specular.png") : undefined;
+  const plannedOut = [
+    pngPath,
+    jsonPath,
+    contactDarkPath,
+    contactLightPath,
+    ...(normalPngPath ? [normalPngPath, emissivePngPath!, specularPngPath!] : []),
+  ];
+  assertNoOutputCollisions(plannedOut, protectedInputs, "rpgmaker-chars");
 
   const res = assembleRpgMakerCharacterSheet8(slotInputs, {
     ...(effectiveObject ? { object: true } : {}),
@@ -599,6 +614,12 @@ export function runRpgMakerCharsJob(config: RpgMakerCharsJobConfig): RpgMakerCha
 
   mkdirSync(outDir, { recursive: true });
   writeFileSync(pngPath, encodePng(res.buffer.width, res.buffer.height, res.buffer.rgba));
+  if (config.hd2dChannels && normalPngPath && emissivePngPath && specularPngPath) {
+    const ch = extractHd2dChannels(res.buffer);
+    writeFileSync(normalPngPath, encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba));
+    writeFileSync(emissivePngPath, encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba));
+    writeFileSync(specularPngPath, encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba));
+  }
   const darkBuf = buildRpgMakerChar8ContactSheet(res, pngFileName, "dark", warnings);
   const lightBuf = buildRpgMakerChar8ContactSheet(res, pngFileName, "light", warnings);
   writeFileSync(contactDarkPath, encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba));
@@ -611,6 +632,15 @@ export function runRpgMakerCharsJob(config: RpgMakerCharsJobConfig): RpgMakerCha
     kind: "character-sheet-8",
     folder: "img/characters/",
     file: pngFileName,
+    ...(normalPngPath
+      ? {
+          hd2dChannels: {
+            normal: basename(normalPngPath),
+            emissive: basename(emissivePngPath!),
+            specular: basename(specularPngPath!),
+          },
+        }
+      : {}),
     singleCharacterPrefix: false,
     objectCharacter: res.objectCharacter,
     grid: [12, 8],
@@ -631,6 +661,9 @@ export function runRpgMakerCharsJob(config: RpgMakerCharsJobConfig): RpgMakerCha
   return {
     name: metaStem,
     pngPath,
+    ...(normalPngPath ? { normalPngPath } : {}),
+    ...(emissivePngPath ? { emissivePngPath } : {}),
+    ...(specularPngPath ? { specularPngPath } : {}),
     jsonPath,
     contactDarkPath,
     contactLightPath,
@@ -1423,6 +1456,7 @@ export function cmdRpgMakerChars(args: string[]): number {
   let cliClip: string | undefined;
   let cliAllVariants = false;
   let cliLook: LookPreset | undefined;
+  let cliHd2dChannels = false;
   let strict = false;
   let asJson = false;
   const positional: string[] = [];
@@ -1495,6 +1529,7 @@ export function cmdRpgMakerChars(args: string[]): number {
       }
       cliLook = v;
     } else if (a === "--all-variants") cliAllVariants = true;
+    else if (a === "--hd2d-channels") cliHd2dChannels = true;
     else if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) positional.push(a);
@@ -1556,6 +1591,7 @@ export function cmdRpgMakerChars(args: string[]): number {
         ...(effClip ? { clip: effClip } : {}),
         allVariants: cliAllVariants || Boolean(cfgAllVariants),
         ...(cliLook ? { lookOverride: cliLook } : {}),
+        ...(cliHd2dChannels || parseBoolField(root.hd2dChannels, `${configPath}.hd2dChannels`) ? { hd2dChannels: true } : {}),
       };
     } else {
       if (positional.length === 0) {
@@ -1576,6 +1612,7 @@ export function cmdRpgMakerChars(args: string[]): number {
         ...(cliClip ? { clip: cliClip } : {}),
         allVariants: cliAllVariants,
         ...(cliLook ? { lookOverride: cliLook } : {}),
+        ...(cliHd2dChannels ? { hd2dChannels: true } : {}),
       };
     }
   } catch (err) {

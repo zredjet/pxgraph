@@ -4,6 +4,7 @@
 
 import type { Rgba } from "../graph/types";
 import { PixelBuffer } from "./buffer";
+import { bakeNormalOverrideIfNeeded, copyPixelMeta } from "./channels";
 import { scalePixelBufferNearest } from "./rpgmaker";
 import { parseRpgMakerHexColor, type RpgMakerCellAlign } from "./rpgmakerTier2";
 
@@ -171,10 +172,14 @@ function blitAlignedCell(
       const dx = cellX + ox + x;
       if (dx < 0 || dx >= dst.width) continue;
       const sx = flipX ? copyW - 1 - x : x;
-      const sp = (y * src.width + sx) * 4;
+      const si = y * src.width + sx;
+      const sp = si * 4;
       const sa = src.rgba[sp + 3]!;
       if (sa === 0) continue;
+      const di = dy * dst.width + dx;
+      const prevDa = dst.rgba[di * 4 + 3]!;
       blendPx(dst, dx, dy, [src.rgba[sp]!, src.rgba[sp + 1]!, src.rgba[sp + 2]!, sa]);
+      copyPixelMeta(src, si, dst, di, flipX, sa, prevDa);
     }
   }
 }
@@ -1825,7 +1830,7 @@ export function assembleRpgMakerSvActor(
     const blockX = r.spec.strip * 3 * cellW;
     const blockY = r.spec.row * cellH;
     for (let pi = 0; pi < 3; pi++) {
-      const fr = r.frames[pi]!;
+      const fr = bakeNormalOverrideIfNeeded(r.frames[pi]!);
       const scaled = r.scale === 1 ? fr : scalePixelBufferNearest(fr, r.scale);
       blitAlignedCell(scaled, out, blockX + pi * cellW, blockY, cellW, cellH, align, r.flipX);
     }

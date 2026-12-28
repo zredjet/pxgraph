@@ -64,6 +64,8 @@ export interface PackRunOptions {
   manifest?: string;
   codegen?: CodegenTarget | null;
   codegenOut?: string;
+  /** Phase 37: 書き込み直前に予定出力パス群を通知し、他ターゲット・入力ファイルとの衝突を事前拒否する。 */
+  onPlannedFiles?: (absPaths: readonly string[]) => void;
   baseDir?: string;
   /** Phase 30: format="rpgmaker" 時の MZ タイルサイズ（既定 48）。 */
   rpgTileSize?: RpgMakerTileSize;
@@ -456,13 +458,21 @@ export function runPack(options: PackRunOptions): PackSummary {
     const sheetRes = assembleRpgMakerUpperSheet("B", upperItems, tileSize);
     const allWarnings = [...packWarnings, ...sheetRes.warnings];
     const sim = runRpgMakerSheetSimulations(sheetRes);
-    mkdirSync(options.outDir, { recursive: true });
     const pngName = `${options.atlasName}_B.png`;
     const jsonName = `${options.atlasName}_B.rpgmaker.json`;
     const simDarkName = `${options.atlasName}_B.sim.contact.png`;
     const simLightName = `${options.atlasName}_B.sim.contact.light.png`;
     const pngPath = join(options.outDir, pngName);
     const jsonPath = join(options.outDir, jsonName);
+    if (options.onPlannedFiles) {
+      options.onPlannedFiles([
+        resolve(pngPath),
+        resolve(jsonPath),
+        resolve(join(options.outDir, simDarkName)),
+        resolve(join(options.outDir, simLightName)),
+      ]);
+    }
+    mkdirSync(options.outDir, { recursive: true });
     writeFileSync(pngPath, encodePng(sheetRes.buffer.width, sheetRes.buffer.height, sheetRes.buffer.rgba));
     const darkSheet = buildRpgMakerSimContactSheet(sheetRes, sim, `${options.atlasName}_B`, "dark");
     const lightSheet = buildRpgMakerSimContactSheet(sheetRes, sim, `${options.atlasName}_B`, "light");
@@ -642,40 +652,57 @@ export function runPack(options: PackRunOptions): PackSummary {
     }
   }
 
-  mkdirSync(options.outDir, { recursive: true });
-  const writtenFiles: string[] = [];
   const atlasPngName = `${options.atlasName}.png`;
   const atlasPngPath = join(options.outDir, atlasPngName);
+  const normalPngName: string | undefined = normalBuf ? `${options.atlasName}.normal.png` : undefined;
+  const normalPngPath: string | undefined = normalPngName ? join(options.outDir, normalPngName) : undefined;
+  const emissivePngName: string | undefined = emissiveBuf ? `${options.atlasName}.emissive.png` : undefined;
+  const emissivePngPath: string | undefined = emissivePngName ? join(options.outDir, emissivePngName) : undefined;
+  const specularPngName: string | undefined = specularBuf ? `${options.atlasName}.specular.png` : undefined;
+  const specularPngPath: string | undefined = specularPngName ? join(options.outDir, specularPngName) : undefined;
+  const dataFileName =
+    options.format === "godot"
+      ? `${options.atlasName}.tres`
+      : options.format === "aseprite"
+        ? `${options.atlasName}.aseprite.json`
+        : options.format === "unity"
+          ? `${options.atlasName}.unity.json`
+          : `${options.atlasName}.atlas.json`;
+
+  if (options.onPlannedFiles) {
+    const planned = [resolve(atlasPngPath), resolve(join(options.outDir, dataFileName))];
+    if (normalPngPath) planned.push(resolve(normalPngPath));
+    if (emissivePngPath) planned.push(resolve(emissivePngPath));
+    if (specularPngPath) planned.push(resolve(specularPngPath));
+    if (options.format === "unity") {
+      planned.push(resolve(join(options.outDir, `${atlasPngName}.meta`)));
+      if (normalPngName) planned.push(resolve(join(options.outDir, `${normalPngName}.meta`)));
+      if (emissivePngName) planned.push(resolve(join(options.outDir, `${emissivePngName}.meta`)));
+      if (specularPngName) planned.push(resolve(join(options.outDir, `${specularPngName}.meta`)));
+    }
+    options.onPlannedFiles(planned);
+  }
+
+  mkdirSync(options.outDir, { recursive: true });
+  const writtenFiles: string[] = [];
   const pngBytes = encodePng(atlasBuf.width, atlasBuf.height, atlasBuf.rgba);
   writeFileSync(atlasPngPath, pngBytes);
   writtenFiles.push(resolve(atlasPngPath));
 
-  let normalPngName: string | undefined;
-  let normalPngPath: string | undefined;
   let normalBytes: Uint8Array | undefined;
-  if (normalBuf) {
-    normalPngName = `${options.atlasName}.normal.png`;
-    normalPngPath = join(options.outDir, normalPngName);
+  if (normalBuf && normalPngPath) {
     normalBytes = encodePng(normalBuf.width, normalBuf.height, normalBuf.rgba);
     writeFileSync(normalPngPath, normalBytes);
     writtenFiles.push(resolve(normalPngPath));
   }
-  let emissivePngName: string | undefined;
-  let emissivePngPath: string | undefined;
   let emissiveBytes: Uint8Array | undefined;
-  if (emissiveBuf) {
-    emissivePngName = `${options.atlasName}.emissive.png`;
-    emissivePngPath = join(options.outDir, emissivePngName);
+  if (emissiveBuf && emissivePngPath) {
     emissiveBytes = encodePng(emissiveBuf.width, emissiveBuf.height, emissiveBuf.rgba);
     writeFileSync(emissivePngPath, emissiveBytes);
     writtenFiles.push(resolve(emissivePngPath));
   }
-  let specularPngName: string | undefined;
-  let specularPngPath: string | undefined;
   let specularBytes: Uint8Array | undefined;
-  if (specularBuf) {
-    specularPngName = `${options.atlasName}.specular.png`;
-    specularPngPath = join(options.outDir, specularPngName);
+  if (specularBuf && specularPngPath) {
     specularBytes = encodePng(specularBuf.width, specularBuf.height, specularBuf.rgba);
     writeFileSync(specularPngPath, specularBytes);
     writtenFiles.push(resolve(specularPngPath));
@@ -690,15 +717,6 @@ export function runPack(options: PackRunOptions): PackSummary {
   const allFrameNames: string[] = [];
   const allClips: ExportClipSpec[] = [];
   const manifestEntries: ExportManifestEntry[] = [];
-
-  const dataFileName =
-    options.format === "godot"
-      ? `${options.atlasName}.tres`
-      : options.format === "aseprite"
-        ? `${options.atlasName}.aseprite.json`
-        : options.format === "unity"
-          ? `${options.atlasName}.unity.json`
-          : `${options.atlasName}.atlas.json`;
 
   assets.forEach((a, ai) => {
     const refs = frameRefs[ai]!;

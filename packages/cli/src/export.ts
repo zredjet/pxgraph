@@ -9,8 +9,11 @@ import {
   AUTOTILE_47_MASKS,
   PixelBuffer,
   assembleRpgMakerWindowSkin,
+  bakeNormalOverrideIfNeeded,
   convertToRpgFloorBlock,
   convertToRpgWallBlock,
+  copyPixelMeta,
+  extractHd2dChannels,
   isRpgMakerTileSize,
   pickRpgMakerThreeSteps,
   resolveRpgMakerScale,
@@ -111,6 +114,8 @@ export interface ExportAssetSheet {
   readonly rpgWindow?: boolean;
   /** Phase 30: スケール・パディング適用前の生論理フレーム（output.sheet.scale / padding から独立した変換用）。 */
   readonly rawFrames?: readonly PixelBuffer[];
+  /** Phase 37: RPG ツクール `$*.png` 単体キャラ書き出し時に 4ch HD-2D サイドカー（.normal/.emissive/.specular.png）を同時出力するか。 */
+  readonly hd2dChannels?: boolean;
 }
 
 export interface ExportManifestEntry {
@@ -906,6 +911,54 @@ function blitRectFromRgba(
   }
 }
 
+function blitBufferToPixelBuffer(
+  src: PixelBuffer,
+  sx: number,
+  sy: number,
+  w: number,
+  h: number,
+  dst: PixelBuffer,
+  dx: number,
+  dy: number,
+  flipX: boolean,
+): void {
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const rx = flipX ? w - 1 - x : x;
+      const si = (sy + y) * src.width + (sx + rx);
+      const di = (dy + y) * dst.width + (dx + x);
+      const sp = si * 4;
+      const dp = di * 4;
+      dst.rgba[dp] = src.rgba[sp] ?? 0;
+      dst.rgba[dp + 1] = src.rgba[sp + 1] ?? 0;
+      dst.rgba[dp + 2] = src.rgba[sp + 2] ?? 0;
+      dst.rgba[dp + 3] = src.rgba[sp + 3] ?? 0;
+      copyPixelMeta(src, si, dst, di, flipX);
+    }
+  }
+}
+
+function buildHd2dSidecarExtraFiles(
+  pngName: string,
+  buf: PixelBuffer,
+): {
+  extraFiles: Array<{ readonly name: string; readonly bytes: Uint8Array }>;
+  hd2dChannels: { normal: string; emissive: string; specular: string };
+} {
+  const ch = extractHd2dChannels(buf);
+  const normalName = pngName.replace(/\.png$/i, ".normal.png");
+  const emissiveName = pngName.replace(/\.png$/i, ".emissive.png");
+  const specularName = pngName.replace(/\.png$/i, ".specular.png");
+  return {
+    extraFiles: [
+      { name: normalName, bytes: encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba) },
+      { name: emissiveName, bytes: encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba) },
+      { name: specularName, bytes: encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba) },
+    ],
+    hd2dChannels: { normal: normalName, emissive: emissiveName, specular: specularName },
+  };
+}
+
 function pickThreeStepIndices(from: number, to: number): [number, number, number] {
   const len = Math.max(1, to - from + 1);
   const [a, b, c] = pickRpgMakerThreeSteps(len);
@@ -1013,6 +1066,11 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
   const jsonName = `${sheet.name}.rpgmaker.json`;
   const warnings: string[] = [];
 
+  if (sheet.hd2dChannels && !isCharacter) {
+    throw new Error(
+      `buildRpgMakerBundle ("${sheet.name}"): hd2dChannels: true は単体キャラクター（$*.png / !$*.png）書き出し専用です。タイルセットや Window 等には対応コマンド（rpgmaker-tiles / rpgmaker-battleback 等）を使用してください。`,
+    );
+  }
   if (sheet.rpgWindow) {
     if (effectiveRpgObject) {
       warnings.push("rpgWindow 指定時は Window.png 変換を優先するため rpgObject 指定を無視しました。");
@@ -1123,7 +1181,7 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
       if (outW > maxSheetDim || outH > maxSheetDim) {
         throw new Error(`出力シート寸法（${outW}x${outH}）が上限（${maxSheetDim}px）を超えています。scale / rpgScale を見直してください。`);
       }
-      const outRgba = new Uint8Array(outW * outH * 4);
+      const outBuf = new PixelBuffer(outW, outH);
       const rowSummary: Array<{ row: number; direction: string; frames: number[]; flipX: boolean }> = [];
 
       if (isStep4) {
@@ -1137,13 +1195,14 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
           rowSummary.push({ row: rowIdx, direction: dir, frames: [...tri], flipX: false });
           const rawFb = stepSrc[idx] ?? stepSrc[0];
           if (!rawFb) return;
-          const fb = frameScale > 1 ? scalePixelBufferNearest(rawFb, frameScale) : rawFb;
+          const prepared = sheet.hd2dChannels ? bakeNormalOverrideIfNeeded(rawFb) : rawFb;
+          const fb = frameScale > 1 ? scalePixelBufferNearest(prepared, frameScale) : prepared;
           const copyW = Math.min(cellW, fb.width);
           const copyH = Math.min(cellH, fb.height);
           const ox = Math.floor((cellW - copyW) / 2);
           const oy = cellH - copyH;
           for (let colIdx = 0; colIdx < 3; colIdx++) {
-            blitRectFromRgba(fb.rgba, fb.width, 0, 0, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, false);
+            blitBufferToPixelBuffer(fb, 0, 0, copyW, copyH, outBuf, colIdx * cellW + ox, rowIdx * cellH + oy, false);
           }
         });
       } else {
@@ -1167,18 +1226,20 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
           tri.forEach((frameIdx, colIdx) => {
             const rawFb = list[frameIdx] ?? list[0];
             if (!rawFb) return;
-            const fb = frameScale > 1 ? scalePixelBufferNearest(rawFb, frameScale) : rawFb;
+            const prepared = sheet.hd2dChannels ? bakeNormalOverrideIfNeeded(rawFb) : rawFb;
+            const fb = frameScale > 1 ? scalePixelBufferNearest(prepared, frameScale) : prepared;
             const copyW = Math.min(cellW, fb.width);
             const copyH = Math.min(cellH, fb.height);
             const ox = Math.floor((cellW - copyW) / 2);
             const oy = cellH - copyH;
-            blitRectFromRgba(fb.rgba, fb.width, 0, 0, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, flipX);
+            blitBufferToPixelBuffer(fb, 0, 0, copyW, copyH, outBuf, colIdx * cellW + ox, rowIdx * cellH + oy, flipX);
           });
         });
       }
 
       const pngName = `${charPrefix}${cleanCharBase}.png`;
-      const pngBytes = encodePng(outW, outH, outRgba);
+      const pngBytes = encodePng(outW, outH, outBuf.rgba);
+      const sidecars = sheet.hd2dChannels ? buildHd2dSidecarExtraFiles(pngName, outBuf) : undefined;
       const doc = {
         version: 1,
         generator: "pxgraph",
@@ -1189,6 +1250,7 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
         ...(sheet.rpgClipUsed ? { clipUsed: sheet.rpgClipUsed } : {}),
         folder: "img/characters/",
         file: pngName,
+        ...(sidecars ? { hd2dChannels: sidecars.hd2dChannels } : {}),
         singleCharacterPrefix: true,
         grid: [3, 4],
         sheetSize: [outW, outH],
@@ -1214,11 +1276,17 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
         cellSize: [cellW, cellH],
         frames: 12,
         warnings,
+        ...(sidecars ? { extraFiles: sidecars.extraFiles } : {}),
       };
     }
 
     // 1 方向キャラ／!$ オブジェクト: rawFrames が揃っていれば output.sheet.scale / paddingPx から独立した論理フレームから変換
     const useRawFrames = Boolean(sheet.rawFrames && sheet.rawFrames.length === sheet.rects.length && sheet.rawFrames.length > 0);
+    if (sheet.hd2dChannels && !useRawFrames) {
+      throw new Error(
+        `buildRpgMakerBundle ("${sheet.name}"): hd2dChannels: true には rawFrames（normal/emissive/specular メタデータ付き論理フレーム）が必要です。`,
+      );
+    }
     const rawCellW = useRawFrames ? sheet.rawFrames![0]!.width : sheet.frameWidth;
     const rawCellH = useRawFrames ? sheet.rawFrames![0]!.height : sheet.frameHeight;
     let totalScale = useRawFrames ? Math.max(1, sheet.scale) : 1;
@@ -1244,19 +1312,20 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
     if (outW > maxSheetDim || outH > maxSheetDim) {
       throw new Error(`出力シート寸法（${outW}x${outH}）が上限（${maxSheetDim}px）を超えています。scale / rpgScale を見直してください。`);
     }
-    const outRgba = new Uint8Array(outW * outH * 4);
+    const outBuf = new PixelBuffer(outW, outH);
     const decoded = useRawFrames ? null : decodePng(sheet.png);
 
     const blitSourceFrame = (frameIdx: number, colIdx: number, rowIdx: number, flipX: boolean): void => {
       if (useRawFrames) {
         const rawFb = sheet.rawFrames![frameIdx] ?? sheet.rawFrames![0];
         if (!rawFb) return;
-        const fb = totalScale > 1 ? scalePixelBufferNearest(rawFb, totalScale) : rawFb;
+        const prepared = sheet.hd2dChannels ? bakeNormalOverrideIfNeeded(rawFb) : rawFb;
+        const fb = totalScale > 1 ? scalePixelBufferNearest(prepared, totalScale) : prepared;
         const copyW = Math.min(cellW, fb.width);
         const copyH = Math.min(cellH, fb.height);
         const ox = Math.floor((cellW - copyW) / 2);
         const oy = cellH - copyH;
-        blitRectFromRgba(fb.rgba, fb.width, 0, 0, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, flipX);
+        blitBufferToPixelBuffer(fb, 0, 0, copyW, copyH, outBuf, colIdx * cellW + ox, rowIdx * cellH + oy, flipX);
         return;
       }
       const rect = sheet.rects[frameIdx] ?? sheet.rects[0];
@@ -1270,13 +1339,13 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
         const copyH = Math.min(cellH, scaled.height);
         const ox = Math.floor((cellW - copyW) / 2);
         const oy = cellH - copyH;
-        blitRectFromRgba(scaled.rgba, scaled.width, 0, 0, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, false);
+        blitRectFromRgba(scaled.rgba, scaled.width, 0, 0, copyW, copyH, outBuf.rgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, false);
       } else {
         const copyW = Math.min(cellW, rw);
         const copyH = Math.min(cellH, rh);
         const ox = Math.floor((cellW - copyW) / 2);
         const oy = cellH - copyH;
-        blitRectFromRgba(decoded.rgba, decoded.width, rx, ry, copyW, copyH, outRgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, flipX);
+        blitRectFromRgba(decoded.rgba, decoded.width, rx, ry, copyW, copyH, outBuf.rgba, outW, colIdx * cellW + ox, rowIdx * cellH + oy, flipX);
       }
     };
 
@@ -1339,7 +1408,8 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
 
     const reportedScale = useRawFrames ? totalScale : Math.max(1, sheet.scale) * totalScale;
     const pngName = `${charPrefix}${cleanCharBase}.png`;
-    const pngBytes = encodePng(outW, outH, outRgba);
+    const pngBytes = encodePng(outW, outH, outBuf.rgba);
+    const sidecars = sheet.hd2dChannels ? buildHd2dSidecarExtraFiles(pngName, outBuf) : undefined;
     const doc = {
       version: 1,
       generator: "pxgraph",
@@ -1348,6 +1418,7 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
       ...(effectiveRpgObject ? { objectCharacter: true, objectAnimation: objAnim } : {}),
       folder: "img/characters/",
       file: pngName,
+      ...(sidecars ? { hd2dChannels: sidecars.hd2dChannels } : {}),
       singleCharacterPrefix: true,
       grid: [3, 4],
       sheetSize: [outW, outH],
@@ -1371,6 +1442,7 @@ export function buildRpgMakerBundle(sheet: ExportAssetSheet): RpgMakerExportBund
       cellSize: [cellW, cellH],
       frames: 12,
       warnings,
+      ...(sidecars ? { extraFiles: sidecars.extraFiles } : {}),
     };
   }
 
@@ -1567,12 +1639,19 @@ export function writeEngineExport(
   sheet: ExportAssetSheet,
   outDir: string,
   format: ExportFormat,
+  onPlannedFiles?: (absPaths: readonly string[]) => void,
 ): { files: string[]; entry: ExportManifestEntry; warnings?: readonly string[] } {
-  mkdirSync(outDir, { recursive: true });
   const files: string[] = [];
 
   if (format === "rpgmaker") {
     const bundle = buildRpgMakerBundle(sheet);
+    const planned = [
+      join(outDir, bundle.pngName),
+      join(outDir, bundle.jsonName),
+      ...(bundle.extraFiles ? bundle.extraFiles.map((ef) => join(outDir, ef.name)) : []),
+    ];
+    if (onPlannedFiles) onPlannedFiles(planned);
+    mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, bundle.pngName), bundle.pngBytes);
     writeFileSync(join(outDir, bundle.jsonName), bundle.jsonText, "utf8");
     files.push(bundle.pngName, bundle.jsonName);
@@ -1584,6 +1663,9 @@ export function writeEngineExport(
     }
     const scaleRatioX = sheet.frameWidth > 0 ? bundle.cellSize[0] / sheet.frameWidth : 1;
     const scaleRatioY = sheet.frameHeight > 0 ? bundle.cellSize[1] / sheet.frameHeight : 1;
+    const sidecarNormal = bundle.extraFiles?.find((ef) => ef.name.endsWith(".normal.png"))?.name;
+    const sidecarEmissive = bundle.extraFiles?.find((ef) => ef.name.endsWith(".emissive.png"))?.name;
+    const sidecarSpecular = bundle.extraFiles?.find((ef) => ef.name.endsWith(".specular.png"))?.name;
     const entry: ExportManifestEntry = sheet.rpgWindow
       ? {
           name: sheet.name,
@@ -1602,6 +1684,9 @@ export function writeEngineExport(
           name: sheet.name,
           source: sheet.source,
           image: bundle.pngName,
+          ...(sidecarNormal ? { normalImage: sidecarNormal } : {}),
+          ...(sidecarEmissive ? { emissiveImage: sidecarEmissive } : {}),
+          ...(sidecarSpecular ? { specularImage: sidecarSpecular } : {}),
           data: bundle.jsonName,
           size: [bundle.width, bundle.height],
           frameSize: [bundle.cellSize[0], bundle.cellSize[1]],
@@ -1707,6 +1792,8 @@ export function writeEngineExport(
       ...(tags ? { tags } : {}),
     });
     const aseName = `${sheet.name}.aseprite`;
+    if (onPlannedFiles) onPlannedFiles([join(outDir, aseName)]);
+    mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, aseName), bin);
     files.push(aseName);
 
@@ -1730,54 +1817,72 @@ export function writeEngineExport(
   }
 
   const pngName = `${sheet.name}.sheet.png`;
+  const normalName: string | undefined = sheet.normalPng ? `${sheet.name}.normal.png` : undefined;
+  const emissiveName: string | undefined = sheet.emissivePng ? `${sheet.name}.emissive.png` : undefined;
+  const specularName: string | undefined = sheet.specularPng ? `${sheet.name}.specular.png` : undefined;
+
+  let dataName = `${sheet.name}.sheet.json`;
+  let tilesetName: string | undefined;
+  if (format === "texturepacker") dataName = `${sheet.name}.atlas.json`;
+  else if (format === "aseprite") dataName = `${sheet.name}.aseprite.json`;
+  else if (format === "godot") {
+    dataName = `${sheet.name}.tres`;
+    if (sheet.autotile || sheet.tile) tilesetName = `${sheet.name}.tileset.tres`;
+  } else if (format === "unity") {
+    dataName = `${sheet.name}.unity.json`;
+  }
+
+  if (onPlannedFiles) {
+    const planned = [join(outDir, pngName), join(outDir, dataName)];
+    if (normalName) planned.push(join(outDir, normalName));
+    if (emissiveName) planned.push(join(outDir, emissiveName));
+    if (specularName) planned.push(join(outDir, specularName));
+    if (tilesetName) planned.push(join(outDir, tilesetName));
+    if (format === "unity") {
+      planned.push(join(outDir, `${pngName}.meta`));
+      if (normalName) planned.push(join(outDir, `${normalName}.meta`));
+      if (emissiveName) planned.push(join(outDir, `${emissiveName}.meta`));
+      if (specularName) planned.push(join(outDir, `${specularName}.meta`));
+    }
+    onPlannedFiles(planned);
+  }
+
+  mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, pngName), sheet.png);
   files.push(pngName);
 
-  let normalName: string | undefined;
-  if (sheet.normalPng) {
-    normalName = `${sheet.name}.normal.png`;
+  if (sheet.normalPng && normalName) {
     writeFileSync(join(outDir, normalName), sheet.normalPng);
     files.push(normalName);
   }
-  let emissiveName: string | undefined;
-  if (sheet.emissivePng) {
-    emissiveName = `${sheet.name}.emissive.png`;
+  if (sheet.emissivePng && emissiveName) {
     writeFileSync(join(outDir, emissiveName), sheet.emissivePng);
     files.push(emissiveName);
   }
-  let specularName: string | undefined;
-  if (sheet.specularPng) {
-    specularName = `${sheet.name}.specular.png`;
+  if (sheet.specularPng && specularName) {
     writeFileSync(join(outDir, specularName), sheet.specularPng);
     files.push(specularName);
   }
   const auxMaps: ExportAuxMaps | undefined =
     emissiveName || specularName ? { ...(emissiveName ? { emissive: emissiveName } : {}), ...(specularName ? { specular: specularName } : {}) } : undefined;
 
-  let dataName = `${sheet.name}.sheet.json`;
-  let tilesetName: string | undefined;
-
   if (format === "sheet") {
     writeFileSync(join(outDir, dataName), buildSheetJson(sheet, pngName, normalName, auxMaps), "utf8");
     files.push(dataName);
   } else if (format === "texturepacker") {
-    dataName = `${sheet.name}.atlas.json`;
     writeFileSync(join(outDir, dataName), buildTexturePackerJson(sheet, pngName, normalName, auxMaps), "utf8");
     files.push(dataName);
   } else if (format === "aseprite") {
-    dataName = `${sheet.name}.aseprite.json`;
     writeFileSync(join(outDir, dataName), buildAsepriteJson(sheet, pngName, normalName, auxMaps), "utf8");
     files.push(dataName);
   } else if (format === "godot") {
     const gd = findGodotProject(outDir);
     const imgRes = joinRes(gd?.resDir ?? null, pngName);
     const normRes = normalName ? joinRes(gd?.resDir ?? null, normalName) : undefined;
-    dataName = `${sheet.name}.tres`;
     writeFileSync(join(outDir, dataName), buildGodotSpriteFramesTres(sheet, imgRes, normRes), "utf8");
     files.push(dataName);
 
-    if (sheet.autotile || sheet.tile) {
-      tilesetName = `${sheet.name}.tileset.tres`;
+    if (tilesetName) {
       writeFileSync(join(outDir, tilesetName), buildGodotTileSetTres(sheet, imgRes, normRes), "utf8");
       files.push(tilesetName);
     }
@@ -1805,7 +1910,6 @@ export function writeEngineExport(
     writeFileSync(join(outDir, metaName), buildUnityTextureMeta(sheet, pngName, secondary), "utf8");
     files.push(metaName);
 
-    dataName = `${sheet.name}.unity.json`;
     writeFileSync(join(outDir, dataName), buildUnityJson(sheet, pngName, secondary), "utf8");
     files.push(dataName);
   }

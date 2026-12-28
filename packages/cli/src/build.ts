@@ -212,6 +212,8 @@ interface BuildTarget {
   shadow?: boolean;
   /** Phase 33: kind="rpgmaker-battleback" 時の設定。 */
   battlebackConfig?: Omit<RpgMakerBattlebackJobConfig, "name" | "outDir" | "baseDir">;
+  /** Phase 37: RPG ツクール MZ ターゲットで同期 4ch HD-2D サイドカー（.normal/.emissive/.specular.png）を出力するか。 */
+  hd2dChannels?: boolean;
 }
 
 interface BuildConfig {
@@ -718,6 +720,18 @@ function parseBuildConfig(configPath: string): BuildConfig {
       inputs = raw.inputs.map((p) => resolve(baseDir, p));
     }
 
+    if (raw.hd2dChannels !== undefined && typeof raw.hd2dChannels !== "boolean") {
+      throw new Error(`targets[${idx}].hd2dChannels は true / false で指定してください。`);
+    }
+    const hd2dChannels = raw.hd2dChannels === true;
+    const HD2D_CHANNEL_KINDS = new Set([
+      "rpgmaker-tileset",
+      "rpgmaker-characters",
+      "rpgmaker-sv-actor",
+      "rpgmaker-weapons",
+      "rpgmaker-enemies",
+      "rpgmaker-battleback",
+    ]);
     const isRpgKind =
       kind === "rpgmaker-tileset" ||
       kind === "rpgmaker-characters" ||
@@ -737,6 +751,14 @@ function parseBuildConfig(configPath: string): BuildConfig {
         : isRpgKind
           ? "rpgmaker"
           : "sheet";
+    if (hd2dChannels && !HD2D_CHANNEL_KINDS.has(kind) && !(kind === "export" && fmt === "rpgmaker")) {
+      throw new Error(
+        `targets[${idx}]: hd2dChannels: true は kind="${kind}" (format="${fmt}") では使用できません（対応: ${[...HD2D_CHANNEL_KINDS].join(", ")}, export+rpgmaker）。`,
+      );
+    }
+    if (hd2dChannels && kind === "export" && raw.rpgWindow === true) {
+      throw new Error(`targets[${idx}]: hd2dChannels: true は rpgWindow: true と併用できません。`);
+    }
     if (rpgWindow && fmt !== "rpgmaker") {
       throw new Error(`targets[${idx}]: rpgWindow: true は format: "rpgmaker" と併用してください。`);
     }
@@ -783,6 +805,7 @@ function parseBuildConfig(configPath: string): BuildConfig {
       ...(rpgObject ? { rpgObject: true } : {}),
       ...(rpgObjectAnimation ? { rpgObjectAnimation } : {}),
       ...(rpgWindow ? { rpgWindow: true } : {}),
+      ...(hd2dChannels ? { hd2dChannels: true } : {}),
       ...(sheets ? { sheets } : {}),
       ...(charEntries ? { charEntries } : {}),
       ...(iconEntries ? { iconEntries } : {}),
@@ -835,6 +858,7 @@ function runExportTarget(
   target: BuildTarget,
   baseDir: string,
   strict: boolean,
+  onPlannedFiles?: (absPaths: readonly string[]) => void,
 ): { count: number; warnings: number; writtenFiles: string[] } {
   const files = expandGraphPaths(target.inputs);
   const entries: ExportManifestEntry[] = [];
@@ -991,8 +1015,9 @@ function runExportTarget(
           ...(target.rpgObject ? { rpgObject: true } : {}),
           ...(target.rpgObjectAnimation ? { rpgObjectAnimation: target.rpgObjectAnimation } : {}),
           ...(target.rpgWindow ? { rpgWindow: true } : {}),
+          ...(target.hd2dChannels ? { hd2dChannels: true } : {}),
         };
-        const res = writeEngineExport(sheet, target.out, target.format);
+        const res = writeEngineExport(sheet, target.out, target.format, onPlannedFiles);
         for (const f of res.files) {
           if (emittedFiles.has(f)) {
             throw new Error(`ターゲット "${target.name}" で出力ファイル "${f}" が別素材と衝突しました（入力名やプレフィックスを確認してください）。`);
@@ -1063,8 +1088,9 @@ function runExportTarget(
           ...(target.rpgObject ? { rpgObject: true } : {}),
           ...(target.rpgObjectAnimation ? { rpgObjectAnimation: target.rpgObjectAnimation } : {}),
           ...(target.rpgWindow ? { rpgWindow: true } : {}),
+          ...(target.hd2dChannels ? { hd2dChannels: true } : {}),
         };
-        const res = writeEngineExport(sheet, target.out, target.format);
+        const res = writeEngineExport(sheet, target.out, target.format, onPlannedFiles);
         for (const f of res.files) {
           if (emittedFiles.has(f)) {
             throw new Error(`ターゲット "${target.name}" で出力ファイル "${f}" が別素材と衝突しました（入力名やプレフィックスを確認してください）。`);
@@ -1078,6 +1104,17 @@ function runExportTarget(
         // Phase 10: モジュラースロット分割書き出し（pxgraph.config.json の splitSlots: true）
         if (target.splitSlots && r.slots && r.slots.length > 0) {
           const slotsDir = join(target.out, "slots");
+          const slotsJsonPath = join(target.out, `${assetName}.slots.json`);
+          if (onPlannedFiles) {
+            const plannedSlots: string[] = [slotsJsonPath];
+            for (const sl of r.slots) {
+              plannedSlots.push(join(slotsDir, `${assetName}_${sl.name}.sheet.png`));
+              if (sl.normalFrames) plannedSlots.push(join(slotsDir, `${assetName}_${sl.name}.normal.png`));
+              if (sl.emissiveFrames) plannedSlots.push(join(slotsDir, `${assetName}_${sl.name}.emissive.png`));
+              if (sl.specularFrames) plannedSlots.push(join(slotsDir, `${assetName}_${sl.name}.specular.png`));
+            }
+            onPlannedFiles(plannedSlots);
+          }
           mkdirSync(slotsDir, { recursive: true });
           const slotList: Array<{
             name: string;
@@ -1120,9 +1157,9 @@ function runExportTarget(
             }
             slotList.push(item);
           }
-          const slotsJsonPath = join(target.out, `${assetName}.slots.json`);
+          const slotsJsonPath2 = slotsJsonPath;
           writeFileSync(
-            slotsJsonPath,
+            slotsJsonPath2,
             JSON.stringify(
               {
                 name: assetName,
@@ -1143,6 +1180,15 @@ function runExportTarget(
         // Phase 10: パララックス多層レイヤー書き出し（pxgraph.config.json の exportParallax: true）
         if (target.exportParallax && r.parallaxLayers && r.parallaxLayers.length > 0) {
           const layersDir = join(target.out, "layers");
+          const parallaxJsonPath = join(target.out, `${assetName}.parallax.json`);
+          if (onPlannedFiles) {
+            const plannedLayers: string[] = [parallaxJsonPath];
+            for (let li = 0; li < r.parallaxLayers.length; li++) {
+              const pl = r.parallaxLayers[li]!;
+              plannedLayers.push(join(layersDir, `${assetName}_${String(li).padStart(2, "0")}_${pl.name}.png`));
+            }
+            onPlannedFiles(plannedLayers);
+          }
           mkdirSync(layersDir, { recursive: true });
           const manifestLayers: Array<{ index: number; name: string; speed: number; file: string }> = [];
           for (let li = 0; li < r.parallaxLayers.length; li++) {
@@ -1154,9 +1200,9 @@ function runExportTarget(
             writtenFiles.push(resolve(lPath));
             manifestLayers.push({ index: li, name: pl.name, speed: pl.speed, file: `layers/${fName}` });
           }
-          const parallaxJsonPath = join(target.out, `${assetName}.parallax.json`);
+          const parallaxJsonPath2 = parallaxJsonPath;
           writeFileSync(
-            parallaxJsonPath,
+            parallaxJsonPath2,
             JSON.stringify(
               {
                 name: assetName,
@@ -1248,7 +1294,7 @@ function executeBuild(
   }
   const reservedOutputs = new Map<string, string>();
   const reservedByTarget = new Map<string, string[]>();
-  const reserveOutput = (absPath: string, owner: string): void => {
+  const reserveOutput = (absPath: string, owner: string, baseOwner = owner): void => {
     const key = normalizeBuildPathKey(absPath);
     if (protectedInputKeys.has(key)) {
       throw new Error(
@@ -1267,7 +1313,6 @@ function executeBuild(
       );
     }
     reservedOutputs.set(key, owner);
-    const baseOwner = owner.replace(/:(manifest|codegen)$/, "");
     const list = reservedByTarget.get(baseOwner) ?? [];
     list.push(resolve(absPath));
     reservedByTarget.set(baseOwner, list);
@@ -1287,13 +1332,13 @@ function executeBuild(
 
   for (const t of active) {
     if (t.manifest) {
-      reserveOutput(resolve(t.out, t.manifest), `${t.name}:manifest`);
+      reserveOutput(resolve(t.out, t.manifest), `${t.name}:manifest`, t.name);
     }
     if (t.codegen) {
       const cgPath = t.codegenOut
         ? resolve(t.out, t.codegenOut)
         : join(t.out, defaultCodegenFileName(t.codegen, t.kind === "export" ? undefined : t.atlas));
-      reserveOutput(cgPath, `${t.name}:codegen`);
+      reserveOutput(cgPath, `${t.name}:codegen`, t.name);
     }
     if (t.kind === "rpgmaker-tileset") {
       const stem = validateRpgMakerFileStem(t.atlas || t.name, `targets[${t.name}].atlas`);
@@ -1302,7 +1347,14 @@ function executeBuild(
         return Array.isArray(list) && list.length > 0;
       });
       for (const k of declaredKinds) {
-        for (const f of [`${stem}_${k}.png`, `${stem}_${k}.rpgmaker.json`, `${stem}_${k}.sim.contact.png`, `${stem}_${k}.sim.contact.light.png`]) {
+        const files = [
+          `${stem}_${k}.png`,
+          `${stem}_${k}.rpgmaker.json`,
+          `${stem}_${k}.sim.contact.png`,
+          `${stem}_${k}.sim.contact.light.png`,
+          ...(t.hd2dChannels ? [`${stem}_${k}.normal.png`, `${stem}_${k}.emissive.png`, `${stem}_${k}.specular.png`] : []),
+        ];
+        for (const f of files) {
           reserveOutput(join(t.out, f), t.name);
         }
       }
@@ -1349,9 +1401,16 @@ function executeBuild(
         reserveOutput(join(t.out, f), t.name);
       }
     } else if (t.kind === "rpgmaker-characters") {
-      const pngName = resolveRpgMakerChar8FileName(t.atlas || "Actors", Boolean(t.rpgObject));
+      const pngName = resolveRpgMakerChar8FileName(t.atlas || "Actors", Boolean(t.rpgObject || t.rpgObjectAnimation));
       const baseStem = pngName.replace(/^!/, "").replace(/\.png$/i, "");
-      for (const f of [pngName, `${baseStem}.rpgmaker.json`, `${baseStem}.sim.contact.png`, `${baseStem}.sim.contact.light.png`]) {
+      const chStem = pngName.replace(/\.png$/i, "");
+      for (const f of [
+        pngName,
+        `${baseStem}.rpgmaker.json`,
+        `${baseStem}.sim.contact.png`,
+        `${baseStem}.sim.contact.light.png`,
+        ...(t.hd2dChannels ? [`${chStem}.normal.png`, `${chStem}.emissive.png`, `${chStem}.specular.png`] : []),
+      ]) {
         reserveOutput(join(t.out, f), t.name);
       }
     } else if (t.kind === "rpgmaker-sv-actor") {
@@ -1360,7 +1419,13 @@ function executeBuild(
         `targets[${t.name}].atlas`,
       );
       if (!t.svConfig?.allVariants) {
-        for (const f of [`${stem}.png`, `${stem}.sv_actor.json`, `${stem}.contact.png`, `${stem}.contact.light.png`]) {
+        for (const f of [
+          `${stem}.png`,
+          `${stem}.sv_actor.json`,
+          `${stem}.contact.png`,
+          `${stem}.contact.light.png`,
+          ...(t.hd2dChannels ? [`${stem}.normal.png`, `${stem}.emissive.png`, `${stem}.specular.png`] : []),
+        ]) {
           reserveOutput(join(t.out, f), t.name);
         }
       }
@@ -1373,15 +1438,21 @@ function executeBuild(
       }
     } else if (t.kind === "rpgmaker-battleback" && t.battlebackConfig) {
       const stem = validateRpgMakerFileStem(t.atlas || stripExt(t.battlebackConfig.file), `targets[${t.name}].atlas`);
-      for (const f of [`${stem}.png`, `${stem}.battleback.json`, `${stem}.contact.png`, `${stem}.contact.light.png`]) {
+      for (const f of [
+        `${stem}.png`,
+        `${stem}.battleback.json`,
+        `${stem}.contact.png`,
+        `${stem}.contact.light.png`,
+        ...(t.hd2dChannels ? [`${stem}.normal.png`, `${stem}.emissive.png`, `${stem}.specular.png`] : []),
+      ]) {
         reserveOutput(join(t.out, f), t.name);
       }
     } else if (t.kind === "rpgmaker-weapons") {
-      for (const p of predictRpgMakerWeaponOutputPaths(t.atlas || "Weapons", t.out, t.weaponEntries ?? [], t.allVariants)) {
+      for (const p of predictRpgMakerWeaponOutputPaths(t.atlas || "Weapons", t.out, t.weaponEntries ?? [], t.allVariants, Boolean(t.hd2dChannels))) {
         reserveOutput(p, t.name);
       }
     } else if (t.kind === "rpgmaker-enemies") {
-      for (const p of predictRpgMakerEnemyOutputPaths(t.atlas, t.enemyView ?? "front", t.out, t.enemyEntries ?? [], t.allVariants)) {
+      for (const p of predictRpgMakerEnemyOutputPaths(t.atlas, t.enemyView ?? "front", t.out, t.enemyEntries ?? [], t.allVariants, Boolean(t.hd2dChannels))) {
         reserveOutput(p, t.name);
       }
     }
@@ -1418,6 +1489,16 @@ function executeBuild(
       ? computeTargetInputHash(targetSig, expandTargetInputFilesForCache(target), strict)
       : "";
     if (targetCacheEnabled && isTargetCacheValid(cache, target.name, inputHash)) {
+      const cachedOutputs = cache.targets[target.name]?.outputs;
+      if (cachedOutputs) {
+        const ownReserved = new Set((reservedByTarget.get(target.name) ?? []).map(normalizeBuildPathKey));
+        const mzDbKey = mzDbPath ? normalizeBuildPathKey(mzDbPath) : "";
+        for (const absOut of Object.keys(cachedOutputs)) {
+          const k = normalizeBuildPathKey(absOut);
+          if (ownReserved.has(k) || (mzDbKey && k === mzDbKey)) continue;
+          reserveOutput(absOut, target.name);
+        }
+      }
       cachedCount++;
       process.stdout.write(`[cached:${target.name}] 入力ハッシュ一致のためスキップ (${target.out})\n`);
       continue;
@@ -1445,9 +1526,13 @@ function executeBuild(
         ...(target.tilesetNote !== undefined ? { tilesetNote: target.tilesetNote } : {}),
         ...(target.patchMzProject ? { patchMzProject: target.patchMzProject } : {}),
         ...(target.initMzDb ? { initMzDb: true } : {}),
+        ...(target.hd2dChannels ? { hd2dChannels: true } : {}),
       });
       for (const s of res.sheets) {
         recordWritten(s.png);
+        recordWritten(s.normalPng);
+        recordWritten(s.emissivePng);
+        recordWritten(s.specularPng);
         recordWritten(s.json);
         recordWritten(s.simDark);
         recordWritten(s.simLight);
@@ -1470,6 +1555,9 @@ function executeBuild(
           name: `${target.atlas}_${s.sheet}`,
           source: relative(config.baseDir, config.configPath).replace(/\\/g, "/"),
           image: basename(s.png),
+          ...(s.normalPng ? { normalImage: basename(s.normalPng) } : {}),
+          ...(s.emissivePng ? { emissiveImage: basename(s.emissivePng) } : {}),
+          ...(s.specularPng ? { specularImage: basename(s.specularPng) } : {}),
           data: basename(s.json),
           size: [s.width, s.height],
           frameSize: [res.tileSize, res.tileSize],
@@ -1518,8 +1606,12 @@ function executeBuild(
         ...(target.scale !== undefined ? { scale: target.scale } : {}),
         ...(target.rpgClip ? { clip: target.rpgClip } : {}),
         allVariants: target.allVariants,
+        ...(target.hd2dChannels ? { hd2dChannels: true } : {}),
       });
       recordWritten(res.pngPath);
+      recordWritten(res.normalPngPath);
+      recordWritten(res.emissivePngPath);
+      recordWritten(res.specularPngPath);
       recordWritten(res.jsonPath);
       recordWritten(res.contactDarkPath);
       recordWritten(res.contactLightPath);
@@ -1532,6 +1624,9 @@ function executeBuild(
           name: target.atlas,
           source: relative(config.baseDir, config.configPath).replace(/\\/g, "/"),
           image: basename(res.pngPath),
+          ...(res.normalPngPath ? { normalImage: basename(res.normalPngPath) } : {}),
+          ...(res.emissivePngPath ? { emissiveImage: basename(res.emissivePngPath) } : {}),
+          ...(res.specularPngPath ? { specularImage: basename(res.specularPngPath) } : {}),
           data: basename(res.jsonPath),
           size: [res.width, res.height],
           frameSize: res.cellSize,
@@ -1735,16 +1830,20 @@ function executeBuild(
         outDir: target.out,
         baseDir: config.baseDir,
         configFilePath: config.configPath,
+        ...(target.hd2dChannels ? { hd2dChannels: true } : {}),
+        ...(target.svConfig?.allVariants
+          ? {
+              onPlannedOutputs: (planned: readonly string[]) => {
+                for (const p of planned) reserveOutput(p, target.name);
+              },
+            }
+          : {}),
       });
-      if (target.svConfig?.allVariants) {
-        for (const sh of res.sheets) {
-          for (const p of [sh.pngPath, sh.jsonPath, sh.contactDarkPath, sh.contactLightPath]) {
-            reserveOutput(p, target.name);
-          }
-        }
-      }
       for (const sh of res.sheets) {
         recordWritten(sh.pngPath);
+        recordWritten(sh.normalPngPath);
+        recordWritten(sh.emissivePngPath);
+        recordWritten(sh.specularPngPath);
         recordWritten(sh.jsonPath);
         recordWritten(sh.contactDarkPath);
         recordWritten(sh.contactLightPath);
@@ -1758,6 +1857,9 @@ function executeBuild(
           name: sh.name,
           source: relative(config.baseDir, config.configPath).replace(/\\/g, "/"),
           image: basename(sh.pngPath),
+          ...(sh.normalPngPath ? { normalImage: basename(sh.normalPngPath) } : {}),
+          ...(sh.emissivePngPath ? { emissiveImage: basename(sh.emissivePngPath) } : {}),
+          ...(sh.specularPngPath ? { specularImage: basename(sh.specularPngPath) } : {}),
           data: basename(sh.jsonPath),
           size: [sh.width, sh.height],
           frameSize: sh.cellSize,
@@ -1800,10 +1902,14 @@ function executeBuild(
         ...(target.align ? { align: target.align } : {}),
         ...(target.flipX !== undefined ? { flipX: target.flipX } : {}),
         allVariants: target.allVariants,
+        ...(target.hd2dChannels ? { hd2dChannels: true } : {}),
         strict,
       });
       for (const p of res.pages) {
         recordWritten(p.pngPath);
+        recordWritten(p.normalPngPath);
+        recordWritten(p.emissivePngPath);
+        recordWritten(p.specularPngPath);
         recordWritten(p.contactDarkPath);
         recordWritten(p.contactLightPath);
         process.stdout.write(
@@ -1817,6 +1923,9 @@ function executeBuild(
           name: basename(p.pngPath, ".png"),
           source: relative(config.baseDir, config.configPath).replace(/\\/g, "/"),
           image: basename(p.pngPath),
+          ...(p.normalPngPath ? { normalImage: basename(p.normalPngPath) } : {}),
+          ...(p.emissivePngPath ? { emissiveImage: basename(p.emissivePngPath) } : {}),
+          ...(p.specularPngPath ? { specularImage: basename(p.specularPngPath) } : {}),
           data: basename(res.jsonPath),
           size: [p.width, p.height],
           frameSize: res.cellSize,
@@ -1915,9 +2024,15 @@ function executeBuild(
         ...(target.flipX !== undefined ? { flipX: target.flipX } : {}),
         ...(target.shadow !== undefined ? { shadow: target.shadow } : {}),
         allVariants: target.allVariants,
+        ...(target.hd2dChannels ? { hd2dChannels: true } : {}),
         strict,
       });
-      for (const e of res.enemies) recordWritten(e.pngPath);
+      for (const e of res.enemies) {
+        recordWritten(e.pngPath);
+        recordWritten(e.normalPngPath);
+        recordWritten(e.emissivePngPath);
+        recordWritten(e.specularPngPath);
+      }
       recordWritten(res.jsonPath);
       recordWritten(res.contactDarkPath);
       recordWritten(res.contactLightPath);
@@ -1930,6 +2045,9 @@ function executeBuild(
           name: e.name,
           source: relative(config.baseDir, config.configPath).replace(/\\/g, "/"),
           image: basename(e.pngPath),
+          ...(e.normalPngPath ? { normalImage: basename(e.normalPngPath) } : {}),
+          ...(e.emissivePngPath ? { emissiveImage: basename(e.emissivePngPath) } : {}),
+          ...(e.specularPngPath ? { specularImage: basename(e.specularPngPath) } : {}),
           data: basename(res.jsonPath),
           size: [e.width, e.height],
           frameSize: [e.width, e.height],
@@ -1963,9 +2081,13 @@ function executeBuild(
         outDir: target.out,
         baseDir: config.baseDir,
         configFilePath: config.configPath,
+        ...(target.hd2dChannels ? { hd2dChannels: true } : {}),
         strict,
       });
       recordWritten(res.pngPath);
+      recordWritten(res.normalPngPath);
+      recordWritten(res.emissivePngPath);
+      recordWritten(res.specularPngPath);
       recordWritten(res.jsonPath);
       recordWritten(res.contactDarkPath);
       recordWritten(res.contactLightPath);
@@ -1978,6 +2100,9 @@ function executeBuild(
           name: res.name,
           source: relative(config.baseDir, target.battlebackConfig.file).replace(/\\/g, "/"),
           image: basename(res.pngPath),
+          ...(res.normalPngPath ? { normalImage: basename(res.normalPngPath) } : {}),
+          ...(res.emissivePngPath ? { emissiveImage: basename(res.emissivePngPath) } : {}),
+          ...(res.specularPngPath ? { specularImage: basename(res.specularPngPath) } : {}),
           data: basename(res.jsonPath),
           size: [res.width, res.height],
           frameSize: [res.width, res.height],
@@ -2022,13 +2147,18 @@ function executeBuild(
         baseDir: config.baseDir,
         ...(target.tileSize ? { rpgTileSize: target.tileSize } : {}),
         ...(target.scale !== undefined ? { rpgScale: target.scale } : {}),
+        onPlannedFiles: (planned) => {
+          for (const p of planned) reserveOutput(p, target.name);
+        },
       });
       for (const wf of res.writtenFiles) recordWritten(wf);
       process.stdout.write(
         `[pack:${target.name}] ${res.assetCount} 素材 -> ${basename(res.atlasPng)} (${res.width}x${res.height}, ${res.uniqueFrames}/${res.totalFrames}F)\n`,
       );
     } else {
-      const res = runExportTarget(target, config.baseDir, strict);
+      const res = runExportTarget(target, config.baseDir, strict, (planned) => {
+        for (const p of planned) reserveOutput(p, target.name);
+      });
       for (const wf of res.writtenFiles) recordWritten(wf);
       process.stdout.write(`[export:${target.name}] ${res.count} 素材 -> ${target.out} (${target.format})\n`);
     }

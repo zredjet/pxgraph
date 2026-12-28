@@ -16,6 +16,7 @@ import {
   assembleRpgMakerSvActor,
   assembleRpgMakerWindowSkin,
   compileGraphText,
+  extractHd2dChannels,
   isLookPreset,
   isRpgMakerSvMotionName,
   isRpgMakerWindowPattern,
@@ -1197,12 +1198,18 @@ export interface RpgMakerSvActorJobConfig {
   readonly variant?: string;
   readonly allVariants?: boolean;
   readonly lookOverride?: LookPreset;
+  readonly hd2dChannels?: boolean;
+  /** Phase 37: 書き込み前に全予定出力パスを予約検証するコールバック（build.ts 衝突防止）。 */
+  readonly onPlannedOutputs?: (paths: readonly string[]) => void;
 }
 
 export interface RpgMakerSvActorEmitted {
   readonly name: string;
   readonly variant?: string;
   readonly pngPath: string;
+  readonly normalPngPath?: string;
+  readonly emissivePngPath?: string;
+  readonly specularPngPath?: string;
   readonly jsonPath: string;
   readonly contactDarkPath: string;
   readonly contactLightPath: string;
@@ -1472,9 +1479,15 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
       join(outDir, `${stem}.sv_actor.json`),
       join(outDir, `${stem}.contact.png`),
       join(outDir, `${stem}.contact.light.png`),
+      ...(config.hd2dChannels
+        ? [join(outDir, `${stem}.normal.png`), join(outDir, `${stem}.emissive.png`), join(outDir, `${stem}.specular.png`)]
+        : []),
     );
   }
   assertNoOutputCollisions(plannedOutputs, protectedInputs, "rpgmaker-sv-actor");
+  if (config.onPlannedOutputs) {
+    config.onPlannedOutputs(plannedOutputs);
+  }
 
   const sheets: RpgMakerSvActorEmitted[] = [];
   const allJobWarnings: string[] = [];
@@ -1675,6 +1688,15 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
 
     mkdirSync(outDir, { recursive: true });
     writeFileSync(pngPath, encodePng(res.buffer.width, res.buffer.height, res.buffer.rgba));
+    const normalPngPath = config.hd2dChannels ? join(outDir, `${stem}.normal.png`) : undefined;
+    const emissivePngPath = config.hd2dChannels ? join(outDir, `${stem}.emissive.png`) : undefined;
+    const specularPngPath = config.hd2dChannels ? join(outDir, `${stem}.specular.png`) : undefined;
+    if (config.hd2dChannels && normalPngPath && emissivePngPath && specularPngPath) {
+      const ch = extractHd2dChannels(res.buffer);
+      writeFileSync(normalPngPath, encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba));
+      writeFileSync(emissivePngPath, encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba));
+      writeFileSync(specularPngPath, encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba));
+    }
     const darkBuf = buildRpgMakerSvActorContactSheet(res, pngFileName, "dark", sheetWarnings);
     const lightBuf = buildRpgMakerSvActorContactSheet(res, pngFileName, "light", sheetWarnings);
     writeFileSync(contactDarkPath, encodePng(darkBuf.width, darkBuf.height, darkBuf.rgba));
@@ -1687,6 +1709,15 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
       kind: "sv-actor",
       folder: "img/sv_actors/",
       file: pngFileName,
+      ...(normalPngPath
+        ? {
+            hd2dChannels: {
+              normal: basename(normalPngPath),
+              emissive: basename(emissivePngPath!),
+              specular: basename(specularPngPath!),
+            },
+          }
+        : {}),
       ...(vName ? { variant: vName } : {}),
       grid: [RPGMAKER_SV_COLS, RPGMAKER_SV_ROWS],
       motionCount: RPGMAKER_SV_MOTIONS.length,
@@ -1705,6 +1736,9 @@ export function runRpgMakerSvActorJob(config: RpgMakerSvActorJobConfig): RpgMake
       name: stem,
       ...(vName ? { variant: vName } : {}),
       pngPath,
+      ...(normalPngPath ? { normalPngPath } : {}),
+      ...(emissivePngPath ? { emissivePngPath } : {}),
+      ...(specularPngPath ? { specularPngPath } : {}),
       jsonPath,
       contactDarkPath,
       contactLightPath,
@@ -1770,6 +1804,7 @@ export function cmdRpgMakerSvActor(args: string[]): number {
   let cliVariant: string | undefined;
   let cliAllVariants = false;
   let cliLook: LookPreset | undefined;
+  let cliHd2dChannels = false;
   const cliMotions: Partial<Record<RpgMakerSvMotionName, RpgMakerSvMotionOverrideConfig>> = Object.create(
     null,
   ) as Partial<Record<RpgMakerSvMotionName, RpgMakerSvMotionOverrideConfig>>;
@@ -1882,6 +1917,8 @@ export function cmdRpgMakerSvActor(args: string[]): number {
         cliMotions[mName] = { clip: target };
       }
       hasCliMotions = true;
+    } else if (a === "--hd2d-channels") {
+      cliHd2dChannels = true;
     } else if (a === "--strict") {
       strict = true;
     } else if (a === "--json") {
@@ -1963,6 +2000,7 @@ export function cmdRpgMakerSvActor(args: string[]): number {
         ...(effVariant ? { variant: effVariant } : {}),
         allVariants: effAllVariants,
         ...(effLook ? { lookOverride: effLook } : {}),
+        ...(cliHd2dChannels || parseBoolField(root.hd2dChannels, `${configPath}.hd2dChannels`) ? { hd2dChannels: true } : {}),
       };
     } else {
       if (!cliFile && !hasCliMotions) {
@@ -1986,6 +2024,7 @@ export function cmdRpgMakerSvActor(args: string[]): number {
         ...(cliVariant ? { variant: cliVariant } : {}),
         allVariants: cliAllVariants,
         ...(cliLook ? { lookOverride: cliLook } : {}),
+        ...(cliHd2dChannels ? { hd2dChannels: true } : {}),
       };
     }
   } catch (err) {

@@ -13,6 +13,8 @@ export interface NormalMapOptions {
   tile?: boolean;
   /** true のとき Y 軸を反転する（DirectX 系向け。既定 false = OpenGL/Godot 標準 +Y 上向き）。 */
   invertY?: boolean;
+  /** セル境界を跨がないための明示セルサイズ（省略時は `src.cellSize` を使用）。 */
+  cellSize?: number;
 }
 
 /**
@@ -27,7 +29,7 @@ export function generateNormalMap(src: PixelBuffer, options: NormalMapOptions = 
   const ySign = options.invertY ? -1 : 1;
   const out = new PixelBuffer(w, h);
 
-  const cellSize = src.cellSize > 0 ? src.cellSize : 0;
+  const cellSize = options.cellSize !== undefined ? options.cellSize : src.cellSize > 0 ? src.cellSize : 0;
 
   const sampleHeight = (x: number, y: number, cx0: number, cy0: number, cx1: number, cy1: number): number => {
     let sx = x;

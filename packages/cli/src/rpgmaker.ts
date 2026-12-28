@@ -14,6 +14,7 @@ import {
   assembleRpgMakerUpperSheet,
   buildRpgMakerTilesetEntry,
   compileGraphText,
+  extractHd2dChannels,
   isRpgMakerSheetKind,
   isRpgMakerTileSize,
   parseJson,
@@ -590,6 +591,8 @@ export interface RpgMakerTilesetJob {
   readonly configFilePath?: string;
   /** Phase 33: true の場合、警告または継ぎ目エラーがあれば DB/画像書き込み前に中断して例外を投げる。 */
   readonly strict?: boolean;
+  /** Phase 37: true の場合、各シート PNG と同期した `.normal.png` / `.emissive.png` / `.specular.png` を出力する。 */
+  readonly hd2dChannels?: boolean;
 }
 
 export interface RpgMakerTilesetBuildSummary {
@@ -598,6 +601,9 @@ export interface RpgMakerTilesetBuildSummary {
   readonly sheets: Array<{
     readonly sheet: RpgMakerSheetKind;
     readonly png: string;
+    readonly normalPng?: string;
+    readonly emissivePng?: string;
+    readonly specularPng?: string;
     readonly json: string;
     readonly simDark: string;
     readonly simLight: string;
@@ -1275,6 +1281,10 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
     const simLightPath = join(job.outDir, simLightName);
 
     const pngBytes = encodePng(result.buffer.width, result.buffer.height, result.buffer.rgba);
+    const hd2dOut = job.hd2dChannels ? extractHd2dChannels(result.buffer) : null;
+    const normalPath = hd2dOut ? join(job.outDir, `${safeName}_${kind}.normal.png`) : undefined;
+    const emissivePath = hd2dOut ? join(job.outDir, `${safeName}_${kind}.emissive.png`) : undefined;
+    const specularPath = hd2dOut ? join(job.outDir, `${safeName}_${kind}.specular.png`) : undefined;
     const darkSheet = buildRpgMakerSimContactSheet(result, sim, `${safeName}_${kind}`, "dark");
     const lightSheet = buildRpgMakerSimContactSheet(result, sim, `${safeName}_${kind}`, "light");
     const darkBytes = encodePng(darkSheet.width, darkSheet.height, darkSheet.rgba);
@@ -1290,6 +1300,15 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
       sheet: kind,
       folder: "img/tilesets/",
       file: pngName,
+      ...(hd2dOut
+        ? {
+            hd2dChannels: {
+              normal: `${safeName}_${kind}.normal.png`,
+              emissive: `${safeName}_${kind}.emissive.png`,
+              specular: `${safeName}_${kind}.specular.png`,
+            },
+          }
+        : {}),
       tileSize: result.tileSize,
       sheetSize: [result.buffer.width, result.buffer.height],
       gridTiles: [result.buffer.width / result.tileSize, result.buffer.height / result.tileSize],
@@ -1304,6 +1323,11 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
     };
 
     stageWrite(pngPath, pngBytes);
+    if (hd2dOut && normalPath && emissivePath && specularPath) {
+      stageWrite(normalPath, encodePng(hd2dOut.normal.width, hd2dOut.normal.height, hd2dOut.normal.rgba));
+      stageWrite(emissivePath, encodePng(hd2dOut.emissive.width, hd2dOut.emissive.height, hd2dOut.emissive.rgba));
+      stageWrite(specularPath, encodePng(hd2dOut.specular.width, hd2dOut.specular.height, hd2dOut.specular.rgba));
+    }
     stageWrite(simDarkPath, darkBytes);
     stageWrite(simLightPath, lightBytes);
     stageWrite(jsonPath, JSON.stringify(metaDoc, null, 2) + "\n");
@@ -1311,6 +1335,9 @@ export function runRpgMakerTilesetJob(job: RpgMakerTilesetJob): RpgMakerTilesetB
     sheetSummaries.push({
       sheet: kind,
       png: pngPath,
+      ...(normalPath ? { normalPng: normalPath } : {}),
+      ...(emissivePath ? { emissivePng: emissivePath } : {}),
+      ...(specularPath ? { specularPng: specularPath } : {}),
       json: jsonPath,
       simDark: simDarkPath,
       simLight: simLightPath,
@@ -1415,6 +1442,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
   let cliTilesetNote: string | undefined;
   let cliPatchMzProject: string | undefined;
   let cliInitMzDb = false;
+  let cliHd2dChannels = false;
   let strict = false;
   let asJson = false;
 
@@ -1514,6 +1542,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
       }
       cliPatchMzProject = v;
     } else if (a === "--init-db") cliInitMzDb = true;
+    else if (a === "--hd2d-channels") cliHd2dChannels = true;
     else if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (a === "--water" || a === "--shore" || a === "--waterfall") {
@@ -1660,6 +1689,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
         ...(cliTilesetNote !== undefined ? { tilesetNote: cliTilesetNote } : root.tilesetNote !== undefined ? { tilesetNote: root.tilesetNote } : {}),
         ...(effectivePatchMz ? { patchMzProject: effectivePatchMz } : {}),
         ...(cliInitMzDb || root.initMzDb === true ? { initMzDb: true } : {}),
+        ...(cliHd2dChannels || root.hd2dChannels === true ? { hd2dChannels: true } : {}),
       };
     } else {
       if (!sheetKind) {
@@ -1704,6 +1734,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
         ...(cliTilesetNote !== undefined ? { tilesetNote: cliTilesetNote } : {}),
         ...(effectivePatchMz ? { patchMzProject: effectivePatchMz } : {}),
         ...(cliInitMzDb ? { initMzDb: true } : {}),
+        ...(cliHd2dChannels ? { hd2dChannels: true } : {}),
       };
     }
 

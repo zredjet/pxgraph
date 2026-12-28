@@ -6,7 +6,8 @@
 // - img/enemies/・img/sv_enemies/: 可変サイズ敵キャラ（余白トリム・厳密整数拡大・1x 整数グリッド接地影・SV 右向き反転）
 // - img/battlebacks1/・battlebacks2/: 戦闘背景（既定 1000x740、直接境界サンプリング厳密整数拡大、Front/SV 視点別安全領域）
 
-import { PixelBuffer } from "./buffer";
+import { FLAG_SHADOW, PixelBuffer } from "./buffer";
+import { bakeNormalOverrideIfNeeded, clearPixelMeta, copyPixelMeta } from "./channels";
 import type { Rgba } from "../graph/types";
 import {
   scalePixelBufferNearest,
@@ -715,16 +716,23 @@ function blitBuffer(
       const sx = flipX ? src.width - 1 - x : x;
       const dx = dstX + x;
       if (dx < 0 || dx >= dst.width) continue;
-      const sp = (y * src.width + sx) * 4;
-      const dp = (dy * dst.width + dx) * 4;
+      const si = y * src.width + sx;
+      const di = dy * dst.width + dx;
+      const sp = si * 4;
+      const dp = di * 4;
+      const sa = src.rgba[sp + 3]!;
+      const prevDa = dst.rgba[dp + 3]!;
       blendPixelOver(
         dst.rgba,
         dp,
         src.rgba[sp]!,
         src.rgba[sp + 1]!,
         src.rgba[sp + 2]!,
-        src.rgba[sp + 3]!,
+        sa,
       );
+      if (sa > 0) {
+        copyPixelMeta(src, si, dst, di, flipX, sa, prevDa);
+      }
     }
   }
 }
@@ -736,11 +744,13 @@ function clearRect(buf: PixelBuffer, rx: number, ry: number, rw: number, rh: num
   const y1 = Math.min(buf.height, ry + rh);
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
-      const p = (y * buf.width + x) * 4;
+      const di = y * buf.width + x;
+      const p = di * 4;
       buf.rgba[p] = 0;
       buf.rgba[p + 1] = 0;
       buf.rgba[p + 2] = 0;
       buf.rgba[p + 3] = 0;
+      clearPixelMeta(buf, di);
     }
   }
 }
@@ -840,12 +850,15 @@ function cropBuffer(src: PixelBuffer, rx: number, ry: number, rw: number, rh: nu
   const out = new PixelBuffer(rw, rh);
   for (let y = 0; y < rh; y++) {
     for (let x = 0; x < rw; x++) {
-      const sp = ((ry + y) * src.width + (rx + x)) * 4;
-      const dp = (y * rw + x) * 4;
+      const si = (ry + y) * src.width + (rx + x);
+      const di = y * rw + x;
+      const sp = si * 4;
+      const dp = di * 4;
       out.rgba[dp] = src.rgba[sp]!;
       out.rgba[dp + 1] = src.rgba[sp + 1]!;
       out.rgba[dp + 2] = src.rgba[sp + 2]!;
       out.rgba[dp + 3] = src.rgba[sp + 3]!;
+      copyPixelMeta(src, si, out, di, false);
     }
   }
   return out;
@@ -1007,7 +1020,8 @@ export function assembleRpgMakerWeapons(
           `武器 "${entry.name}" フレーム ${picked[f]} の拡大後サイズ（${src.width * scale}x${src.height * scale}）がセルサイズ（${cellW}x${cellH}）を超えています。`,
         );
       }
-      const scaled = scalePixelBufferNearest(src, scale);
+      const bakedSrc = bakeNormalOverrideIfNeeded(src);
+      const scaled = scalePixelBufferNearest(bakedSrc, scale);
       const [ox, oy] = alignInCell(scaled.width, scaled.height, cellW, cellH, align);
       blitBuffer(scaled, pageObj.buffer, baseX + f * cellW + ox, baseY + oy, flipX);
     }
@@ -1243,7 +1257,8 @@ export function assembleRpgMakerRowAnimSheet(
           `${kindLabel} "${entry.name}" フレーム ${indices[c]} の拡大後サイズ（${src.width * scale}x${src.height * scale}）がセルサイズ（${cellSize}px）を超えています。`,
         );
       }
-      const scaled = scalePixelBufferNearest(src, scale);
+      const bakedSrc = bakeNormalOverrideIfNeeded(src);
+      const scaled = scalePixelBufferNearest(bakedSrc, scale);
       const [ox, oy] = alignInCell(scaled.width, scaled.height, cellSize, cellSize, align);
       blitBuffer(scaled, out, c * cellSize + ox, row * cellSize + oy);
     }
@@ -1322,7 +1337,8 @@ export function assembleRpgMakerEnemy(
     throw new Error(`敵キャラ "${options.name}" の描画フレームが完全に透明です。`);
   }
   const useTrim = options.trim !== false;
-  const work = useTrim ? cropBuffer(frame, bounds.x, bounds.y, bounds.w, bounds.h) : frame;
+  const bakedFrame = bakeNormalOverrideIfNeeded(frame);
+  const work = useTrim ? cropBuffer(bakedFrame, bounds.x, bounds.y, bounds.w, bounds.h) : bakedFrame;
 
   let scale: number;
   if (options.scale !== undefined) {
@@ -1365,11 +1381,13 @@ export function assembleRpgMakerEnemy(
         const nx = (x + 0.5 - cx) / rx;
         const ny = (y + 0.5 - cy) / ry;
         if (nx * nx + ny * ny <= 1.0) {
-          const p = (y * logicalW + x) * 4;
+          const si = y * logicalW + x;
+          const p = si * 4;
           logicalBuf.rgba[p] = 10;
           logicalBuf.rgba[p + 1] = 12;
           logicalBuf.rgba[p + 2] = 22;
           logicalBuf.rgba[p + 3] = 128;
+          logicalBuf.flags[si] = FLAG_SHADOW;
         }
       }
     }
@@ -1472,6 +1490,7 @@ export function assembleRpgMakerBattleback(
     scale = src.width <= 48 ? 3 : src.width <= 128 ? 2 : 1;
   }
 
+  const bakedSrc = bakeNormalOverrideIfNeeded(src, { tile: fit === "tile" });
   const out = new PixelBuffer(width, height);
   if (options.bgColor) {
     const parsedBg = parseRpgMakerHexColor(options.bgColor);
@@ -1481,8 +1500,8 @@ export function assembleRpgMakerBattleback(
     fillBgColor(out, parsedBg);
   }
 
-  const scaledW = src.width * scale;
-  const scaledH = src.height * scale;
+  const scaledW = bakedSrc.width * scale;
+  const scaledH = bakedSrc.height * scale;
 
   // 巨大中間バッファを確保せず、出力領域（最大 2048x2048）へ直接整数最近傍サンプリングする
   if (fit === "tile") {
@@ -1490,9 +1509,14 @@ export function assembleRpgMakerBattleback(
       const sy = Math.floor((y % scaledH) / scale);
       for (let x = 0; x < width; x++) {
         const sx = Math.floor((x % scaledW) / scale);
-        const sp = (sy * src.width + sx) * 4;
-        const dp = (y * width + x) * 4;
-        blendPixelOver(out.rgba, dp, src.rgba[sp]!, src.rgba[sp + 1]!, src.rgba[sp + 2]!, src.rgba[sp + 3]!);
+        const si = sy * bakedSrc.width + sx;
+        const di = y * width + x;
+        const sp = si * 4;
+        const dp = di * 4;
+        const sa = bakedSrc.rgba[sp + 3]!;
+        const prevDa = out.rgba[dp + 3]!;
+        blendPixelOver(out.rgba, dp, bakedSrc.rgba[sp]!, bakedSrc.rgba[sp + 1]!, bakedSrc.rgba[sp + 2]!, sa);
+        if (sa > 0) copyPixelMeta(bakedSrc, si, out, di, false, sa, prevDa);
       }
     }
   } else {
@@ -1506,9 +1530,14 @@ export function assembleRpgMakerBattleback(
       const sy = Math.floor((y - oy) / scale);
       for (let x = x0; x < x1; x++) {
         const sx = Math.floor((x - ox) / scale);
-        const sp = (sy * src.width + sx) * 4;
-        const dp = (y * width + x) * 4;
-        blendPixelOver(out.rgba, dp, src.rgba[sp]!, src.rgba[sp + 1]!, src.rgba[sp + 2]!, src.rgba[sp + 3]!);
+        const si = sy * bakedSrc.width + sx;
+        const di = y * width + x;
+        const sp = si * 4;
+        const dp = di * 4;
+        const sa = bakedSrc.rgba[sp + 3]!;
+        const prevDa = out.rgba[dp + 3]!;
+        blendPixelOver(out.rgba, dp, bakedSrc.rgba[sp]!, bakedSrc.rgba[sp + 1]!, bakedSrc.rgba[sp + 2]!, sa);
+        if (sa > 0) copyPixelMeta(bakedSrc, si, out, di, false, sa, prevDa);
       }
     }
     if (fit === "cover" && (scaledW < width || scaledH < height)) {
@@ -1555,4 +1584,59 @@ export function assembleRpgMakerBattleback(
     safeRect,
     warnings,
   };
+}
+
+/** 戦闘背景の事前抽出チャンネル画像（composeScene の normalFrames / emissiveFrames / specularFrames 等）を Albedo と同一座標で整数最近傍サンプリングする。 */
+export function scaleRpgMakerBattlebackChannel(
+  src: PixelBuffer,
+  width: number,
+  height: number,
+  scale: number,
+  fit: RpgMakerBattlebackFit,
+  bgFill?: Rgba,
+): PixelBuffer {
+  const out = new PixelBuffer(width, height);
+  if (bgFill && bgFill[3] > 0) {
+    fillBgColor(out, bgFill);
+  }
+  const scaledW = src.width * scale;
+  const scaledH = src.height * scale;
+  if (fit === "tile") {
+    for (let y = 0; y < height; y++) {
+      const sy = Math.floor((y % scaledH) / scale);
+      for (let x = 0; x < width; x++) {
+        const sx = Math.floor((x % scaledW) / scale);
+        const sp = (sy * src.width + sx) * 4;
+        const dp = (y * width + x) * 4;
+        if (src.rgba[sp + 3]! > 0 || !bgFill) {
+          out.rgba[dp] = src.rgba[sp]!;
+          out.rgba[dp + 1] = src.rgba[sp + 1]!;
+          out.rgba[dp + 2] = src.rgba[sp + 2]!;
+          out.rgba[dp + 3] = src.rgba[sp + 3]!;
+        }
+      }
+    }
+  } else {
+    const ox = Math.floor((width - scaledW) / 2);
+    const oy = Math.floor((height - scaledH) / 2);
+    const x0 = Math.max(0, ox);
+    const y0 = Math.max(0, oy);
+    const x1 = Math.min(width, ox + scaledW);
+    const y1 = Math.min(height, oy + scaledH);
+    for (let y = y0; y < y1; y++) {
+      const sy = Math.floor((y - oy) / scale);
+      for (let x = x0; x < x1; x++) {
+        const sx = Math.floor((x - ox) / scale);
+        const sp = (sy * src.width + sx) * 4;
+        const dp = (y * width + x) * 4;
+        if (src.rgba[sp + 3]! > 0 || !bgFill) {
+          out.rgba[dp] = src.rgba[sp]!;
+          out.rgba[dp + 1] = src.rgba[sp + 1]!;
+          out.rgba[dp + 2] = src.rgba[sp + 2]!;
+          out.rgba[dp + 3] = src.rgba[sp + 3]!;
+        }
+      }
+    }
+  }
+  return out;
 }

@@ -5,6 +5,7 @@
 
 import { AUTOTILE_16_MASKS, AUTOTILE_47_MASKS } from "../nodes/pattern/autotile";
 import { PixelBuffer } from "./buffer";
+import { bakeNormalOverrideIfNeeded, copyPixelMeta } from "./channels";
 
 const BIT_N = 1;
 const BIT_NE = 2;
@@ -326,12 +327,15 @@ function blitRect(
       const srcX = sx + x;
       const dstX = dx + x;
       if (srcX < 0 || srcX >= src.width || dstX < 0 || dstX >= dst.width) continue;
-      const sp = (srcY * src.width + srcX) * 4;
-      const dp = (dstY * dst.width + dstX) * 4;
+      const si = srcY * src.width + srcX;
+      const di = dstY * dst.width + dstX;
+      const sp = si * 4;
+      const dp = di * 4;
       dst.rgba[dp] = src.rgba[sp]!;
       dst.rgba[dp + 1] = src.rgba[sp + 1]!;
       dst.rgba[dp + 2] = src.rgba[sp + 2]!;
       dst.rgba[dp + 3] = src.rgba[sp + 3]!;
+      copyPixelMeta(src, si, dst, di, false);
     }
   }
 }
@@ -505,11 +509,15 @@ export function convertToRpgFloorBlock(
   }
   checkSourceDimensions(src, srcTileSize, sourceLayout, "ソース画像");
 
+  const bakedSrc = bakeNormalOverrideIfNeeded(src, {
+    tile: sourceLayout === "single",
+    cellSize: sourceLayout === "single" ? 0 : src.cellSize > 0 ? src.cellSize : srcTileSize,
+  });
   const rawBlock = new PixelBuffer(srcTileSize * 2, srcTileSize * 3);
   for (const spec of FLOOR_BLOCK_EXTRACTION) {
     const origin = findSourceTileOrigin(sourceLayout, srcTileSize, spec.mask);
     if (!origin) continue;
-    blitQuadrant(src, origin, srcTileSize, spec.quad, rawBlock, spec.dstQx, spec.dstQy);
+    blitQuadrant(bakedSrc, origin, srcTileSize, spec.quad, rawBlock, spec.dstQx, spec.dstQy);
   }
 
   return {
@@ -531,11 +539,15 @@ export function convertToRpgWallBlock(
   const warnings: string[] = [];
   checkSourceDimensions(src, srcTileSize, sourceLayout, "ソース画像");
 
+  const bakedSrc = bakeNormalOverrideIfNeeded(src, {
+    tile: sourceLayout === "single",
+    cellSize: sourceLayout === "single" ? 0 : src.cellSize > 0 ? src.cellSize : srcTileSize,
+  });
   const rawBlock = new PixelBuffer(srcTileSize * 2, srcTileSize * 2);
   for (const spec of WALL_BLOCK_EXTRACTION) {
     const origin = findSourceTileOrigin(sourceLayout, srcTileSize, spec.mask);
     if (!origin) continue;
-    blitQuadrant(src, origin, srcTileSize, spec.quad, rawBlock, spec.dstQx, spec.dstQy);
+    blitQuadrant(bakedSrc, origin, srcTileSize, spec.quad, rawBlock, spec.dstQx, spec.dstQy);
   }
 
   return {
@@ -601,7 +613,11 @@ export function convertFramesToRpgWaterfallBlock(
 
   const raw = new PixelBuffer(srcTileSize * 2, srcTileSize * 3);
   for (let fi = 0; fi < 3; fi++) {
-    const fr = tri[fi]!;
+    const srcFr = tri[fi]!;
+    const fr = bakeNormalOverrideIfNeeded(srcFr, {
+      tile: sourceLayout === "single",
+      cellSize: sourceLayout === "single" ? 0 : srcFr.cellSize > 0 ? srcFr.cellSize : srcTileSize,
+    });
     const rowBase = fi * 2;
     const leftOrigin = findSourceTileOrigin(sourceLayout, srcTileSize, MASK_EDGE_W) ?? [0, 0];
     const centerOrigin = findSourceTileOrigin(sourceLayout, srcTileSize, MASK_FULL) ?? [0, 0];
@@ -1115,7 +1131,8 @@ export function assembleRpgMakerA5(
       if (!sc.ok) throw new Error(`"${entry.name}": ${sc.error} ${sc.hint}`);
       scaleFactor = sc.scale;
     }
-    const scaled = scalePixelBufferNearest(entry.buffer, scaleFactor);
+    const baked = bakeNormalOverrideIfNeeded(entry.buffer, { tile: true });
+    const scaled = scalePixelBufferNearest(baked, scaleFactor);
 
     const col = slot % 8;
     const row = Math.floor(slot / 8);
@@ -1278,7 +1295,8 @@ export function assembleRpgMakerUpperSheet(
       }
     }
 
-    const scaled = scalePixelBufferNearest(entry.buffer, scale);
+    const baked = bakeNormalOverrideIfNeeded(entry.buffer);
+    const scaled = scalePixelBufferNearest(baked, scale);
     markArea(placeX, placeY, tileW, tileH);
     usedScales.add(scale);
 

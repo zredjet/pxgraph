@@ -21,8 +21,10 @@ import {
   compileGraphText,
   compileSceneText,
   composeScene,
+  extractHd2dChannels,
   isSceneLightingPreset,
   renderGraph,
+  scaleRpgMakerBattlebackChannel,
   validateRpgMakerFileStem,
   type ImageLoader,
   type JsonObject,
@@ -333,6 +335,7 @@ export interface RpgMakerWeaponsJobConfig {
   readonly flipX?: boolean;
   readonly allVariants?: boolean;
   readonly strict?: boolean;
+  readonly hd2dChannels?: boolean;
 }
 
 export interface RpgMakerWeaponsJobSummary {
@@ -342,6 +345,9 @@ export interface RpgMakerWeaponsJobSummary {
   readonly pages: readonly {
     readonly pageIndex: number;
     readonly pngPath: string;
+    readonly normalPngPath?: string;
+    readonly emissivePngPath?: string;
+    readonly specularPngPath?: string;
     readonly contactDarkPath: string;
     readonly contactLightPath: string;
     readonly width: number;
@@ -400,6 +406,7 @@ export function predictRpgMakerWeaponOutputPaths(
   outDir: string,
   entries: readonly RpgMakerWeaponEntryConfig[],
   defaultAllVariants = false,
+  hd2dChannels = false,
 ): string[] {
   const safeName = validateRpgMakerFileStem(stem || "Weapons", "weapons name");
   const usedSlots = new Set<number>();
@@ -452,7 +459,14 @@ export function predictRpgMakerWeaponOutputPaths(
   const paths = [join(outDir, `${safeName}.weapons.json`)];
   for (const pi of [...pageIndices].sort((a, b) => a - b)) {
     const pStem = `${safeName}${pi + 1}`;
-    paths.push(join(outDir, `${pStem}.png`), join(outDir, `${pStem}.contact.png`), join(outDir, `${pStem}.contact.light.png`));
+    paths.push(
+      join(outDir, `${pStem}.png`),
+      join(outDir, `${pStem}.contact.png`),
+      join(outDir, `${pStem}.contact.light.png`),
+      ...(hd2dChannels
+        ? [join(outDir, `${pStem}.normal.png`), join(outDir, `${pStem}.emissive.png`), join(outDir, `${pStem}.specular.png`)]
+        : []),
+    );
   }
   return paths;
 }
@@ -560,6 +574,9 @@ export function runRpgMakerWeaponsJob(config: RpgMakerWeaponsJobConfig): RpgMake
     const pngPath = join(config.outDir, p.fileName);
     const darkPath = join(config.outDir, `${stem}.contact.png`);
     const lightPath = join(config.outDir, `${stem}.contact.light.png`);
+    const normalPngPath = config.hd2dChannels ? join(config.outDir, `${stem}.normal.png`) : undefined;
+    const emissivePngPath = config.hd2dChannels ? join(config.outDir, `${stem}.emissive.png`) : undefined;
+    const specularPngPath = config.hd2dChannels ? join(config.outDir, `${stem}.specular.png`) : undefined;
     const dk = buildWeaponsContactSheet(assembled, p, stem, "dark");
     const lt = buildWeaponsContactSheet(assembled, p, stem, "light");
     plannedWrites.push(
@@ -567,9 +584,20 @@ export function runRpgMakerWeaponsJob(config: RpgMakerWeaponsJobConfig): RpgMake
       { path: darkPath, data: encodePng(dk.width, dk.height, dk.rgba) },
       { path: lightPath, data: encodePng(lt.width, lt.height, lt.rgba) },
     );
+    if (config.hd2dChannels && normalPngPath && emissivePngPath && specularPngPath) {
+      const ch = extractHd2dChannels(p.buffer);
+      plannedWrites.push(
+        { path: normalPngPath, data: encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba) },
+        { path: emissivePngPath, data: encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba) },
+        { path: specularPngPath, data: encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba) },
+      );
+    }
     pages.push({
       pageIndex: p.pageIndex,
       pngPath,
+      ...(normalPngPath ? { normalPngPath } : {}),
+      ...(emissivePngPath ? { emissivePngPath } : {}),
+      ...(specularPngPath ? { specularPngPath } : {}),
       contactDarkPath: darkPath,
       contactLightPath: lightPath,
       width: p.buffer.width,
@@ -590,12 +618,24 @@ export function runRpgMakerWeaponsJob(config: RpgMakerWeaponsJobConfig): RpgMake
           kind: "system-weapons",
           folder: "img/system/",
           cellSize: assembled.cellSize,
-          pages: assembled.pages.map((p) => ({
-            pageIndex: p.pageIndex,
-            file: p.fileName,
-            size: [p.buffer.width, p.buffer.height],
-            count: p.placements.length,
-          })),
+          pages: assembled.pages.map((p) => {
+            const pStem = p.fileName.replace(/\.png$/i, "");
+            return {
+              pageIndex: p.pageIndex,
+              file: p.fileName,
+              ...(config.hd2dChannels
+                ? {
+                    hd2dChannels: {
+                      normal: `${pStem}.normal.png`,
+                      emissive: `${pStem}.emissive.png`,
+                      specular: `${pStem}.specular.png`,
+                    },
+                  }
+                : {}),
+              size: [p.buffer.width, p.buffer.height],
+              count: p.placements.length,
+            };
+          }),
           weaponIdByName: Object.fromEntries(assembled.placements.map((pl) => [pl.name, pl.weaponId])),
           placements: assembled.placements,
           warnings,
@@ -908,6 +948,7 @@ export interface RpgMakerEnemiesJobConfig {
   readonly shadow?: boolean;
   readonly allVariants?: boolean;
   readonly strict?: boolean;
+  readonly hd2dChannels?: boolean;
 }
 
 export interface RpgMakerEnemiesJobSummary {
@@ -916,6 +957,9 @@ export interface RpgMakerEnemiesJobSummary {
   readonly enemies: readonly {
     readonly name: string;
     readonly pngPath: string;
+    readonly normalPngPath?: string;
+    readonly emissivePngPath?: string;
+    readonly specularPngPath?: string;
     readonly width: number;
     readonly height: number;
     readonly scale: number;
@@ -976,6 +1020,7 @@ export function predictRpgMakerEnemyOutputPaths(
   outDir: string,
   entries: readonly RpgMakerEnemyEntryConfig[],
   defaultAllVariants = false,
+  hd2dChannels = false,
 ): string[] {
   const names: string[] = [];
   for (const e of entries) {
@@ -994,8 +1039,12 @@ export function predictRpgMakerEnemyOutputPaths(
             basePath: resolve(f),
           });
           if (probe.graph && probe.graph.variants.size > 0) {
-            for (const v of probe.graph.variants.keys()) {
-              names.push(validateRpgMakerFileStem(`${explicitName ?? stem}_${v}`, "enemy name"));
+            if (explicitName && probe.graph.variants.size === 1) {
+              names.push(validateRpgMakerFileStem(explicitName, "enemy name"));
+            } else {
+              for (const v of probe.graph.variants.keys()) {
+                names.push(validateRpgMakerFileStem(`${explicitName ?? stem}_${v}`, "enemy name"));
+              }
             }
           } else {
             names.push(validateRpgMakerFileStem(explicitName ?? stem, "enemy name"));
@@ -1013,7 +1062,11 @@ export function predictRpgMakerEnemyOutputPaths(
     "enemies sheet name",
   );
   return [
-    ...names.map((n) => join(outDir, `${n}.png`)),
+    ...names.flatMap((n) =>
+      hd2dChannels
+        ? [join(outDir, `${n}.png`), join(outDir, `${n}.normal.png`), join(outDir, `${n}.emissive.png`), join(outDir, `${n}.specular.png`)]
+        : [join(outDir, `${n}.png`)],
+    ),
     join(outDir, `${stem}.enemies.json`),
     join(outDir, `${stem}.enemies.contact.png`),
     join(outDir, `${stem}.enemies.contact.light.png`),
@@ -1121,11 +1174,25 @@ export function runRpgMakerEnemiesJob(config: RpgMakerEnemiesJobConfig): RpgMake
   const plannedWrites: Array<{ path: string; data: string | Uint8Array }> = [];
   for (const r of assembled) {
     const pngPath = join(config.outDir, `${r.name}.png`);
+    const normalPngPath = config.hd2dChannels ? join(config.outDir, `${r.name}.normal.png`) : undefined;
+    const emissivePngPath = config.hd2dChannels ? join(config.outDir, `${r.name}.emissive.png`) : undefined;
+    const specularPngPath = config.hd2dChannels ? join(config.outDir, `${r.name}.specular.png`) : undefined;
     warnings.push(...r.warnings);
     plannedWrites.push({ path: pngPath, data: encodePng(r.buffer.width, r.buffer.height, r.buffer.rgba) });
+    if (config.hd2dChannels && normalPngPath && emissivePngPath && specularPngPath) {
+      const ch = extractHd2dChannels(r.buffer);
+      plannedWrites.push(
+        { path: normalPngPath, data: encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba) },
+        { path: emissivePngPath, data: encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba) },
+        { path: specularPngPath, data: encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba) },
+      );
+    }
     outList.push({
       name: r.name,
       pngPath,
+      ...(normalPngPath ? { normalPngPath } : {}),
+      ...(emissivePngPath ? { emissivePngPath } : {}),
+      ...(specularPngPath ? { specularPngPath } : {}),
       width: r.buffer.width,
       height: r.buffer.height,
       scale: r.scale,
@@ -1158,6 +1225,15 @@ export function runRpgMakerEnemiesJob(config: RpgMakerEnemiesJobConfig): RpgMake
             enemies: assembled.map((r) => ({
               name: r.name,
               file: `${r.name}.png`,
+              ...(config.hd2dChannels
+                ? {
+                    hd2dChannels: {
+                      normal: `${r.name}.normal.png`,
+                      emissive: `${r.name}.emissive.png`,
+                      specular: `${r.name}.specular.png`,
+                    },
+                  }
+                : {}),
               source: r.source,
               size: [r.buffer.width, r.buffer.height],
               scale: r.scale,
@@ -1206,6 +1282,7 @@ export interface RpgMakerBattlebackJobConfig {
   readonly frame?: number;
   readonly scenePreset?: SceneLightingPreset;
   readonly strict?: boolean;
+  readonly hd2dChannels?: boolean;
 }
 
 export interface RpgMakerBattlebackJobSummary {
@@ -1213,6 +1290,9 @@ export interface RpgMakerBattlebackJobSummary {
   readonly layer: RpgMakerBattlebackLayer;
   readonly folder: "img/battlebacks1/" | "img/battlebacks2/";
   readonly pngPath: string;
+  readonly normalPngPath?: string;
+  readonly emissivePngPath?: string;
+  readonly specularPngPath?: string;
   readonly jsonPath: string;
   readonly contactDarkPath: string;
   readonly contactLightPath: string;
@@ -1279,6 +1359,7 @@ export function runRpgMakerBattlebackJob(config: RpgMakerBattlebackJobConfig): R
   const isScene = absPath.endsWith(".scene.px.json");
 
   let srcBuf: PixelBuffer;
+  let preChannels: { normal: PixelBuffer; emissive: PixelBuffer; specular: PixelBuffer } | null = null;
   const loadWarnings: string[] = [];
   const protectedInputs: string[] = [absPath];
   if (config.configFilePath) protectedInputs.push(config.configFilePath);
@@ -1294,6 +1375,8 @@ export function runRpgMakerBattlebackJob(config: RpgMakerBattlebackJobConfig): R
     }
     const composed = composeScene(compiled.scene, makeSceneAssetLoader(absPath), {
       ...(config.scenePreset ? { lightingPresetOverride: config.scenePreset } : {}),
+      // Mode C 向け 4ch 出力時はシーン側の焼き込みライティングを無効化して二重ライティングを防止する
+      ...(config.hd2dChannels ? { lightingEnabledOverride: false } : {}),
     });
     const composeErrors = composed.issues.filter((i) => i.severity === "error");
     if (composeErrors.length > 0) {
@@ -1307,6 +1390,33 @@ export function runRpgMakerBattlebackJob(config: RpgMakerBattlebackJobConfig): R
     }
     const fIdx = Math.min(composed.frames.length - 1, Math.max(0, config.frame ?? 0));
     srcBuf = composed.frames[fIdx]!;
+    if (config.hd2dChannels && composed.normalFrames[fIdx] && composed.emissiveFrames[fIdx] && composed.specularFrames[fIdx]) {
+      // Scene emissive を opaqueOccluder 形式（非発光不透明画素=[0,0,0,a]、発光画素は RGB そのまま+alpha=a）へ正規化
+      const rawEm = composed.emissiveFrames[fIdx]!;
+      const normEm = new PixelBuffer(srcBuf.width, srcBuf.height);
+      for (let idx = 0; idx < srcBuf.width * srcBuf.height; idx++) {
+        const p4 = idx * 4;
+        const aa = srcBuf.rgba[p4 + 3]!;
+        if (aa === 0) continue;
+        const ea = rawEm.rgba[p4 + 3]!;
+        if (ea > 0) {
+          normEm.rgba[p4] = rawEm.rgba[p4]!;
+          normEm.rgba[p4 + 1] = rawEm.rgba[p4 + 1]!;
+          normEm.rgba[p4 + 2] = rawEm.rgba[p4 + 2]!;
+          normEm.rgba[p4 + 3] = aa;
+        } else {
+          normEm.rgba[p4] = 0;
+          normEm.rgba[p4 + 1] = 0;
+          normEm.rgba[p4 + 2] = 0;
+          normEm.rgba[p4 + 3] = aa;
+        }
+      }
+      preChannels = {
+        normal: composed.normalFrames[fIdx]!,
+        emissive: normEm,
+        specular: composed.specularFrames[fIdx]!,
+      };
+    }
   } else {
     const loaded = loadGraphFrames(absPath, config.baseDir, {
       explicitName: safeName,
@@ -1337,51 +1447,99 @@ export function runRpgMakerBattlebackJob(config: RpgMakerBattlebackJobConfig): R
   }
 
   const pngPath = join(config.outDir, `${safeName}.png`);
+  const normalPngPath = config.hd2dChannels ? join(config.outDir, `${safeName}.normal.png`) : undefined;
+  const emissivePngPath = config.hd2dChannels ? join(config.outDir, `${safeName}.emissive.png`) : undefined;
+  const specularPngPath = config.hd2dChannels ? join(config.outDir, `${safeName}.specular.png`) : undefined;
   const jsonPath = join(config.outDir, `${safeName}.battleback.json`);
   const darkPath = join(config.outDir, `${safeName}.contact.png`);
   const lightPath = join(config.outDir, `${safeName}.contact.light.png`);
   const dk = buildBattlebackContactSheet(assembled, safeName, "dark");
   const lt = buildBattlebackContactSheet(assembled, safeName, "light");
 
-  stageAndCommitWrites(
-    [
-      { path: pngPath, data: encodePng(assembled.buffer.width, assembled.buffer.height, assembled.buffer.rgba) },
-      { path: darkPath, data: encodePng(dk.width, dk.height, dk.rgba) },
-      { path: lightPath, data: encodePng(lt.width, lt.height, lt.rgba) },
-      {
-        path: jsonPath,
-        data:
-          JSON.stringify(
-            {
-              version: 1,
-              generator: "pxgraph",
-              engine: "RPG Maker MZ",
-              kind: `battleback${assembled.layer}`,
-              folder: assembled.folder,
-              file: `${safeName}.png`,
-              source: relSrc,
-              size: [assembled.buffer.width, assembled.buffer.height],
-              scale: assembled.scale,
-              fit: assembled.fit,
-              frontSafeRect: assembled.frontSafeRect,
-              svSafeRect: assembled.svSafeRect,
-              safeRect: assembled.safeRect,
-              warnings,
-            },
-            null,
-            2,
-          ) + "\n",
-      },
-    ],
-    protectedInputs,
-    config.outDir,
-  );
+  const bbWrites: Array<{ path: string; data: string | Uint8Array }> = [
+    { path: pngPath, data: encodePng(assembled.buffer.width, assembled.buffer.height, assembled.buffer.rgba) },
+    { path: darkPath, data: encodePng(dk.width, dk.height, dk.rgba) },
+    { path: lightPath, data: encodePng(lt.width, lt.height, lt.rgba) },
+  ];
+  if (config.hd2dChannels && normalPngPath && emissivePngPath && specularPngPath) {
+    const bgAlpha = config.bgColor ? 255 : 0;
+    const ch = preChannels
+      ? {
+          normal: scaleRpgMakerBattlebackChannel(
+            preChannels.normal,
+            assembled.buffer.width,
+            assembled.buffer.height,
+            assembled.scale,
+            assembled.fit,
+            bgAlpha > 0 ? [128, 128, 255, bgAlpha] : undefined,
+          ),
+          emissive: scaleRpgMakerBattlebackChannel(
+            preChannels.emissive,
+            assembled.buffer.width,
+            assembled.buffer.height,
+            assembled.scale,
+            assembled.fit,
+            bgAlpha > 0 ? [0, 0, 0, bgAlpha] : undefined,
+          ),
+          specular: scaleRpgMakerBattlebackChannel(
+            preChannels.specular,
+            assembled.buffer.width,
+            assembled.buffer.height,
+            assembled.scale,
+            assembled.fit,
+            bgAlpha > 0 ? [28, 28, 28, bgAlpha] : undefined,
+          ),
+        }
+      : extractHd2dChannels(assembled.buffer);
+    bbWrites.push(
+      { path: normalPngPath, data: encodePng(ch.normal.width, ch.normal.height, ch.normal.rgba) },
+      { path: emissivePngPath, data: encodePng(ch.emissive.width, ch.emissive.height, ch.emissive.rgba) },
+      { path: specularPngPath, data: encodePng(ch.specular.width, ch.specular.height, ch.specular.rgba) },
+    );
+  }
+  bbWrites.push({
+    path: jsonPath,
+    data:
+      JSON.stringify(
+        {
+          version: 1,
+          generator: "pxgraph",
+          engine: "RPG Maker MZ",
+          kind: `battleback${assembled.layer}`,
+          folder: assembled.folder,
+          file: `${safeName}.png`,
+          ...(normalPngPath
+            ? {
+                hd2dChannels: {
+                  normal: basename(normalPngPath),
+                  emissive: basename(emissivePngPath!),
+                  specular: basename(specularPngPath!),
+                },
+              }
+            : {}),
+          source: relSrc,
+          size: [assembled.buffer.width, assembled.buffer.height],
+          scale: assembled.scale,
+          fit: assembled.fit,
+          frontSafeRect: assembled.frontSafeRect,
+          svSafeRect: assembled.svSafeRect,
+          safeRect: assembled.safeRect,
+          warnings,
+        },
+        null,
+        2,
+      ) + "\n",
+  });
+  stageAndCommitWrites(bbWrites, protectedInputs, config.outDir);
 
   return {
     name: safeName,
     layer: assembled.layer,
     folder: assembled.folder,
     pngPath,
+    ...(normalPngPath ? { normalPngPath } : {}),
+    ...(emissivePngPath ? { emissivePngPath } : {}),
+    ...(specularPngPath ? { specularPngPath } : {}),
     jsonPath,
     contactDarkPath: darkPath,
     contactLightPath: lightPath,
@@ -1409,6 +1567,7 @@ export function cmdRpgMakerWeapons(args: string[]): number {
   let align: RpgMakerCellAlign | undefined;
   let flipX = false;
   let allVariants = false;
+  let hd2dChannels = false;
   let strict = false;
   let asJson = false;
   const files: string[] = [];
@@ -1455,6 +1614,7 @@ export function cmdRpgMakerWeapons(args: string[]): number {
       align = v as RpgMakerCellAlign;
     } else if (a === "--flip-x") flipX = true;
     else if (a === "--all-variants") allVariants = true;
+    else if (a === "--hd2d-channels") hd2dChannels = true;
     else if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) files.push(a);
@@ -1481,6 +1641,7 @@ export function cmdRpgMakerWeapons(args: string[]): number {
       ...(align ? { align } : {}),
       ...(flipX ? { flipX: true } : {}),
       allVariants,
+      ...(hd2dChannels ? { hd2dChannels: true } : {}),
       strict,
     });
     if (asJson) {
@@ -1634,6 +1795,7 @@ export function cmdRpgMakerEnemies(args: string[]): number {
   let flipX = false;
   let shadow = false;
   let allVariants = false;
+  let hd2dChannels = false;
   let strict = false;
   let asJson = false;
   const files: string[] = [];
@@ -1689,6 +1851,7 @@ export function cmdRpgMakerEnemies(args: string[]): number {
     else if (a === "--flip-x") flipX = true;
     else if (a === "--shadow") shadow = true;
     else if (a === "--all-variants") allVariants = true;
+    else if (a === "--hd2d-channels") hd2dChannels = true;
     else if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) files.push(a);
@@ -1717,6 +1880,7 @@ export function cmdRpgMakerEnemies(args: string[]): number {
       flipX,
       shadow,
       allVariants,
+      ...(hd2dChannels ? { hd2dChannels: true } : {}),
       strict,
     });
     if (asJson) {
@@ -1748,6 +1912,7 @@ export function cmdRpgMakerBattleback(args: string[]): number {
   let variant: string | undefined;
   let frame: number | undefined;
   let scenePreset: SceneLightingPreset | undefined;
+  let hd2dChannels = false;
   let strict = false;
   let asJson = false;
   let inputFile: string | undefined;
@@ -1835,7 +2000,8 @@ export function cmdRpgMakerBattleback(args: string[]): number {
         return 1;
       }
       scenePreset = v;
-    } else if (a === "--strict") strict = true;
+    } else if (a === "--hd2d-channels") hd2dChannels = true;
+    else if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) {
       if (inputFile) {
@@ -1870,6 +2036,7 @@ export function cmdRpgMakerBattleback(args: string[]): number {
       ...(variant ? { variant } : {}),
       ...(frame !== undefined ? { frame } : {}),
       ...(scenePreset ? { scenePreset } : {}),
+      ...(hd2dChannels ? { hd2dChannels: true } : {}),
       strict,
     });
     if (asJson) {
