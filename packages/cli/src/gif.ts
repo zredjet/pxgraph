@@ -60,13 +60,19 @@ function encodeLzw(indices: Uint8Array, minCodeSize: number): Buffer {
   if (bitCount > 0) bytes.push(bitBuf & 0xff);
 
   // GIF サブブロック（最大 255 バイトずつ）へ分割
-  const chunks: Buffer[] = [Buffer.from([minCodeSize])];
+  const blockCount = Math.ceil(bytes.length / 255);
+  const out = Buffer.allocUnsafe(1 + bytes.length + blockCount + 1);
+  let pos = 0;
+  out[pos++] = minCodeSize;
   for (let off = 0; off < bytes.length; off += 255) {
-    const slice = bytes.slice(off, off + 255);
-    chunks.push(Buffer.from([slice.length, ...slice]));
+    const len = Math.min(255, bytes.length - off);
+    out[pos++] = len;
+    for (let j = 0; j < len; j++) {
+      out[pos++] = bytes[off + j]!;
+    }
   }
-  chunks.push(Buffer.from([0]));
-  return Buffer.concat(chunks);
+  out[pos++] = 0;
+  return out;
 }
 
 export function encodeGif(
@@ -77,9 +83,16 @@ export function encodeGif(
   loop: boolean,
   frameDurationsMs?: readonly number[],
 ): Buffer {
-  const scaledFrames = frames.map((f) => scaleNearestRgba(f.rgba, f.width, f.height, Math.max(1, scale)));
-  const width = scaledFrames[0]!.width;
-  const height = scaledFrames[0]!.height;
+  const s = Math.max(1, scale);
+  const srcWidth = frames[0]!.width;
+  const srcHeight = frames[0]!.height;
+  const uniformIntScale =
+    Number.isInteger(s) && frames.every((f) => f.width === srcWidth && f.height === srcHeight);
+  const scaledFallback = uniformIntScale
+    ? null
+    : frames.map((f) => scaleNearestRgba(f.rgba, f.width, f.height, s));
+  const width = scaledFallback ? scaledFallback[0]!.width : srcWidth * s;
+  const height = scaledFallback ? scaledFallback[0]!.height : srcHeight * s;
   const defaultDelayCs = Math.max(2, Math.round(100 / Math.max(1, fps)));
 
   // 全フレームの不透明色を収集（インデックス 0 は透過用に予約）
@@ -97,45 +110,100 @@ export function encodeGif(
       colorToIndex.set(key, idx);
       return idx;
     }
-    // 256 色を超える場合は既存パレットから最近傍色を選ぶ
+    // 256 色を超える場合は既存パレットから最近傍色を選び、結果をキャッシュする（palette は 256 到達後不変のため完全等価）
     let best = 1;
     let bestD = Infinity;
     for (let i = 1; i < palette.length; i++) {
       const [pr, pg, pb] = palette[i]!;
-      const d = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2;
+      const dr = r - pr;
+      const dg = g - pg;
+      const db = b - pb;
+      const d = dr * dr + dg * dg + db * db;
       if (d < bestD) {
         bestD = d;
         best = i;
       }
     }
+    colorToIndex.set(key, best);
     return best;
   };
 
-  if (bg) getColorIndex(bg[0], bg[1], bg[2]);
+  const bgIdx = bg ? getColorIndex(bg[0], bg[1], bg[2]) : 0;
 
+  // 1x 解像度で先にインデックス化し、s > 1 のときはインデックス行を最近傍展開する（s×s 拡大 RGBA 生成と重複探索を回避し 0 バイト等価）。
+  // 非整数スケールまたは異サイズフレーム混在時は従来の scaleNearestRgba 経路へフォールバックする。
   const indexedFrames: Uint8Array[] = [];
-  for (const sf of scaledFrames) {
-    const out = new Uint8Array(width * height);
-    for (let i = 0; i < width * height; i++) {
-      const p = i * 4;
-      const a = sf.rgba[p + 3]!;
-      if (a < 128) {
-        if (bg) {
-          out[i] = getColorIndex(bg[0], bg[1], bg[2]);
+  if (scaledFallback) {
+    for (const sf of scaledFallback) {
+      const out = new Uint8Array(width * height);
+      for (let i = 0; i < width * height; i++) {
+        const p = i * 4;
+        const a = sf.rgba[p + 3]!;
+        if (a < 128) {
+          out[i] = bgIdx;
+        } else if (a < 255 && bg) {
+          const fa = a / 255;
+          const r = Math.round(sf.rgba[p]! * fa + bg[0] * (1 - fa));
+          const g = Math.round(sf.rgba[p + 1]! * fa + bg[1] * (1 - fa));
+          const b = Math.round(sf.rgba[p + 2]! * fa + bg[2] * (1 - fa));
+          out[i] = getColorIndex(r, g, b);
         } else {
-          out[i] = 0;
+          out[i] = getColorIndex(sf.rgba[p]!, sf.rgba[p + 1]!, sf.rgba[p + 2]!);
         }
-      } else if (a < 255 && bg) {
-        const fa = a / 255;
-        const r = Math.round(sf.rgba[p]! * fa + bg[0] * (1 - fa));
-        const g = Math.round(sf.rgba[p + 1]! * fa + bg[1] * (1 - fa));
-        const b = Math.round(sf.rgba[p + 2]! * fa + bg[2] * (1 - fa));
-        out[i] = getColorIndex(r, g, b);
-      } else {
-        out[i] = getColorIndex(sf.rgba[p]!, sf.rgba[p + 1]!, sf.rgba[p + 2]!);
       }
+      indexedFrames.push(out);
     }
-    indexedFrames.push(out);
+  } else {
+    for (const frame of frames) {
+      const rgba = frame.rgba;
+      const out = new Uint8Array(width * height);
+      if (s === 1) {
+        for (let i = 0; i < srcWidth * srcHeight; i++) {
+          const p = i * 4;
+          const a = rgba[p + 3]!;
+          if (a < 128) {
+            out[i] = bgIdx;
+          } else if (a < 255 && bg) {
+            const fa = a / 255;
+            const r = Math.round(rgba[p]! * fa + bg[0] * (1 - fa));
+            const g = Math.round(rgba[p + 1]! * fa + bg[1] * (1 - fa));
+            const b = Math.round(rgba[p + 2]! * fa + bg[2] * (1 - fa));
+            out[i] = getColorIndex(r, g, b);
+          } else {
+            out[i] = getColorIndex(rgba[p]!, rgba[p + 1]!, rgba[p + 2]!);
+          }
+        }
+      } else {
+        for (let y = 0; y < srcHeight; y++) {
+          const rowStart = y * s * width;
+          for (let x = 0; x < srcWidth; x++) {
+            const p = (y * srcWidth + x) * 4;
+            const a = rgba[p + 3]!;
+            let idx: number;
+            if (a < 128) {
+              idx = bgIdx;
+            } else if (a < 255 && bg) {
+              const fa = a / 255;
+              const r = Math.round(rgba[p]! * fa + bg[0] * (1 - fa));
+              const g = Math.round(rgba[p + 1]! * fa + bg[1] * (1 - fa));
+              const b = Math.round(rgba[p + 2]! * fa + bg[2] * (1 - fa));
+              idx = getColorIndex(r, g, b);
+            } else {
+              idx = getColorIndex(rgba[p]!, rgba[p + 1]!, rgba[p + 2]!);
+            }
+            const colStart = rowStart + x * s;
+            for (let sx = 0; sx < s; sx++) {
+              out[colStart + sx] = idx;
+            }
+          }
+          const firstRow = out.subarray(rowStart, rowStart + width);
+          for (let sy = 1; sy < s; sy++) {
+            out.set(firstRow, rowStart + sy * width);
+          }
+        }
+      }
+      indexedFrames.push(out);
+    }
   }
 
   // パレットサイズを 2 のべき乗へ切り上げ（最小 4 色）

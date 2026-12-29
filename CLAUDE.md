@@ -44,9 +44,14 @@ Phase 0〜37 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `
 
 ```sh
 pnpm install
-pnpm build                                       # CLI バンドル（esbuild）と型検査
-pnpm typecheck                                   # 型検査だけ
-pnpm test                                        # ビルド、型検査、全テスト（決定性テスト含む）
+pnpm build                                       # バンドル（esbuild）と 4 プロジェクト型検査を並列実行
+pnpm build:watch                                 # esbuild 増分ウォッチビルド（CLI / GUI エディタ開発用）
+pnpm typecheck                                   # 4 プロジェクト並列型検査だけ
+pnpm test                                        # 差分ビルド、並列型検査、全テスト（決定性テスト＋E2E 含む）
+pnpm test:core                                   # コア純粋ユニットテストのみ（最速）
+pnpm test:fast                                   # Chromium E2E を除くコア＋CLI テスト（開発ループ用）
+pnpm test:e2e                                    # Playwright Chromium E2E テストのみ
+pnpm test:watch                                  # コア純粋ユニットテストの Vitest ウォッチモード
 UPDATE_EXPECTED=1 pnpm test                      # 基準画像（examples/expected/）を作り直す
 pnpm docs:nodes                                  # docs/NODES.md を作り直す
 pnpm pxgraph nodes                               # ノード一覧

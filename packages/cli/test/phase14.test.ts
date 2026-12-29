@@ -6,6 +6,7 @@ import { extname, join, resolve } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleMcpRequest } from "../src/mcp";
+import { allSettledOrThrow, runCliAsync } from "./helpers/run-cli";
 
 const ROOT = join(__dirname, "../../..");
 const EXAMPLES = join(ROOT, "examples");
@@ -43,21 +44,27 @@ describe("Phase 14 CLI & Runtime E2E: Voxel, Sprite Stack, 4-Dir RPG, Events & P
     rmSync(workDir, { recursive: true, force: true });
   });
 
-  it("renders all 4 Phase 14 showcases with 100/100 S, --strict 0 warnings, 0-byte determinism, and passes 41-preset audit", () => {
-    for (const name of ["voxel-tank", "voxel-chest-stack", "hero-4dir", "alchemy-flask-banner"]) {
-      const full = join(EXAMPLES, `${name}.px.json`);
-      const outA = join(workDir, `${name}-a`);
-      const outB = join(workDir, `${name}-b`);
-      expect(runCli(["render", full, "--out", outA, "--strict"]).status).toBe(0);
-      expect(runCli(["render", full, "--out", outB, "--strict"]).status).toBe(0);
-      expect(readFileSync(join(outA, `${name}.sheet.png`)).equals(readFileSync(join(outB, `${name}.sheet.png`)))).toBe(true);
+  it("renders all 4 Phase 14 showcases with 100/100 S, --strict 0 warnings, 0-byte determinism, and passes 41-preset audit", async () => {
+    const [auditRaw] = await allSettledOrThrow([
+      runCliAsync(["audit", SAMPLES, "--json"]),
+      ...(["voxel-tank", "voxel-chest-stack", "hero-4dir", "alchemy-flask-banner"] as const).map(async (name) => {
+        const full = join(EXAMPLES, `${name}.px.json`);
+        const outA = join(workDir, `${name}-a`);
+        const outB = join(workDir, `${name}-b`);
+        const [, , scRaw] = await allSettledOrThrow([
+          runCliAsync(["render", full, "--out", outA, "--strict"], { poolGroup: "detA" }),
+          runCliAsync(["render", full, "--out", outB, "--strict"], { poolGroup: "detB" }),
+          runCliAsync(["score", full, "--json"]),
+        ] as const);
+        expect(readFileSync(join(outA, `${name}.sheet.png`)).equals(readFileSync(join(outB, `${name}.sheet.png`)))).toBe(true);
 
-      const sc = JSON.parse(runCli(["score", full, "--json"]).stdout) as { total: number; grade: string };
-      expect(sc.total).toBe(100);
-      expect(sc.grade).toBe("S");
-    }
+        const sc = JSON.parse(scRaw) as { total: number; grade: string };
+        expect(sc.total).toBe(100);
+        expect(sc.grade).toBe("S");
+      }),
+    ] as const);
 
-    const audit = JSON.parse(runCli(["audit", SAMPLES, "--json"]).stdout) as {
+    const audit = JSON.parse(auditRaw) as {
       count: number;
       totalErrors: number;
       avgScore: number;
@@ -67,15 +74,18 @@ describe("Phase 14 CLI & Runtime E2E: Voxel, Sprite Stack, 4-Dir RPG, Events & P
     expect(audit.avgScore).toBeGreaterThanOrEqual(96);
   });
 
-  it("exports 4-dir RPG Maker native 3x4 sheet, wardrobe --directions (12/12 100S), frame events JSON/Unity, and MCP direction", () => {
+  it("exports 4-dir RPG Maker native 3x4 sheet, wardrobe --directions (12/12 100S), frame events JSON/Unity, and MCP direction", async () => {
     const dirOutA = join(workDir, "dir-a");
     const dirOutB = join(workDir, "dir-b");
-    expect(
-      runCli(["render", "examples/hero-4dir.px.json", "--clip", "walk", "--all-directions", "--format", "rpgmaker", "--out", dirOutA]).status,
-    ).toBe(0);
-    expect(
-      runCli(["render", "examples/hero-4dir.px.json", "--clip", "walk", "--all-directions", "--format", "rpgmaker", "--out", dirOutB]).status,
-    ).toBe(0);
+    const atkOut = join(workDir, "atk-events");
+    const wdOut = join(workDir, "wardrobe-4dir");
+
+    const [, , , wdStdout] = await allSettledOrThrow([
+      runCliAsync(["render", "examples/hero-4dir.px.json", "--clip", "walk", "--all-directions", "--format", "rpgmaker", "--out", dirOutA], { poolGroup: "detA" }),
+      runCliAsync(["render", "examples/hero-4dir.px.json", "--clip", "walk", "--all-directions", "--format", "rpgmaker", "--out", dirOutB], { poolGroup: "detB" }),
+      runCliAsync(["render", "examples/hero-4dir.px.json", "--clip", "attack", "--direction", "right", "--format", "sheet,unity", "--out", atkOut]),
+      runCliAsync(["wardrobe", "examples/hero-4dir.px.json", "--directions", "--out", wdOut, "--json"]),
+    ] as const);
 
     expect(readFileSync(join(dirOutA, "$hero-4dir.png")).equals(readFileSync(join(dirOutB, "$hero-4dir.png")))).toBe(true);
     const rpgMeta = JSON.parse(readFileSync(join(dirOutA, "hero-4dir.rpgmaker.json"), "utf8")) as {
@@ -88,10 +98,6 @@ describe("Phase 14 CLI & Runtime E2E: Voxel, Sprite Stack, 4-Dir RPG, Events & P
     expect(existsSync(join(dirOutA, "hero-4dir.directions.contact.png"))).toBe(true);
 
     // Attack clip events exported into .events.json, .sheet.json, and .unity.json
-    const atkOut = join(workDir, "atk-events");
-    expect(
-      runCli(["render", "examples/hero-4dir.px.json", "--clip", "attack", "--direction", "right", "--format", "sheet,unity", "--out", atkOut]).status,
-    ).toBe(0);
     const evDoc = JSON.parse(readFileSync(join(atkOut, "hero-4dir.events.json"), "utf8")) as {
       direction: string;
       events: Array<{ frame: number; name: string; pos?: [number, number] }>;
@@ -106,10 +112,7 @@ describe("Phase 14 CLI & Runtime E2E: Voxel, Sprite Stack, 4-Dir RPG, Events & P
     expect(unityDoc.events?.length).toBe(3);
 
     // Wardrobe --directions 4x3 = 12 patterns all 100S
-    const wdOut = join(workDir, "wardrobe-4dir");
-    const wdRes = runCli(["wardrobe", "examples/hero-4dir.px.json", "--directions", "--out", wdOut, "--json"]);
-    expect(wdRes.status).toBe(0);
-    const wdJson = JSON.parse(wdRes.stdout) as { rows: number; cols: number; entries: number };
+    const wdJson = JSON.parse(wdStdout) as { rows: number; cols: number; entries: number };
     expect(wdJson.rows).toBe(4);
     expect(wdJson.cols).toBe(3);
     expect(wdJson.entries).toBe(12);

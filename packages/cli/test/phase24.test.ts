@@ -1,55 +1,49 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-
-const ROOT = resolve(import.meta.dirname, "../../..");
-const CLI = join(ROOT, "packages/cli/dist/pxgraph.js");
-const EXAMPLES = join(ROOT, "examples");
-
-function runCli(args: string[]): string {
-  return execFileSync(process.execPath, [CLI, ...args], {
-    cwd: ROOT,
-    encoding: "utf8",
-    maxBuffer: 10 * 1024 * 1024,
-  });
-}
+import { allSettledOrThrow, EXAMPLES_DIR as EXAMPLES, runCliAsync } from "./helpers/run-cli";
 
 describe("Phase 24 CLI: Arcane VFX, Secondary Follow-Through Sway, Subpixel v2 & Cinematic Scene v3", () => {
-  it("renders arcane-summon-beam and breathing-valkyrie-subpixel with 100/100 S, 0 strict warnings, critique >= 94 S, variants, HD-2D 4ch & 0-byte determinism", () => {
+  it("renders arcane-summon-beam and breathing-valkyrie-subpixel with 100/100 S, 0 strict warnings, critique >= 94 S, variants, HD-2D 4ch & 0-byte determinism", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "pxgraph-p24-sprites-"));
     try {
-      for (const name of ["arcane-summon-beam", "breathing-valkyrie-subpixel"]) {
-        const graphPath = join(EXAMPLES, `${name}.px.json`);
-        const outA = join(tmp, `${name}-a`);
-        const outB = join(tmp, `${name}-b`);
+      const [docs] = await allSettledOrThrow([
+        runCliAsync(["nodes", "vfx.rune", "vfx.beam", "xform.sway", "xform.subpixel"]),
+        ...(["arcane-summon-beam", "breathing-valkyrie-subpixel"] as const).map(async (name) => {
+          const graphPath = join(EXAMPLES, `${name}.px.json`);
+          const outA = join(tmp, `${name}-a`);
+          const outB = join(tmp, `${name}-b`);
+          const outVar = join(tmp, `${name}-var`);
 
-        runCli(["render", graphPath, "--out", outA, "--strict"]);
-        runCli(["render", graphPath, "--out", outB, "--strict"]);
+          const [, , , scoreRaw] = await allSettledOrThrow([
+            runCliAsync(["render", graphPath, "--out", outA, "--strict"], { poolGroup: "detA" }),
+            runCliAsync(["render", graphPath, "--out", outB, "--strict"], { poolGroup: "detB" }),
+            runCliAsync(["render", graphPath, "--all-variants", "--out", outVar]),
+            runCliAsync(["score", graphPath, "--critique", "--json"]),
+          ] as const);
 
-        for (const ext of ["sheet.png", "normal.png", "emissive.png", "specular.png", "gif"]) {
-          const fA = join(outA, `${name}.${ext}`);
-          const fB = join(outB, `${name}.${ext}`);
-          expect(existsSync(fA), `${name}.${ext} should exist`).toBe(true);
-          expect(readFileSync(fA).equals(readFileSync(fB)), `${name}.${ext} must be 0-byte deterministic`).toBe(true);
-        }
+          for (const ext of ["sheet.png", "normal.png", "emissive.png", "specular.png", "gif"]) {
+            const fA = join(outA, `${name}.${ext}`);
+            const fB = join(outB, `${name}.${ext}`);
+            expect(existsSync(fA), `${name}.${ext} should exist`).toBe(true);
+            expect(readFileSync(fA).equals(readFileSync(fB)), `${name}.${ext} must be 0-byte deterministic`).toBe(true);
+          }
 
-        runCli(["render", graphPath, "--all-variants", "--out", outA]);
-        expect(existsSync(join(outA, `${name}.variants.contact.png`))).toBe(true);
+          expect(existsSync(join(outVar, `${name}.variants.contact.png`))).toBe(true);
 
-        const scoreOut = JSON.parse(runCli(["score", graphPath, "--critique", "--json"])) as {
-          total: number;
-          grade: string;
-          critique?: { craftScore: number; grade: string };
-        };
-        expect(scoreOut.total, `${name} score`).toBe(100);
-        expect(scoreOut.grade, `${name} grade`).toBe("S");
-        expect(scoreOut.critique?.craftScore ?? 0, `${name} critique`).toBeGreaterThanOrEqual(94);
-        expect(scoreOut.critique?.grade, `${name} critique grade`).toBe("S");
-      }
+          const scoreOut = JSON.parse(scoreRaw) as {
+            total: number;
+            grade: string;
+            critique?: { craftScore: number; grade: string };
+          };
+          expect(scoreOut.total, `${name} score`).toBe(100);
+          expect(scoreOut.grade, `${name} grade`).toBe("S");
+          expect(scoreOut.critique?.craftScore ?? 0, `${name} critique`).toBeGreaterThanOrEqual(94);
+          expect(scoreOut.critique?.grade, `${name} critique grade`).toBe("S");
+        }),
+      ]);
 
-      const docs = runCli(["nodes", "vfx.rune", "vfx.beam", "xform.sway", "xform.subpixel"]);
       expect(docs).toContain("=== vfx.rune ===");
       expect(docs).toContain("squashY");
       expect(docs).toContain("=== vfx.beam ===");
@@ -64,7 +58,7 @@ describe("Phase 24 CLI: Arcane VFX, Secondary Follow-Through Sway, Subpixel v2 &
     }
   });
 
-  it("composes stormy-cathedral-harbor.scene.px.json (Scene v3) with --time-of-day, --palette-lock endesga32 (<= 32 colors) & 0-byte determinism", () => {
+  it("composes stormy-cathedral-harbor.scene.px.json (Scene v3) with --time-of-day, --palette-lock endesga32 (<= 32 colors) & 0-byte determinism", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "pxgraph-p24-scene-"));
     try {
       const scenePath = join(EXAMPLES, "scenes/stormy-cathedral-harbor.scene.px.json");
@@ -72,9 +66,11 @@ describe("Phase 24 CLI: Arcane VFX, Secondary Follow-Through Sway, Subpixel v2 &
       const outB = join(tmp, "harbor-b");
       const outLocked = join(tmp, "harbor-locked");
 
-      const stdoutA = runCli(["compose", scenePath, "--out", outA, "--time-of-day"]);
-      runCli(["compose", scenePath, "--out", outB, "--time-of-day"]);
-      const stdoutLocked = runCli(["compose", scenePath, "--out", outLocked, "--palette-lock", "endesga32", "--time-of-day"]);
+      const [stdoutA, , stdoutLocked] = await allSettledOrThrow([
+        runCliAsync(["compose", scenePath, "--out", outA, "--time-of-day"], { poolGroup: "detA" }),
+        runCliAsync(["compose", scenePath, "--out", outB, "--time-of-day"], { poolGroup: "detB" }),
+        runCliAsync(["compose", scenePath, "--out", outLocked, "--palette-lock", "endesga32", "--time-of-day"]),
+      ] as const);
 
       expect(stdoutA).toContain("320x192, 6F");
       for (const f of [

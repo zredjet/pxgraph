@@ -22,8 +22,9 @@ import {
   suggest,
 } from "@pxgraph/core";
 import type { CompileOptions, Direction4, EvaluatedEvent, ImageLoader, JsonValue, LookPreset, NodeDef, PixelBuffer, RpgMakerObjectAnimation, RpgMakerTileSize } from "@pxgraph/core";
-import { existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { cmdBuild } from "./build";
 import { cmdCiDiff } from "./cidiff";
 import { cmdCompose } from "./compose";
@@ -2428,128 +2429,149 @@ function cmdMotions(args: string[]): number {
   return 0;
 }
 
-async function main(): Promise<void> {
-  const args = process.argv.slice(2);
+export async function dispatchCli(args: readonly string[]): Promise<number> {
   const cmd = args[0];
   if (!cmd || cmd === "-h" || cmd === "--help") {
     process.stdout.write(HELP);
-    process.exit(0);
+    return 0;
   }
-  let code = 0;
-  if (cmd === "nodes") code = cmdNodes(args.slice(1));
-  else if (cmd === "new") code = cmdNew(args.slice(1));
-  else if (cmd === "presets") code = cmdPresets(args.slice(1));
-  else if (cmd === "validate") code = cmdValidate(args.slice(1));
-  else if (cmd === "info") code = cmdInfo(args.slice(1));
-  else if (cmd === "set") code = cmdSet(args.slice(1));
-  else if (cmd === "diff") code = cmdDiff(args.slice(1));
-  else if (cmd === "render") code = await cmdRender(args.slice(1));
-  else if (cmd === "pack") code = cmdPack(args.slice(1));
-  else if (cmd === "build") code = await cmdBuild(args.slice(1));
-  else if (cmd === "compare") code = cmdCompare(args.slice(1));
-  else if (cmd === "lint") code = cmdLint(args.slice(1));
-  else if (cmd === "clean") code = cmdClean(args.slice(1));
-  else if (cmd === "evolve") code = cmdEvolve(args.slice(1));
-  else if (cmd === "rpgmaker-tiles") code = cmdRpgMakerTiles(args.slice(1));
-  else if (cmd === "rpgmaker-chars") code = cmdRpgMakerChars(args.slice(1));
-  else if (cmd === "rpgmaker-icons") code = cmdRpgMakerIcons(args.slice(1));
-  else if (cmd === "rpgmaker-faces") code = cmdRpgMakerFaces(args.slice(1));
-  else if (cmd === "rpgmaker-window") code = cmdRpgMakerWindow(args.slice(1));
-  else if (cmd === "rpgmaker-sv-actor") code = cmdRpgMakerSvActor(args.slice(1));
-  else if (cmd === "rpgmaker-weapons") code = cmdRpgMakerWeapons(args.slice(1));
-  else if (cmd === "rpgmaker-states") code = cmdRpgMakerStates(args.slice(1));
-  else if (cmd === "rpgmaker-balloon") code = cmdRpgMakerBalloon(args.slice(1));
-  else if (cmd === "rpgmaker-enemies") code = cmdRpgMakerEnemies(args.slice(1));
-  else if (cmd === "rpgmaker-battleback") code = cmdRpgMakerBattleback(args.slice(1));
-  else if (cmd === "preview") code = cmdPreview(args.slice(1));
-  else if (cmd === "editor") code = await cmdEditor(args.slice(1));
-  else if (cmd === "part") code = cmdPart(args.slice(1));
-  else if (cmd === "score") code = cmdScore(args.slice(1));
-  else if (cmd === "critique") code = cmdCritique(args.slice(1));
-  else if (cmd === "decompose") code = cmdDecompose(args.slice(1));
-  else if (cmd === "ingest" || cmd === "pixelize") code = cmdIngest(args.slice(1));
-  else if (cmd === "import-ref") code = cmdImportRef(args.slice(1));
-  else if (cmd === "prompt") code = await cmdPrompt(args.slice(1));
-  else if (cmd === "font") code = cmdFont(args.slice(1));
-  else if (cmd === "export-rom") code = cmdExportRom(args.slice(1));
-  else if (cmd === "dev") code = await cmdDev(args.slice(1));
-  else if (cmd === "playground") code = cmdPlayground(args.slice(1));
-  else if (cmd === "analyze") code = cmdAnalyze(args.slice(1));
-  else if (cmd === "recolor") code = cmdRecolor(args.slice(1));
-  else if (cmd === "fix") code = cmdFix(args.slice(1));
-  else if (cmd === "audit") code = cmdAudit(args.slice(1));
-  else if (cmd === "check-world") code = cmdCheckWorld(args.slice(1));
-  else if (cmd === "trace") code = cmdTrace(args.slice(1));
-  else if (cmd === "import-aseprite") code = cmdImportAseprite(args.slice(1));
-  else if (cmd === "import-fx") code = cmdImportFx(args.slice(1));
-  else if (cmd === "sync-tokens") code = cmdSyncTokens(args.slice(1));
-  else if (cmd === "motions") code = cmdMotions(args.slice(1));
-  else if (cmd === "wardrobe") code = cmdWardrobe(args.slice(1));
-  else if (cmd === "compose") code = cmdCompose(args.slice(1));
-  else if (cmd === "optimize-tiles") code = cmdOptimizeTiles(args.slice(1));
-  else if (cmd === "ci-diff") code = cmdCiDiff(args.slice(1));
-  else if (cmd === "mcp") code = await cmdMcp();
-  else {
-    const cand = suggest(cmd, [
-      "nodes",
-      "new",
-      "presets",
-      "validate",
-      "info",
-      "set",
-      "diff",
-      "render",
-      "pack",
-      "build",
-      "compare",
-      "lint",
-      "clean",
-      "evolve",
-      "rpgmaker-tiles",
-      "rpgmaker-chars",
-      "rpgmaker-icons",
-      "rpgmaker-faces",
-      "rpgmaker-window",
-      "rpgmaker-sv-actor",
-      "rpgmaker-weapons",
-      "rpgmaker-states",
-      "rpgmaker-balloon",
-      "rpgmaker-enemies",
-      "rpgmaker-battleback",
-      "preview",
-      "editor",
-      "part",
-      "score",
-      "critique",
-      "decompose",
-      "ingest",
-      "pixelize",
-      "import-ref",
-      "prompt",
-      "font",
-      "export-rom",
-      "dev",
-      "playground",
-      "analyze",
-      "recolor",
-      "fix",
-      "audit",
-      "check-world",
-      "trace",
-      "import-aseprite",
-      "import-fx",
-      "sync-tokens",
-      "motions",
-      "wardrobe",
-      "compose",
-      "optimize-tiles",
-      "ci-diff",
-      "mcp",
-    ]);
-    process.stderr.write(`ERROR [E_CLI] 未知のコマンド "${cmd}" です。\n  直し方: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph --help でコマンド一覧を確認する。"}\n`);
-    code = 1;
-  }
-  process.exit(code);
+  const rest = args.slice(1);
+  if (cmd === "nodes") return cmdNodes(rest);
+  if (cmd === "new") return cmdNew(rest);
+  if (cmd === "presets") return cmdPresets(rest);
+  if (cmd === "validate") return cmdValidate(rest);
+  if (cmd === "info") return cmdInfo(rest);
+  if (cmd === "set") return cmdSet(rest);
+  if (cmd === "diff") return cmdDiff(rest);
+  if (cmd === "render") return await cmdRender(rest);
+  if (cmd === "pack") return cmdPack(rest);
+  if (cmd === "build") return await cmdBuild(rest);
+  if (cmd === "compare") return cmdCompare(rest);
+  if (cmd === "lint") return cmdLint(rest);
+  if (cmd === "clean") return cmdClean(rest);
+  if (cmd === "evolve") return cmdEvolve(rest);
+  if (cmd === "rpgmaker-tiles") return cmdRpgMakerTiles(rest);
+  if (cmd === "rpgmaker-chars") return cmdRpgMakerChars(rest);
+  if (cmd === "rpgmaker-icons") return cmdRpgMakerIcons(rest);
+  if (cmd === "rpgmaker-faces") return cmdRpgMakerFaces(rest);
+  if (cmd === "rpgmaker-window") return cmdRpgMakerWindow(rest);
+  if (cmd === "rpgmaker-sv-actor") return cmdRpgMakerSvActor(rest);
+  if (cmd === "rpgmaker-weapons") return cmdRpgMakerWeapons(rest);
+  if (cmd === "rpgmaker-states") return cmdRpgMakerStates(rest);
+  if (cmd === "rpgmaker-balloon") return cmdRpgMakerBalloon(rest);
+  if (cmd === "rpgmaker-enemies") return cmdRpgMakerEnemies(rest);
+  if (cmd === "rpgmaker-battleback") return cmdRpgMakerBattleback(rest);
+  if (cmd === "preview") return cmdPreview(rest);
+  if (cmd === "editor") return await cmdEditor(rest);
+  if (cmd === "part") return cmdPart(rest);
+  if (cmd === "score") return cmdScore(rest);
+  if (cmd === "critique") return cmdCritique(rest);
+  if (cmd === "decompose") return cmdDecompose(rest);
+  if (cmd === "ingest" || cmd === "pixelize") return cmdIngest(rest);
+  if (cmd === "import-ref") return cmdImportRef(rest);
+  if (cmd === "prompt") return await cmdPrompt(rest);
+  if (cmd === "font") return cmdFont(rest);
+  if (cmd === "export-rom") return cmdExportRom(rest);
+  if (cmd === "dev") return await cmdDev(rest);
+  if (cmd === "playground") return cmdPlayground(rest);
+  if (cmd === "analyze") return cmdAnalyze(rest);
+  if (cmd === "recolor") return cmdRecolor(rest);
+  if (cmd === "fix") return cmdFix(rest);
+  if (cmd === "audit") return cmdAudit(rest);
+  if (cmd === "check-world") return cmdCheckWorld(rest);
+  if (cmd === "trace") return cmdTrace(rest);
+  if (cmd === "import-aseprite") return cmdImportAseprite(rest);
+  if (cmd === "import-fx") return cmdImportFx(rest);
+  if (cmd === "sync-tokens") return cmdSyncTokens(rest);
+  if (cmd === "motions") return cmdMotions(rest);
+  if (cmd === "wardrobe") return cmdWardrobe(rest);
+  if (cmd === "compose") return cmdCompose(rest);
+  if (cmd === "optimize-tiles") return cmdOptimizeTiles(rest);
+  if (cmd === "ci-diff") return cmdCiDiff(rest);
+  if (cmd === "mcp") return await cmdMcp();
+
+  const cand = suggest(cmd, [
+    "nodes",
+    "new",
+    "presets",
+    "validate",
+    "info",
+    "set",
+    "diff",
+    "render",
+    "pack",
+    "build",
+    "compare",
+    "lint",
+    "clean",
+    "evolve",
+    "rpgmaker-tiles",
+    "rpgmaker-chars",
+    "rpgmaker-icons",
+    "rpgmaker-faces",
+    "rpgmaker-window",
+    "rpgmaker-sv-actor",
+    "rpgmaker-weapons",
+    "rpgmaker-states",
+    "rpgmaker-balloon",
+    "rpgmaker-enemies",
+    "rpgmaker-battleback",
+    "preview",
+    "editor",
+    "part",
+    "score",
+    "critique",
+    "decompose",
+    "ingest",
+    "pixelize",
+    "import-ref",
+    "prompt",
+    "font",
+    "export-rom",
+    "dev",
+    "playground",
+    "analyze",
+    "recolor",
+    "fix",
+    "audit",
+    "check-world",
+    "trace",
+    "import-aseprite",
+    "import-fx",
+    "sync-tokens",
+    "motions",
+    "wardrobe",
+    "compose",
+    "optimize-tiles",
+    "ci-diff",
+    "mcp",
+  ]);
+  process.stderr.write(`ERROR [E_CLI] 未知のコマンド "${cmd}" です。\n  直し方: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph --help でコマンド一覧を確認する。"}\n`);
+  return 1;
 }
 
-void main();
+function normalizeEntryPath(p: string): string {
+  let resolved = resolve(p);
+  try {
+    resolved = realpathSync.native(resolved);
+  } catch {
+    try {
+      resolved = realpathSync(resolved);
+    } catch {
+      // ignore
+    }
+  }
+  return process.platform === "win32" || process.platform === "darwin" ? resolved.toLowerCase() : resolved;
+}
+
+const isCliMain = (() => {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  return normalizeEntryPath(entry) === normalizeEntryPath(fileURLToPath(import.meta.url));
+})();
+
+if (isCliMain) {
+  void dispatchCli(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  });
+}

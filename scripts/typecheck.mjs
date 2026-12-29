@@ -1,13 +1,15 @@
-// 型検査。場所ごとに使える API が違うので、tsconfig を分けて順に実行する。
+// 型検査。場所ごとに使える API が違うので、tsconfig を分けて並列実行する。
 //   packages/core/tsconfig.json    core 全体。DOM も Node の API も使えない（純粋 TS）
 //   packages/cli/tsconfig.json     CLI とテスト。Node の API を使える
 //   packages/editor/tsconfig.json  GUI エディタ。DOM API を使える
-import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+//   packages/runtime/tsconfig.json ブラウザランタイム。DOM API を使える
+import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const tsc = join(root, "node_modules/.bin", process.platform === "win32" ? "tsc.cmd" : "tsc");
+const tscEntry = join(root, "node_modules/typescript/bin/tsc");
 const projects = [
   "packages/core/tsconfig.json",
   "packages/cli/tsconfig.json",
@@ -15,13 +17,59 @@ const projects = [
   "packages/runtime/tsconfig.json",
 ];
 
-let failed = false;
-for (const project of projects) {
-  const result = spawnSync(tsc, ["--noEmit", "-p", project], {
-    cwd: root,
-    stdio: "inherit",
-    shell: process.platform === "win32",
+function checkProject(project) {
+  return new Promise((resolvePromise) => {
+    const child = spawn(process.execPath, [tscEntry, "--noEmit", "-p", project], {
+      cwd: root,
+      stdio: ["ignore", "pipe", "pipe"],
+      shell: false,
+    });
+    const outChunks = [];
+    const errChunks = [];
+    child.stdout?.on("data", (chunk) => outChunks.push(chunk));
+    child.stderr?.on("data", (chunk) => errChunks.push(chunk));
+    child.on("error", (err) => {
+      resolvePromise({ project, status: 1, stdout: "", stderr: `${err.message}\n` });
+    });
+    child.on("close", (code) => {
+      resolvePromise({
+        project,
+        status: code ?? 1,
+        stdout: Buffer.concat(outChunks).toString("utf8"),
+        stderr: Buffer.concat(errChunks).toString("utf8"),
+      });
+    });
   });
-  if (result.status !== 0) failed = true;
 }
-process.exit(failed ? 1 : 0);
+
+export async function runTypecheck() {
+  const results = await Promise.all(projects.map((project) => checkProject(project)));
+  let failed = false;
+  for (const r of results) {
+    if (r.stdout) process.stdout.write(r.stdout);
+    if (r.stderr) process.stderr.write(r.stderr);
+    if (r.status !== 0) failed = true;
+  }
+  return failed ? 1 : 0;
+}
+
+function normalizeEntryPath(p) {
+  let resolved = resolve(p);
+  try {
+    resolved = realpathSync.native(resolved);
+  } catch {
+    try {
+      resolved = realpathSync(resolved);
+    } catch {
+      // ignore
+    }
+  }
+  return process.platform === "win32" || process.platform === "darwin" ? resolved.toLowerCase() : resolved;
+}
+
+const isMain = Boolean(
+  process.argv[1] && normalizeEntryPath(process.argv[1]) === normalizeEntryPath(fileURLToPath(import.meta.url)),
+);
+if (isMain) {
+  process.exitCode = await runTypecheck();
+}

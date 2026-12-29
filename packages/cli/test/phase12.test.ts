@@ -1,12 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-
-const CLI_BIN = resolve(import.meta.dirname, "../dist/pxgraph.js");
-const EXAMPLES = resolve(import.meta.dirname, "../../../examples");
-const SAMPLES = resolve(import.meta.dirname, "../../../samples");
+import { allSettledOrThrow, EXAMPLES_DIR as EXAMPLES, SAMPLES_DIR as SAMPLES, runCliAsync } from "./helpers/run-cli";
 
 const tempDirs: string[] = [];
 function makeTempDir(prefix: string): string {
@@ -15,11 +11,8 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-function runCli(args: string[]): string {
-  return execFileSync(process.execPath, [CLI_BIN, ...args], {
-    encoding: "utf8",
-    timeout: 60000,
-  });
+function runCli(args: string[], poolGroup?: string): Promise<string> {
+  return runCliAsync(args, { timeout: 60000, ...(poolGroup ? { poolGroup } : {}) });
 }
 
 afterAll(() => {
@@ -29,8 +22,44 @@ afterAll(() => {
 });
 
 describe("Phase 12 CLI: extends Family, motions, wardrobe (Unity SpriteLibrary) & compose (Tiled/LDtk Round-Trip)", () => {
-  it("lists all 7 common motion presets and verifies 100/100 S strict renders + extends info for the hero family", () => {
-    const motionsJson = JSON.parse(runCli(["motions", "--json"])) as Array<{ name: string }>;
+  it("lists all 7 common motion presets and verifies 100/100 S strict renders + extends info for the hero family", async () => {
+    const workDir = makeTempDir("pxgraph-p12-heroes-");
+    const [motionsRaw] = await allSettledOrThrow([
+      runCli(["motions", "--json"]),
+      ...(["hero-base", "hero-mage", "hero-rogue"] as const).map(async (name) => {
+        const full = join(EXAMPLES, `${name}.px.json`);
+        const outA = join(workDir, `${name}-A`);
+        const outB = join(workDir, `${name}-B`);
+
+        const [, , scoreRaw, infoRaw] = await allSettledOrThrow([
+          runCli(["render", full, "--out", outA, "--strict"], "detA"),
+          runCli(["render", full, "--out", outB, "--strict"], "detB"),
+          runCli(["score", full, "--json"]),
+          runCli(["info", full, "--json"]),
+        ] as const);
+
+        expect(
+          Buffer.compare(readFileSync(join(outA, `${name}.sheet.png`)), readFileSync(join(outB, `${name}.sheet.png`))),
+        ).toBe(0);
+
+        const scoreJson = JSON.parse(scoreRaw) as { total: number; grade: string };
+        expect(scoreJson.total).toBe(100);
+        expect(scoreJson.grade).toBe("S");
+
+        const infoJson = JSON.parse(infoRaw) as {
+          extends?: string[];
+          clips: string[];
+          motion?: { preset: string };
+        };
+        expect(infoJson.clips).toEqual(["idle", "walk", "attack", "cast"]);
+        expect(infoJson.motion).toBeDefined();
+        if (name !== "hero-base") {
+          expect(infoJson.extends).toEqual(["./hero-base.px.json"]);
+        }
+      }),
+    ]);
+
+    const motionsJson = JSON.parse(motionsRaw) as Array<{ name: string }>;
     expect(motionsJson.map((m) => m.name)).toEqual(
       expect.arrayContaining([
         "idle_breathe",
@@ -42,38 +71,9 @@ describe("Phase 12 CLI: extends Family, motions, wardrobe (Unity SpriteLibrary) 
         "death",
       ]),
     );
-
-    const workDir = makeTempDir("pxgraph-p12-heroes-");
-    for (const name of ["hero-base", "hero-mage", "hero-rogue"]) {
-      const full = join(EXAMPLES, `${name}.px.json`);
-      const outA = join(workDir, `${name}-A`);
-      const outB = join(workDir, `${name}-B`);
-
-      runCli(["render", full, "--out", outA, "--strict"]);
-      runCli(["render", full, "--out", outB, "--strict"]);
-
-      expect(
-        Buffer.compare(readFileSync(join(outA, `${name}.sheet.png`)), readFileSync(join(outB, `${name}.sheet.png`))),
-      ).toBe(0);
-
-      const scoreJson = JSON.parse(runCli(["score", full, "--json"])) as { total: number; grade: string };
-      expect(scoreJson.total).toBe(100);
-      expect(scoreJson.grade).toBe("S");
-
-      const infoJson = JSON.parse(runCli(["info", full, "--json"])) as {
-        extends?: string[];
-        clips: string[];
-        motion?: { preset: string };
-      };
-      expect(infoJson.clips).toEqual(["idle", "walk", "attack", "cast"]);
-      expect(infoJson.motion).toBeDefined();
-      if (name !== "hero-base") {
-        expect(infoJson.extends).toEqual(["./hero-base.px.json"]);
-      }
-    }
   });
 
-  it("generates deterministic wardrobe matrices (class x clip & variant x slot) with Unity SpriteLibraryAsset", () => {
+  it("generates deterministic wardrobe matrices (class x clip & variant x slot) with Unity SpriteLibraryAsset", async () => {
     const workDir = makeTempDir("pxgraph-p12-wardrobe-");
     const partyA = join(workDir, "party-A");
     const partyB = join(workDir, "party-B");
@@ -85,11 +85,13 @@ describe("Phase 12 CLI: extends Family, motions, wardrobe (Unity SpriteLibrary) 
       join(EXAMPLES, "hero-rogue.px.json"),
     ];
 
-    const outJsonA = JSON.parse(
-      runCli(["wardrobe", ...heroArgs, "--out", partyA, "--format", "unity", "--json"]),
-    ) as { ok: boolean; rows: number; cols: number; entries: number };
-    runCli(["wardrobe", ...heroArgs, "--out", partyB, "--format", "unity"]);
+    const [outRawA, , slotRaw] = await allSettledOrThrow([
+      runCli(["wardrobe", ...heroArgs, "--out", partyA, "--format", "unity", "--json"], "detA"),
+      runCli(["wardrobe", ...heroArgs, "--out", partyB, "--format", "unity"], "detB"),
+      runCli(["wardrobe", join(EXAMPLES, "hero-base.px.json"), "--out", slotsOut, "--format", "unity", "--json"]),
+    ] as const);
 
+    const outJsonA = JSON.parse(outRawA) as { ok: boolean; rows: number; cols: number; entries: number };
     expect(outJsonA.ok).toBe(true);
     expect(outJsonA.rows).toBe(3);
     expect(outJsonA.cols).toBe(4);
@@ -109,15 +111,13 @@ describe("Phase 12 CLI: extends Family, motions, wardrobe (Unity SpriteLibrary) 
     expect(libText).toContain("m_Name: hero-mage");
 
     // 単一キャラ Variant x Slot Loadout マトリクス
-    const slotJson = JSON.parse(
-      runCli(["wardrobe", join(EXAMPLES, "hero-base.px.json"), "--out", slotsOut, "--format", "unity", "--json"]),
-    ) as { rows: number; cols: number; entries: number };
+    const slotJson = JSON.parse(slotRaw) as { rows: number; cols: number; entries: number };
     expect(slotJson.rows).toBe(3);
     expect(slotJson.cols).toBe(5);
     expect(slotJson.entries).toBe(15);
   });
 
-  it("composes sanctuary-village scene deterministically with --time-of-day and completes Tiled/LDtk bidirectional round-trip", () => {
+  it("composes sanctuary-village scene deterministically with --time-of-day and completes Tiled/LDtk bidirectional round-trip", async () => {
     const workDir = makeTempDir("pxgraph-p12-compose-");
     const scenePath = join(EXAMPLES, "scenes/sanctuary-village.scene.px.json");
     const outA = join(workDir, "scene-A");
@@ -125,21 +125,28 @@ describe("Phase 12 CLI: extends Family, motions, wardrobe (Unity SpriteLibrary) 
     const tiledDir = join(workDir, "tiled");
     const ldtkDir = join(workDir, "ldtk");
 
-    const resA = JSON.parse(
-      runCli([
-        "compose",
-        scenePath,
-        "--out",
-        outA,
-        "--time-of-day",
-        "--export-tiled",
-        tiledDir,
-        "--export-ldtk",
-        ldtkDir,
-        "--json",
-      ]),
-    ) as { ok: boolean; stats: { width: number; height: number; frames: number; tileCount: number; entityCount: number; hudCount: number } };
-    runCli(["compose", scenePath, "--out", outB, "--time-of-day"]);
+    const [resRawA] = await allSettledOrThrow([
+      runCli(
+        [
+          "compose",
+          scenePath,
+          "--out",
+          outA,
+          "--time-of-day",
+          "--export-tiled",
+          tiledDir,
+          "--export-ldtk",
+          ldtkDir,
+          "--json",
+        ],
+        "detA",
+      ),
+      runCli(["compose", scenePath, "--out", outB, "--time-of-day"], "detB"),
+    ] as const);
+    const resA = JSON.parse(resRawA) as {
+      ok: boolean;
+      stats: { width: number; height: number; frames: number; tileCount: number; entityCount: number; hudCount: number };
+    };
 
     expect(resA.ok).toBe(true);
     expect(resA.stats.width).toBe(320);
@@ -172,25 +179,12 @@ describe("Phase 12 CLI: extends Family, motions, wardrobe (Unity SpriteLibrary) 
     const rtWork = makeTempDir("pxgraph-p12-rt-");
     const fromTiledScene = join(rtWork, "rt-tiled.scene.px.json");
     const fromLdtkScene = join(rtWork, "rt-ldtk.scene.px.json");
+    const tilesetMapArg = `water=${join(EXAMPLES, "verification/water-tile.px.json")},island=${join(EXAMPLES, "cliff-island-autotile.px.json")}`;
 
-    runCli([
-      "compose",
-      "--from-tiled",
-      tmjPath,
-      "--out",
-      fromTiledScene,
-      "--tileset-map",
-      `water=${join(EXAMPLES, "verification/water-tile.px.json")},island=${join(EXAMPLES, "cliff-island-autotile.px.json")}`,
-    ]);
-    runCli([
-      "compose",
-      "--from-ldtk",
-      ldtkPath,
-      "--out",
-      fromLdtkScene,
-      "--tileset-map",
-      `water=${join(EXAMPLES, "verification/water-tile.px.json")},island=${join(EXAMPLES, "cliff-island-autotile.px.json")}`,
-    ]);
+    await allSettledOrThrow([
+      runCli(["compose", "--from-tiled", tmjPath, "--out", fromTiledScene, "--tileset-map", tilesetMapArg]),
+      runCli(["compose", "--from-ldtk", ldtkPath, "--out", fromLdtkScene, "--tileset-map", tilesetMapArg]),
+    ] as const);
 
     const tiledImported = JSON.parse(readFileSync(fromTiledScene, "utf8")) as { tilemaps: unknown[]; entities: unknown[] };
     const ldtkImported = JSON.parse(readFileSync(fromLdtkScene, "utf8")) as { tilemaps: unknown[]; entities: unknown[] };
@@ -201,18 +195,21 @@ describe("Phase 12 CLI: extends Family, motions, wardrobe (Unity SpriteLibrary) 
     expect(rtDir.length).toBeGreaterThan(0);
   });
 
-  it("auto-copies parent base graph via presets copy and passes strict audit across all 37 presets", () => {
+  it("auto-copies parent base graph via presets copy and passes strict audit across all 37 presets", async () => {
     const workDir = makeTempDir("pxgraph-p12-presets-");
     const copiedMage = join(workDir, "my-mage.px.json");
-    runCli(["presets", "copy", "char-hero-mage", copiedMage]);
-    expect(existsSync(copiedMage)).toBe(true);
-    expect(existsSync(join(workDir, "char-hero-base.px.json"))).toBe(true);
-    expect(existsSync(join(workDir, "pxgraph.style.json"))).toBe(true);
-    // コピー先単体で validate が通る
-    const valOut = runCli(["validate", copiedMage]);
-    expect(valOut).toContain("OK:");
+    const [, auditRaw] = await allSettledOrThrow([
+      runCli(["presets", "copy", "char-hero-mage", copiedMage]).then(async () => {
+        expect(existsSync(copiedMage)).toBe(true);
+        expect(existsSync(join(workDir, "char-hero-base.px.json"))).toBe(true);
+        expect(existsSync(join(workDir, "pxgraph.style.json"))).toBe(true);
+        const valOut = await runCli(["validate", copiedMage]);
+        expect(valOut).toContain("OK:");
+      }),
+      runCli(["audit", SAMPLES, "--json"]),
+    ] as const);
 
-    const audit = JSON.parse(runCli(["audit", SAMPLES, "--json"])) as {
+    const audit = JSON.parse(auditRaw) as {
       count: number;
       totalErrors: number;
       avgScore: number;

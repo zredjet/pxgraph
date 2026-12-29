@@ -206,6 +206,9 @@ export function applyGradeToBuffer(src: PixelBuffer, opts: GradeOptions): PixelB
 
   const w = src.width;
   const h = src.height;
+  // ディザなし時は座標非依存の純粋写像なので (r,g,b,isEm) -> packedRgb をフレーム内キャッシュする（0 バイト等価）
+  const useDither = ditherMode !== "none" && snapPool.length > 0;
+  const colorCache = useDither ? null : new Map<number, number>();
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -218,6 +221,17 @@ export function applyGradeToBuffer(src: PixelBuffer, opts: GradeOptions): PixelB
       const sg = src.rgba[p4 + 1]!;
       const sb = src.rgba[p4 + 2]!;
       const isEm = preserveEmissive && src.emissiveMap[idx]! > 0;
+      const cacheKey = colorCache ? (sr << 17) | (sg << 9) | (sb << 1) | (isEm ? 1 : 0) : 0;
+      if (colorCache) {
+        const hit = colorCache.get(cacheKey);
+        if (hit !== undefined) {
+          out.rgba[p4] = (hit >>> 16) & 255;
+          out.rgba[p4 + 1] = (hit >>> 8) & 255;
+          out.rgba[p4 + 2] = hit & 255;
+          out.rampId[idx] = 0;
+          continue;
+        }
+      }
       const localStrength = isEm ? strength * 0.35 : strength;
 
       const [L0, C0, H0] = rgbToOklch(sr, sg, sb);
@@ -260,7 +274,7 @@ export function applyGradeToBuffer(src: PixelBuffer, opts: GradeOptions): PixelB
         }
       }
 
-      if (ditherMode !== "none" && snapPool.length > 0) {
+      if (useDither) {
         L = Math.max(0.02, Math.min(0.99, L + ditherThreshold(ditherMode, x, y) * 0.075));
       }
 
@@ -274,6 +288,10 @@ export function applyGradeToBuffer(src: PixelBuffer, opts: GradeOptions): PixelB
         rr = snapped[0];
         rg = snapped[1];
         rb = snapped[2];
+      }
+
+      if (colorCache) {
+        colorCache.set(cacheKey, (rr << 16) | (rg << 8) | rb);
       }
 
       out.rgba[p4] = rr;

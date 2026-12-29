@@ -341,9 +341,14 @@ pnpm pxgraph mcp
 ## 開発コマンド & リポジトリ構成
 
 ```sh
-pnpm build             # バンドル（CLI・GUI エディタ・ランタイム・プレイグラウンドコア）と型検査
-pnpm typecheck         # TypeScript 型検査のみ
-pnpm test              # ビルド・型検査・全テスト（Vitest + 0 バイト決定性テスト + GUI E2E）
+pnpm build             # バンドル（CLI・GUI エディタ・ランタイム・プレイグラウンドコア）と型検査を並列実行
+pnpm build:watch       # esbuild 増分ウォッチビルド（CLI / GUI エディタ開発用）
+pnpm typecheck         # TypeScript 4 プロジェクト並列型検査
+pnpm test              # 差分ビルド・並列型検査・全テスト（Vitest + 0 バイト決定性テスト + GUI E2E）
+pnpm test:core         # コア純粋ユニットテストのみ（最速）
+pnpm test:fast         # Chromium E2E を除くコア＋CLI 全テスト（開発中の高速確認用）
+pnpm test:e2e          # Playwright Chromium E2E テストのみ
+pnpm test:watch        # コア純粋ユニットテストの Vitest ウォッチモード
 pnpm docs:nodes        # ノード定義から docs/NODES.md を再生成
 pnpm skill:sync        # examples/ と samples/ を skills/pxgraph/ へ同期
 ```

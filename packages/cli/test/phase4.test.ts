@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startEditorServer } from "../src/editor/server";
+import { allSettledOrThrow, runCliAsync } from "./helpers/run-cli";
 
 const ROOT = join(__dirname, "../../..");
 const CLI = join(ROOT, "packages/cli/dist/pxgraph.js");
@@ -92,37 +93,54 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
     rmSync(workDir, { recursive: true, force: true });
   });
 
-  it("exports Godot 4 (.tres + TileSet), TexturePacker, Aseprite, manifest, and TS/GD codegen with 0-byte determinism", () => {
+  it("exports Godot 4 (.tres + TileSet), TexturePacker, Aseprite, manifest, and TS/GD codegen with 0-byte determinism", async () => {
     const dirA = join(workDir, "expA");
     const dirB = join(workDir, "expB");
+    const tileOut = join(workDir, "godot-tile");
+    const uiOut = join(workDir, "ase-ui");
 
-    // 1. Multi-clip knight with normal map across all 3 engine formats + manifest + TS/GD codegen
-    for (const out of [dirA, dirB]) {
-      runCli([
-        "render",
-        join(EXAMPLES, "knight-clips.px.json"),
-        "--all-clips",
-        "--out",
-        out,
-        "--format",
-        "godot,texturepacker,aseprite",
-        "--manifest",
-        "manifest.json",
-        "--codegen",
-        "ts",
-      ]);
-      runCli([
-        "render",
-        join(EXAMPLES, "knight-clips.px.json"),
-        "--all-clips",
-        "--out",
-        out,
-        "--format",
-        "godot",
-        "--codegen",
-        "gd",
-      ]);
-    }
+    // 1. Multi-clip knight (A/B 別ワーカー群) + Godot TileSet + Aseprite 9-slice を並列実行
+    await allSettledOrThrow([
+      ...(
+        [
+          [dirA, "detA"],
+          [dirB, "detB"],
+        ] as const
+      ).map(async ([out, poolGroup]) => {
+        await runCliAsync(
+          [
+            "render",
+            join(EXAMPLES, "knight-clips.px.json"),
+            "--all-clips",
+            "--out",
+            out,
+            "--format",
+            "godot,texturepacker,aseprite",
+            "--manifest",
+            "manifest.json",
+            "--codegen",
+            "ts",
+          ],
+          { poolGroup },
+        );
+        await runCliAsync(
+          [
+            "render",
+            join(EXAMPLES, "knight-clips.px.json"),
+            "--all-clips",
+            "--out",
+            out,
+            "--format",
+            "godot",
+            "--codegen",
+            "gd",
+          ],
+          { poolGroup },
+        );
+      }),
+      runCliAsync(["render", join(EXAMPLES, "grass-autotile.px.json"), "--out", tileOut, "--format", "godot"]),
+      runCliAsync(["render", join(EXAMPLES, "ui-panel.px.json"), "--out", uiOut, "--format", "aseprite"]),
+    ] as const);
 
     // Godot 4 SpriteFrames + CanvasTexture normal map + nearest filter + all 6 clips
     const tres = readFileSync(join(dirA, "knight-clips.tres"), "utf8");
@@ -177,8 +195,6 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
     }
 
     // 2. Godot 4 TileSet (.tileset.tres) with 47-tile blob peering bits
-    const tileOut = join(workDir, "godot-tile");
-    runCli(["render", join(EXAMPLES, "grass-autotile.px.json"), "--out", tileOut, "--format", "godot"]);
     const tileset = readFileSync(join(tileOut, "grass-autotile.tileset.tres"), "utf8");
     expect(tileset).toContain('[gd_resource type="TileSet" format=3]');
     expect(tileset).toContain("terrain_set_0/mode = 0");
@@ -186,15 +202,13 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
     expect(tileset).toContain("texture_filter = 1");
 
     // 3. Aseprite 9-slice metadata ($slice = 6 -> center { x: 6, y: 6, w: 36, h: 20 })
-    const uiOut = join(workDir, "ase-ui");
-    runCli(["render", join(EXAMPLES, "ui-panel.px.json"), "--out", uiOut, "--format", "aseprite"]);
     const uiAse = JSON.parse(readFileSync(join(uiOut, "ui-panel.aseprite.json"), "utf8")) as {
       meta: { slices?: Array<{ keys: Array<{ center: { x: number; y: number; w: number; h: number } }> }> };
     };
     expect(uiAse.meta.slices?.[0]?.keys[0]?.center).toEqual({ x: 6, y: 6, w: 36, h: 20 });
   });
 
-  it("packs multiple graphs into a deterministic deduplicated mega-atlas with paired normal map", () => {
+  it("packs multiple graphs into a deterministic deduplicated mega-atlas with paired normal map", async () => {
     const out1 = join(workDir, "pack1");
     const out2 = join(workDir, "pack2");
     const argsFor = (out: string) => [
@@ -215,8 +229,10 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
       "--codegen",
       "ts",
     ];
-    const log1 = runCli(argsFor(out1));
-    runCli(argsFor(out2));
+    const [log1] = await allSettledOrThrow([
+      runCliAsync(argsFor(out1), { poolGroup: "detA" }),
+      runCliAsync(argsFor(out2), { poolGroup: "detB" }),
+    ] as const);
 
     expect(log1).toContain("重複排除:");
     // 48 total frames should deduplicate down to strictly fewer unique frames
@@ -237,8 +253,18 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
     }
   });
 
-  it("lists and copies curated presets and passes strict audit across all samples/", () => {
-    const presetsJson = JSON.parse(runCli(["presets", "list", "--json"])) as Array<{
+  it("lists and copies curated presets and passes strict audit across all samples/", async () => {
+    const copied = join(workDir, "copied-sword.px.json");
+    const [presetsRaw, , auditRaw] = await allSettledOrThrow([
+      runCliAsync(["presets", "list", "--json"]),
+      runCliAsync(["presets", "copy", "item-sword-iron", copied]).then(async () => {
+        expect(existsSync(copied)).toBe(true);
+        await runCliAsync(["validate", copied]);
+      }),
+      runCliAsync(["audit", SAMPLES, "--json"]),
+    ] as const);
+
+    const presetsJson = JSON.parse(presetsRaw) as Array<{
       name: string;
       category: string;
     }>;
@@ -249,12 +275,7 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
     expect(categories.has("tile")).toBe(true);
     expect(categories.has("ui")).toBe(true);
 
-    const copied = join(workDir, "copied-sword.px.json");
-    runCli(["presets", "copy", "item-sword-iron", copied]);
-    expect(existsSync(copied)).toBe(true);
-    runCli(["validate", copied]);
-
-    const audit = JSON.parse(runCli(["audit", SAMPLES, "--json"])) as {
+    const audit = JSON.parse(auditRaw) as {
       count: number;
       avgScore: number;
       totalErrors: number;

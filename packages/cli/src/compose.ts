@@ -7,6 +7,7 @@ import {
   compileGraphText,
   compileSceneText,
   composeScene,
+  createSceneChannelCache,
   isLookPreset,
   isSceneLightingPreset,
   parseJson,
@@ -28,15 +29,28 @@ import { encodeGif } from "./gif";
 import { makeGraphLoader, makeStyleLoader } from "./loaders";
 import { decodePng, encodePng } from "./png";
 
-function makeImageLoader(graphFilePath: string): ImageLoader {
+function makeImageLoader(
+  graphFilePath: string,
+  imageCache?: Map<string, ReturnType<ImageLoader>>,
+): ImageLoader {
   const baseDir = dirname(resolve(graphFilePath));
   return (relPath: string) => {
     const full = isAbsolute(relPath) ? relPath : resolve(baseDir, relPath);
-    if (!existsSync(full)) return { error: `ファイルが見つかりません（${full}）` };
+    const cached = imageCache?.get(full);
+    if (cached) return cached;
+    if (!existsSync(full)) {
+      const err = { error: `ファイルが見つかりません（${full}）` };
+      imageCache?.set(full, err);
+      return err;
+    }
     try {
-      return decodePng(readFileSync(full));
+      const decoded = decodePng(readFileSync(full));
+      imageCache?.set(full, decoded);
+      return decoded;
     } catch (err) {
-      return { error: err instanceof Error ? err.message : String(err) };
+      const res = { error: err instanceof Error ? err.message : String(err) };
+      imageCache?.set(full, res);
+      return res;
     }
   };
 }
@@ -47,16 +61,33 @@ function stripSceneExt(file: string): string {
 
 function makeSceneAssetLoader(sceneFilePath: string): SceneAssetLoader {
   const baseDir = dirname(resolve(sceneFilePath));
+  const assetCache = new Map<string, ReturnType<SceneAssetLoader>>();
+  const imageCache = new Map<string, ReturnType<ImageLoader>>();
   return (req) => {
     const full = isAbsolute(req.graph) ? req.graph : resolve(baseDir, req.graph);
+    const styleOverride = req.style ? (isAbsolute(req.style) ? req.style : resolve(baseDir, req.style)) : undefined;
+    const setEntries = req.set
+      ? Object.entries(req.set).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      : null;
+    const cacheKey = JSON.stringify([
+      full,
+      req.clip ?? null,
+      req.variant ?? null,
+      setEntries && setEntries.length > 0 ? setEntries : null,
+      styleOverride ?? null,
+    ]);
+    const cached = assetCache.get(cacheKey);
+    if (cached) return cached;
+
     if (!existsSync(full)) {
-      return { error: `ファイルが見つかりません（${full}）` };
+      const err = { error: `ファイルが見つかりません（${full}）` };
+      assetCache.set(cacheKey, err);
+      return err;
     }
     const text = readFileSync(full, "utf8");
     const overrides = req.set ? new Map(Object.entries(req.set)) : undefined;
-    const styleOverride = req.style ? (isAbsolute(req.style) ? req.style : resolve(baseDir, req.style)) : undefined;
     const compiled = compileGraphText(text, {
-      loadImage: makeImageLoader(full),
+      loadImage: makeImageLoader(full, imageCache),
       loadStyle: makeStyleLoader(full),
       loadGraph: makeGraphLoader(full),
       basePath: full,
@@ -66,10 +97,12 @@ function makeSceneAssetLoader(sceneFilePath: string): SceneAssetLoader {
       ...(styleOverride ? { styleOverride } : {}),
     });
     if (!compiled.graph) {
-      return { error: formatIssues(compiled.issues) };
+      const err = { error: formatIssues(compiled.issues) };
+      assetCache.set(cacheKey, err);
+      return err;
     }
     const render = renderGraph(compiled.graph);
-    return {
+    const loaded: ReturnType<SceneAssetLoader> = {
       graphPath: full,
       width: compiled.graph.canvas.width,
       height: compiled.graph.canvas.height,
@@ -79,6 +112,8 @@ function makeSceneAssetLoader(sceneFilePath: string): SceneAssetLoader {
       anchor: compiled.graph.canvas.anchor,
       render,
     };
+    assetCache.set(cacheKey, loaded);
+    return loaded;
   };
 }
 
@@ -900,11 +935,13 @@ export function cmdCompose(args: string[]): number {
   mkdirSync(resolvedOut, { recursive: true });
 
   const loader = makeSceneAssetLoader(file);
+  const channelCache = createSceneChannelCache();
   const result = composeScene(scene, loader, {
     ...(presetOverride ? { lightingPresetOverride: presetOverride } : {}),
     ...(lookOverride ? { lookOverride } : {}),
     ...(paletteLockOverride ? { paletteLockOverride } : {}),
     ...(noLight ? { lightingEnabledOverride: false } : {}),
+    channelCache,
   });
 
   if (result.issues.some((i) => i.severity === "error")) {
@@ -945,6 +982,7 @@ export function cmdCompose(args: string[]): number {
           lightingEnabledOverride: true,
           ...(lookOverride ? { lookOverride } : {}),
           ...(paletteLockOverride ? { paletteLockOverride } : {}),
+          channelCache,
         },
       );
       todItems.push({ preset, frame: r.frames[0]! });

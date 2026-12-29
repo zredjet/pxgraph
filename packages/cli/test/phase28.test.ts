@@ -1,55 +1,49 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-
-const ROOT = resolve(import.meta.dirname, "../../..");
-const CLI = join(ROOT, "packages/cli/dist/pxgraph.js");
-const EXAMPLES = join(ROOT, "examples");
-
-function runCli(args: string[]): string {
-  return execFileSync(process.execPath, [CLI, ...args], {
-    cwd: ROOT,
-    encoding: "utf8",
-    maxBuffer: 10 * 1024 * 1024,
-  });
-}
+import { allSettledOrThrow, EXAMPLES_DIR as EXAMPLES, runCliAsync } from "./helpers/run-cli";
 
 describe("Phase 28 CLI: Action VFX (vfx.aura / vfx.explosion / vfx.trail) & Cinematic 2D Scene Engine v4", () => {
-  it("renders supernova-aura-paladin and arcade-pixel-explosion with 100/100 S, 0 strict warnings, critique >= 94 S, variants, HD-2D 4ch & 0-byte determinism", () => {
+  it("renders supernova-aura-paladin and arcade-pixel-explosion with 100/100 S, 0 strict warnings, critique >= 94 S, variants, HD-2D 4ch & 0-byte determinism", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "pxgraph-p28-"));
     try {
-      for (const name of ["supernova-aura-paladin", "arcade-pixel-explosion"]) {
-        const graphPath = join(EXAMPLES, `${name}.px.json`);
-        const outA = join(tmp, `${name}-a`);
-        const outB = join(tmp, `${name}-b`);
+      const [docs] = await allSettledOrThrow([
+        runCliAsync(["nodes", "vfx.aura", "vfx.explosion", "vfx.trail"]),
+        ...(["supernova-aura-paladin", "arcade-pixel-explosion"] as const).map(async (name) => {
+          const graphPath = join(EXAMPLES, `${name}.px.json`);
+          const outA = join(tmp, `${name}-a`);
+          const outB = join(tmp, `${name}-b`);
+          const outVar = join(tmp, `${name}-var`);
 
-        runCli(["render", graphPath, "--out", outA, "--strict"]);
-        runCli(["render", graphPath, "--out", outB, "--strict"]);
+          const [, , , scoreRaw] = await allSettledOrThrow([
+            runCliAsync(["render", graphPath, "--out", outA, "--strict"], { poolGroup: "detA" }),
+            runCliAsync(["render", graphPath, "--out", outB, "--strict"], { poolGroup: "detB" }),
+            runCliAsync(["render", graphPath, "--all-variants", "--out", outVar]),
+            runCliAsync(["score", graphPath, "--critique", "--json"]),
+          ] as const);
 
-        for (const ext of ["sheet.png", "normal.png", "emissive.png", "specular.png", "gif"]) {
-          const fA = join(outA, `${name}.${ext}`);
-          const fB = join(outB, `${name}.${ext}`);
-          expect(existsSync(fA), `${name}.${ext} should exist`).toBe(true);
-          expect(readFileSync(fA).equals(readFileSync(fB)), `${name}.${ext} must be 0-byte deterministic`).toBe(true);
-        }
+          for (const ext of ["sheet.png", "normal.png", "emissive.png", "specular.png", "gif"]) {
+            const fA = join(outA, `${name}.${ext}`);
+            const fB = join(outB, `${name}.${ext}`);
+            expect(existsSync(fA), `${name}.${ext} should exist`).toBe(true);
+            expect(readFileSync(fA).equals(readFileSync(fB)), `${name}.${ext} must be 0-byte deterministic`).toBe(true);
+          }
 
-        runCli(["render", graphPath, "--all-variants", "--out", outA]);
-        expect(existsSync(join(outA, `${name}.variants.contact.png`))).toBe(true);
+          expect(existsSync(join(outVar, `${name}.variants.contact.png`))).toBe(true);
 
-        const scoreOut = JSON.parse(runCli(["score", graphPath, "--critique", "--json"])) as {
-          total: number;
-          grade: string;
-          critique?: { craftScore: number; grade: string };
-        };
-        expect(scoreOut.total, `${name} score`).toBe(100);
-        expect(scoreOut.grade, `${name} grade`).toBe("S");
-        expect(scoreOut.critique?.craftScore ?? 0, `${name} critique`).toBeGreaterThanOrEqual(94);
-        expect(scoreOut.critique?.grade, `${name} critique grade`).toBe("S");
-      }
+          const scoreOut = JSON.parse(scoreRaw) as {
+            total: number;
+            grade: string;
+            critique?: { craftScore: number; grade: string };
+          };
+          expect(scoreOut.total, `${name} score`).toBe(100);
+          expect(scoreOut.grade, `${name} grade`).toBe("S");
+          expect(scoreOut.critique?.craftScore ?? 0, `${name} critique`).toBeGreaterThanOrEqual(94);
+          expect(scoreOut.critique?.grade, `${name} critique grade`).toBe("S");
+        }),
+      ]);
 
-      const docs = runCli(["nodes", "vfx.aura", "vfx.explosion", "vfx.trail"]);
       expect(docs).toContain("=== vfx.aura ===");
       expect(docs).toContain("kiFlame");
       expect(docs).toContain("=== vfx.explosion ===");
@@ -61,7 +55,7 @@ describe("Phase 28 CLI: Action VFX (vfx.aura / vfx.explosion / vfx.trail) & Cine
     }
   });
 
-  it("composes aurora-sky-sanctum Scene Engine v4 deterministically with --time-of-day and --palette-lock endesga32", () => {
+  it("composes aurora-sky-sanctum Scene Engine v4 deterministically with --time-of-day and --palette-lock endesga32", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "pxgraph-p28-scene-"));
     try {
       const scenePath = join(EXAMPLES, "scenes/aurora-sky-sanctum.scene.px.json");
@@ -69,9 +63,11 @@ describe("Phase 28 CLI: Action VFX (vfx.aura / vfx.explosion / vfx.trail) & Cine
       const outB = join(tmp, "b");
       const outPal = join(tmp, "pal");
 
-      runCli(["compose", scenePath, "--out", outA, "--time-of-day"]);
-      runCli(["compose", scenePath, "--out", outB]);
-      const palLog = runCli(["compose", scenePath, "--out", outPal, "--palette-lock", "endesga32"]);
+      const [, , palLog] = await allSettledOrThrow([
+        runCliAsync(["compose", scenePath, "--out", outA, "--time-of-day"], { poolGroup: "detA" }),
+        runCliAsync(["compose", scenePath, "--out", outB], { poolGroup: "detB" }),
+        runCliAsync(["compose", scenePath, "--out", outPal, "--palette-lock", "endesga32"]),
+      ] as const);
 
       expect(existsSync(join(outA, "aurora-sky-sanctum.png"))).toBe(true);
       expect(existsSync(join(outA, "aurora-sky-sanctum.gif"))).toBe(true);

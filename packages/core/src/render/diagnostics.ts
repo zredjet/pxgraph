@@ -77,7 +77,7 @@ export function analyzeFrames(
   lintIgnore?: readonly string[],
 ): RenderDiagnostics {
   const frameStats: FrameStats[] = [];
-  const allColors = new Set<string>();
+  const allColorNums = new Set<number>();
   const warnings: Issue[] = [];
   const allowedEdges = new Set<CanvasEdge>(canvas.allowEdges ?? []);
   const ignoredCodes = new Set<string>(lintIgnore ?? []);
@@ -87,7 +87,7 @@ export function analyzeFrames(
     const w = buf.width;
     const h = buf.height;
     const total = w * h;
-    const colorSet = new Set<string>();
+    const colorNumSet = new Set<number>();
     let opaque = 0;
     let semiAlpha = 0;
     const semiCoords: [number, number][] = [];
@@ -120,9 +120,9 @@ export function analyzeFrames(
           semiAlpha++;
           if (semiCoords.length < 8) semiCoords.push([x, y]);
         }
-        const hex = formatHexColor([buf.rgba[p]!, buf.rgba[p + 1]!, buf.rgba[p + 2]!, a]);
-        colorSet.add(hex);
-        allColors.add(hex);
+        const packed = (((buf.rgba[p]! << 24) | (buf.rgba[p + 1]! << 16) | (buf.rgba[p + 2]! << 8) | a) >>> 0);
+        colorNumSet.add(packed);
+        allColorNums.add(packed);
         if (x < minX) minX = x;
         if (y < minY) minY = y;
         if (x > maxX) maxX = x;
@@ -265,7 +265,13 @@ export function analyzeFrames(
 
     const bbox: [number, number, number, number] | null =
       opaque > 0 ? [minX, minY, maxX + 1, maxY + 1] : null;
-    const sortedPalette = [...colorSet].sort();
+    const sortedPalette: string[] = [];
+    for (const packed of colorNumSet) {
+      sortedPalette.push(
+        formatHexColor([(packed >>> 24) & 255, (packed >>> 16) & 255, (packed >>> 8) & 255, packed & 255]),
+      );
+    }
+    sortedPalette.sort();
 
     frameStats.push({
       frame: f,
@@ -399,7 +405,13 @@ export function analyzeFrames(
 
   const filteredWarnings =
     ignoredCodes.size > 0 ? warnings.filter((w) => !ignoredCodes.has(w.code)) : warnings;
-  const allColorsHex = [...allColors].sort();
+  const allColorsHex: string[] = [];
+  for (const packed of allColorNums) {
+    allColorsHex.push(
+      formatHexColor([(packed >>> 24) & 255, (packed >>> 16) & 255, (packed >>> 8) & 255, packed & 255]),
+    );
+  }
+  allColorsHex.sort();
   return {
     frames: frameStats,
     totalColors: allColorsHex.length,

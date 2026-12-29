@@ -338,6 +338,11 @@ export interface ResolvedEntityPlacement {
   height: number;
 }
 
+/** 不変アセット前提の単一描画セッション（`--time-of-day` 等）で 4ch 派生チャンネルを再利用するための不透明キャッシュ。 */
+export interface SceneChannelCache {
+  readonly __brand: "SceneChannelCache";
+}
+
 export interface ComposeSceneOptions {
   /** 時間帯プリセットを一時差し替えする（--preset / --time-of-day 用）。 */
   lightingPresetOverride?: SceneLightingPreset;
@@ -347,6 +352,8 @@ export interface ComposeSceneOptions {
   lightingEnabledOverride?: boolean;
   /** Phase 20: パレットロック先を一時差し替えする（--palette-lock 用）。 */
   paletteLockOverride?: string;
+  /** 単一の不変レンダリングセッション内で派生法線/発光/光沢チャンネルを再利用するオプトインキャッシュ。 */
+  channelCache?: SceneChannelCache;
 }
 
 export interface ComposedSceneResult {

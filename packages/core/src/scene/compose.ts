@@ -58,6 +58,7 @@ import {
   type ResolvedTilemapLayer,
   type SceneAnchor,
   type SceneAssetLoader,
+  type SceneChannelCache,
   type SceneCompileResult,
   type SceneLightingPreset,
   type SceneNumberTrack,
@@ -923,7 +924,29 @@ interface AssetChannelsCache {
   speculars: PixelBuffer[];
 }
 
-function getAssetChannels(asset: LoadedSceneAsset, tile: boolean): AssetChannelsCache {
+interface InternalSceneChannelCache extends SceneChannelCache {
+  readonly entries: WeakMap<LoadedSceneAsset, { tile?: AssetChannelsCache; nonTile?: AssetChannelsCache }>;
+}
+
+/** 不変な `LoadedSceneAsset` を使い回す単一セッション（例: `--time-of-day`）用の 4ch チャンネルキャッシュを作成する。 */
+export function createSceneChannelCache(): SceneChannelCache {
+  const cache: InternalSceneChannelCache = {
+    __brand: "SceneChannelCache",
+    entries: new WeakMap(),
+  };
+  return cache;
+}
+
+function getAssetChannels(
+  asset: LoadedSceneAsset,
+  tile: boolean,
+  sessionCache?: SceneChannelCache,
+): AssetChannelsCache {
+  const internal = sessionCache as InternalSceneChannelCache | undefined;
+  let slot = internal?.entries.get(asset);
+  const existing = tile ? slot?.tile : slot?.nonTile;
+  if (existing) return existing;
+
   const normals: PixelBuffer[] = [];
   const emissives: PixelBuffer[] = [];
   const speculars: PixelBuffer[] = [];
@@ -933,7 +956,16 @@ function getAssetChannels(asset: LoadedSceneAsset, tile: boolean): AssetChannels
     emissives.push(asset.render.emissiveFrames?.[f] ?? extractEmissiveMap(src));
     speculars.push(asset.render.specularFrames?.[f] ?? extractSpecularMap(src));
   }
-  return { asset, normals, emissives, speculars };
+  const entry: AssetChannelsCache = { asset, normals, emissives, speculars };
+  if (internal) {
+    if (!slot) {
+      slot = {};
+      internal.entries.set(asset, slot);
+    }
+    if (tile) slot.tile = entry;
+    else slot.nonTile = entry;
+  }
+  return entry;
 }
 
 /** ソース矩形を 4 チャンネル同時にターゲットシーンバッファへ描画する（半透明アルファブレンド・flipX 法線 X 反転対応）。 */
@@ -1026,13 +1058,9 @@ function blit4Channel(
 }
 
 function assetCacheKey(graph: string, clip?: string, variant?: string, set?: Readonly<Record<string, string>>, style?: string): string {
-  const setStr = set
-    ? Object.entries(set)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([k, v]) => `${k}=${v}`)
-        .join("&")
-    : "";
-  return `${graph}|c=${clip ?? ""}|v=${variant ?? ""}|s=${setStr}|st=${style ?? ""}`;
+  const entries = set ? Object.entries(set).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null;
+  const setVal = entries && entries.length > 0 ? entries : null;
+  return JSON.stringify([graph, clip ?? null, variant ?? null, setVal, style ?? null]);
 }
 
 /**
@@ -1073,7 +1101,7 @@ export function composeScene(
       });
       return null;
     }
-    const entry = getAssetChannels(loaded, isTile);
+    const entry = getAssetChannels(loaded, isTile, options?.channelCache);
     assetCache.set(key, entry);
     loadedAssets.set(key, loaded);
     return entry;

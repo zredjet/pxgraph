@@ -45,8 +45,12 @@ describe("Phase 36: pxgraph editor Overhaul Part 2 (Ingest Studio & Scene Studio
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-p36-work-"));
     outsideDir = mkdtempSync(join(tmpdir(), "pxgraph-p36-outside-"));
-    // シーンが参照するアセット群をローカル作業ディレクトリへ複製（sanctuary-village.scene.px.json は ../ を参照する）
-    cpSync(EXAMPLES, workDir, { recursive: true });
+    // シーンが参照するアセット群をローカル作業ディレクトリへ複製（expected/ の基準 PNG 75 枚は不要なので除外）
+    const expectedDir = join(EXAMPLES, "expected");
+    cpSync(EXAMPLES, workDir, {
+      recursive: true,
+      filter: (src) => src !== expectedDir,
+    });
 
     // アップロードテスト用の実 PNG ファイルを生成（32x32 ダイヤ形）
     const sz = 32;
