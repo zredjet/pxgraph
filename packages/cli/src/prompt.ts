@@ -159,7 +159,7 @@ export async function cmdPrompt(args: string[]): Promise<number> {
     else if (!a.startsWith("-") && !subjectOrFile) subjectOrFile = a;
     else {
       process.stderr.write(
-        `ERROR [E_CLI] prompt: 不明なオプション "${a}" です。\n  直し方: pxgraph prompt "<題材>" [--size 48x48] [--frames 4] [--palette endesga32] [--style pxgraph.style.json] [--out out/prompt]\n`,
+        `ERROR [E_CLI] prompt: 不明なオプション "${a}" です。\n  修正方法: pxgraph prompt "<題材>" [--size 48x48] [--frames 4] [--palette endesga32] [--style pxgraph.style.json] [--out out/prompt]\n`,
       );
       return 1;
     }
@@ -207,7 +207,7 @@ export async function cmdPrompt(args: string[]): Promise<number> {
       styleHexes = [...extractCharaPaletteFromFile(fromChara).paletteHexes];
     } catch (err) {
       process.stderr.write(
-        `ERROR [E_CHARA] prompt --from-chara: ${err instanceof Error ? err.message : String(err)}\n  直し方: 有効な charagraph ファイル（*.chara.json）のパスを指定する。\n`,
+        `ERROR [E_CHARA] prompt --from-chara: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 有効な charagraph ファイル（*.chara.json）のパスを指定する。\n`,
       );
       return 1;
     }
@@ -253,7 +253,7 @@ export async function cmdPrompt(args: string[]): Promise<number> {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       process.stderr.write(
-        "ERROR [E_AUTH] --generate を使うには環境変数 GEMINI_API_KEY を設定してください。\n  直し方: export GEMINI_API_KEY=... を設定するか、--generate を外してプロンプトパックだけ出力して外部ツール（Nano Banana 3 / gemini-api）へ渡してください。\n",
+        "ERROR [E_AUTH] --generate を使うには環境変数 GEMINI_API_KEY を設定してください。\n  修正方法: export GEMINI_API_KEY=... を設定するか、--generate を外してプロンプトパックだけ出力して外部ツール（Nano Banana 3 / gemini-api）へ渡してください。\n",
       );
       return 1;
     }

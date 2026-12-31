@@ -339,7 +339,7 @@ export function cmdCritique(args: string[]): number {
       const raw = args[++i] ?? "";
       if (!isDirection4(raw)) {
         process.stderr.write(
-          `ERROR [E_CLI] --direction: 未対応の向き "${raw}" です。\n  直し方: ${VALID_DIRECTIONS.join(" / ")} のいずれかを指定する。\n`,
+          `ERROR [E_CLI] --direction: 未対応の向き "${raw}" です。\n  修正方法: ${VALID_DIRECTIONS.join(" / ")} のいずれかを指定する。\n`,
         );
         return 1;
       }
@@ -349,18 +349,18 @@ export function cmdCritique(args: string[]): number {
     else if (a === "--strict") strict = true;
     else if (!a.startsWith("-") && !file) file = a;
     else {
-      process.stderr.write(`ERROR [E_CLI] critique: 不明なオプション "${a}" です。\n  直し方: pxgraph critique <file> [--out <dir>] [--clip <name>] [--direction <dir>] [--hd2d-channels] [--json] [--strict]\n`);
+      process.stderr.write(`ERROR [E_CLI] critique: 不明なオプション "${a}" です。\n  修正方法: pxgraph critique <file> [--out <dir>] [--clip <name>] [--direction <dir>] [--hd2d-channels] [--json] [--strict]\n`);
       return 1;
     }
   }
 
   if (!file) {
-    process.stderr.write("ERROR [E_CLI] critique: 対象ファイルを指定してください。\n  直し方: pxgraph critique examples/hero-base.px.json\n");
+    process.stderr.write("ERROR [E_CLI] critique: 対象ファイルを指定してください。\n  修正方法: pxgraph critique examples/hero-base.px.json\n");
     return 1;
   }
   const absFile = resolve(file);
   if (!existsSync(absFile)) {
-    process.stderr.write(`ERROR [E_IO] ${file}: ファイルが見つかりません。\n  直し方: パスを確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] ${file}: ファイルが見つかりません。\n  修正方法: パスを確認する。\n`);
     return 1;
   }
 
@@ -461,7 +461,7 @@ export function cmdCritique(args: string[]): number {
         const tag = f.severity === "issue" ? "ISSUE" : f.severity === "warn" ? "WARN" : "INFO";
         const loc = f.frame !== undefined && f.pos ? ` [F${f.frame} (${f.pos[0]},${f.pos[1]})]` : "";
         process.stdout.write(`    [${tag}] ${f.code}${loc}: ${f.message}\n`);
-        process.stdout.write(`      直し方: ${f.hint}\n`);
+        process.stdout.write(`      修正方法: ${f.hint}\n`);
       }
     }
     if (sheetPath) {

@@ -283,11 +283,11 @@ export function runEvolveJob(options: EvolveJobOptions): EvolveJobSummary {
 
 function parseStrictNumericArg(flag: string, raw: string | undefined): { ok: true; value: number } | { ok: false; err: string } {
   if (raw === undefined || raw.trim() === "" || raw.startsWith("--")) {
-    return { ok: false, err: `ERROR [E_CLI] ${flag}: 数値を指定してください。\n  直し方: ${flag} に有効な数値を指定する。\n` };
+    return { ok: false, err: `ERROR [E_CLI] ${flag}: 数値を指定してください。\n  修正方法: ${flag} に有効な数値を指定する。\n` };
   }
   const n = Number(raw);
   if (!Number.isFinite(n)) {
-    return { ok: false, err: `ERROR [E_CLI] ${flag}: "${raw}" は有効な数値ではありません。\n  直し方: ${flag} に有効な数値を指定する。\n` };
+    return { ok: false, err: `ERROR [E_CLI] ${flag}: "${raw}" は有効な数値ではありません。\n  修正方法: ${flag} に有効な数値を指定する。\n` };
   }
   return { ok: true, value: n };
 }
@@ -334,13 +334,13 @@ export function cmdEvolve(args: string[]): number {
     } else if (a === "--out") {
       outDir = args[++i];
       if (!outDir || outDir.trim() === "" || outDir.startsWith("-")) {
-        process.stderr.write("ERROR [E_CLI] --out: 出力フォルダを指定してください。\n  直し方: --out out/evolve\n");
+        process.stderr.write("ERROR [E_CLI] --out: 出力フォルダを指定してください。\n  修正方法: --out out/evolve\n");
         return 1;
       }
     } else if (a === "--json") asJson = true;
     else if (a.startsWith("-")) {
       process.stderr.write(
-        `ERROR [E_CLI] evolve: 未知のオプション "${a}" です。\n  直し方: pxgraph evolve <file.px.json> [--count 6] [--mutate 0.3] [--seed 1] [--save-variants K] [--out <dir>] [--json]\n`,
+        `ERROR [E_CLI] evolve: 未知のオプション "${a}" です。\n  修正方法: pxgraph evolve <file.px.json> [--count 6] [--mutate 0.3] [--seed 1] [--save-variants K] [--out <dir>] [--json]\n`,
       );
       return 1;
     } else pos.push(a);
@@ -348,7 +348,7 @@ export function cmdEvolve(args: string[]): number {
 
   if (pos.length !== 1) {
     process.stderr.write(
-      "ERROR [E_CLI] evolve: 探索するグラフファイルを 1 つ指定してください。\n  直し方: pxgraph evolve examples/sword.px.json --count 6 --mutate 0.3 --out out/sword-evolve\n",
+      "ERROR [E_CLI] evolve: 探索するグラフファイルを 1 つ指定してください。\n  修正方法: pxgraph evolve examples/sword.px.json --count 6 --mutate 0.3 --out out/sword-evolve\n",
     );
     return 1;
   }
@@ -386,7 +386,7 @@ export function cmdEvolve(args: string[]): number {
     return 0;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_EVOLVE] evolve: ${err instanceof Error ? err.message : String(err)}\n  直し方: 対象ファイルとオプション（--count / --mutate / --seed）を確認する。\n`,
+      `ERROR [E_EVOLVE] evolve: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 対象ファイルとオプション（--count / --mutate / --seed）を確認する。\n`,
     );
     return 1;
   }

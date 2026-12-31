@@ -190,7 +190,7 @@ export function cmdDecompose(args: string[]): number {
     else if (a === "--max-ramps") {
       const n = Number(args[++i]);
       if (!Number.isInteger(n) || n < 1 || n > 6) {
-        process.stderr.write("ERROR [E_CLI] --max-ramps: 1〜6 の整数を指定してください。\n  直し方: --max-ramps 4\n");
+        process.stderr.write("ERROR [E_CLI] --max-ramps: 1〜6 の整数を指定してください。\n  修正方法: --max-ramps 4\n");
         return 1;
       }
       maxRamps = n;
@@ -239,19 +239,19 @@ export function cmdDecompose(args: string[]): number {
     else if (!a.startsWith("-") && !inputPng) inputPng = a;
     else {
       process.stderr.write(
-        `ERROR [E_CLI] decompose: 不明なオプション "${a}" です。\n  直し方: pxgraph decompose <image.png> [--snap 32x32|auto] [--remove-bg auto] [--palette endesga32] [--from-chara hero.chara.json] [--out <file.px.json>] [--preview <dir>] [--max-ramps 4] [--json]\n`,
+        `ERROR [E_CLI] decompose: 不明なオプション "${a}" です。\n  修正方法: pxgraph decompose <image.png> [--snap 32x32|auto] [--remove-bg auto] [--palette endesga32] [--from-chara hero.chara.json] [--out <file.px.json>] [--preview <dir>] [--max-ramps 4] [--json]\n`,
       );
       return 1;
     }
   }
 
   if (!inputPng) {
-    process.stderr.write("ERROR [E_CLI] decompose: 入力 PNG ファイルを指定してください。\n  直し方: pxgraph decompose sprite.png --out sprite.px.json\n");
+    process.stderr.write("ERROR [E_CLI] decompose: 入力 PNG ファイルを指定してください。\n  修正方法: pxgraph decompose sprite.png --out sprite.px.json\n");
     return 1;
   }
   const absIn = resolve(inputPng);
   if (!existsSync(absIn)) {
-    process.stderr.write(`ERROR [E_IO] ${inputPng}: ファイルが見つかりません。\n  直し方: パスを確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] ${inputPng}: ファイルが見つかりません。\n  修正方法: パスを確認する。\n`);
     return 1;
   }
 
@@ -260,7 +260,7 @@ export function cmdDecompose(args: string[]): number {
     decoded = decodePng(readFileSync(absIn));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    process.stderr.write(`ERROR [E_PNG] ${inputPng}: PNG の読み込みに失敗しました（${msg}）。\n  直し方: 非インターレース PNG を指定する。\n`);
+    process.stderr.write(`ERROR [E_PNG] ${inputPng}: PNG の読み込みに失敗しました（${msg}）。\n  修正方法: 非インターレース PNG を指定する。\n`);
     return 1;
   }
 
@@ -270,7 +270,7 @@ export function cmdDecompose(args: string[]): number {
       charaHexes = extractCharaPaletteFromFile(fromChara).paletteHexes;
     } catch (err) {
       process.stderr.write(
-        `ERROR [E_CHARA] decompose --from-chara: ${err instanceof Error ? err.message : String(err)}\n  直し方: 有効な charagraph ファイル（*.chara.json）のパスを指定する。\n`,
+        `ERROR [E_CHARA] decompose --from-chara: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 有効な charagraph ファイル（*.chara.json）のパスを指定する。\n`,
       );
       return 1;
     }

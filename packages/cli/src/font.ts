@@ -158,14 +158,14 @@ export function cmdFont(args: string[]): number {
     else if (a === "--scale") {
       const n = Number(args[++i]);
       if (!Number.isInteger(n) || n < 1 || n > 4) {
-        process.stderr.write("ERROR [E_CLI] --scale: 1〜4 の整数を指定してください。\n  直し方: --scale 1\n");
+        process.stderr.write("ERROR [E_CLI] --scale: 1〜4 の整数を指定してください。\n  修正方法: --scale 1\n");
         return 1;
       }
       scale = n;
     } else if (a === "--padding") {
       const n = Number(args[++i]);
       if (!Number.isInteger(n) || n < 0 || n > 8) {
-        process.stderr.write("ERROR [E_CLI] --padding: 0〜8 の整数を指定してください。\n  直し方: --padding 1\n");
+        process.stderr.write("ERROR [E_CLI] --padding: 0〜8 の整数を指定してください。\n  修正方法: --padding 1\n");
         return 1;
       }
       padding = n;
@@ -173,7 +173,7 @@ export function cmdFont(args: string[]): number {
     else if (!a.startsWith("-") && !fontArg) fontArg = a;
     else {
       process.stderr.write(
-        `ERROR [E_CLI] font: 不明なオプション "${a}" です。\n  直し方: pxgraph font <3x5|5x7|8x8|jp7> --out <dir> [--format bmfont,godot,unity,web] [--color #ffffff] [--outline #181425]\n`,
+        `ERROR [E_CLI] font: 不明なオプション "${a}" です。\n  修正方法: pxgraph font <3x5|5x7|8x8|jp7> --out <dir> [--format bmfont,godot,unity,web] [--color #ffffff] [--outline #181425]\n`,
       );
       return 1;
     }
@@ -181,7 +181,7 @@ export function cmdFont(args: string[]): number {
 
   if (!fontArg || !isBuiltinFont(fontArg)) {
     process.stderr.write(
-      `ERROR [E_CLI] font: フォント名には ${BUILTIN_FONT_NAMES.join(" / ")} のいずれかを指定してください。\n  直し方: pxgraph font jp7 --out out/fonts/jp7\n`,
+      `ERROR [E_CLI] font: フォント名には ${BUILTIN_FONT_NAMES.join(" / ")} のいずれかを指定してください。\n  修正方法: pxgraph font jp7 --out out/fonts/jp7\n`,
     );
     return 1;
   }
@@ -191,7 +191,7 @@ export function cmdFont(args: string[]): number {
   for (const part of formatsRaw.split(",").map((s) => s.trim()).filter(Boolean)) {
     if (!isFontExportFormat(part)) {
       process.stderr.write(
-        `ERROR [E_CLI] --format: 未対応のフォント形式 "${part}" です。\n  直し方: ${VALID_FONT_FORMATS.join(", ")} からカンマ区切りで指定する。\n`,
+        `ERROR [E_CLI] --format: 未対応のフォント形式 "${part}" です。\n  修正方法: ${VALID_FONT_FORMATS.join(", ")} からカンマ区切りで指定する。\n`,
       );
       return 1;
     }
@@ -201,17 +201,17 @@ export function cmdFont(args: string[]): number {
 
   const color = parseHexColor(colorHex);
   if (!color) {
-    process.stderr.write(`ERROR [E_CLI] --color: 不正な色コード "${colorHex}" です。\n  直し方: #ffffff のように指定する。\n`);
+    process.stderr.write(`ERROR [E_CLI] --color: 不正な色コード "${colorHex}" です。\n  修正方法: #ffffff のように指定する。\n`);
     return 1;
   }
   const outlineColor = outlineHex ? parseHexColor(outlineHex) : undefined;
   if (outlineHex && !outlineColor) {
-    process.stderr.write(`ERROR [E_CLI] --outline: 不正な色コード "${outlineHex}" です。\n  直し方: #181425 のように指定する。\n`);
+    process.stderr.write(`ERROR [E_CLI] --outline: 不正な色コード "${outlineHex}" です。\n  修正方法: #181425 のように指定する。\n`);
     return 1;
   }
   const shadowColor = shadowHex ? parseHexColor(shadowHex) : undefined;
   if (shadowHex && !shadowColor) {
-    process.stderr.write(`ERROR [E_CLI] --shadow: 不正な色コード "${shadowHex}" です。\n  直し方: #0b0d14 のように指定する。\n`);
+    process.stderr.write(`ERROR [E_CLI] --shadow: 不正な色コード "${shadowHex}" です。\n  修正方法: #0b0d14 のように指定する。\n`);
     return 1;
   }
 

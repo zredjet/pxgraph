@@ -1,4 +1,4 @@
-// エディタ画面の入口。Aizome のトークン・書体・コンポーネント CSS を順に読み込む。
+// エディタ画面の入口。Aizome のトークン・フォント・コンポーネント CSS を順に読み込む。
 
 import "aizome-tokens.css";
 import "./aizome/fonts.css";

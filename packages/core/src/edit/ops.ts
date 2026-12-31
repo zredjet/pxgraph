@@ -255,7 +255,7 @@ export function addLayer(
     throw new EditError("E_EDIT_TARGET", `"${sourceId}" は出力ノードなのでレイヤーには入れられません。`);
   }
   if (dependsOn(text, sourceId, nodeId)) {
-    throw new EditError("E_EDIT_CYCLE", `"${sourceId}" を "${nodeId}" のレイヤーに足すと循環になります。`);
+    throw new EditError("E_EDIT_CYCLE", `"${sourceId}" を "${nodeId}" のレイヤーに追加すると循環になります。`);
   }
   const hasExtra = (options?.mode !== undefined && options.mode !== "normal") || options?.offset !== undefined;
   const entry: JsonValue = hasExtra
@@ -342,7 +342,7 @@ export interface AddNodeOptions {
   values?: Record<string, JsonValue>;
 }
 
-/** ノードを足す。出力ノードより前（出力ノードがなければ末尾）に置く。 */
+/** ノードを追加する。出力ノードより前（出力ノードがなければ末尾）に置く。 */
 export function addNode(text: string, type: string, options: AddNodeOptions = {}): { text: string; id: string } {
   const def = NODE_MAP.get(type);
   if (!def) throw new EditError("E_EDIT_TARGET", `"${type}" という種類のノードはありません。`);
@@ -620,7 +620,7 @@ export function setGraphParamValue(text: string, name: string, value: JsonValue)
   return setMember(text, member.value, PARAM_ORDER, "value", value);
 }
 
-/** params に 1 つ足す。 */
+/** params に 1 つ追加する。 */
 export function addGraphParam(text: string, name: string, definition: JsonValue): string {
   let result = text;
   if (!section(result, "params")) {

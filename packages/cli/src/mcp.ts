@@ -800,7 +800,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
       if (!def) {
         const cand = suggest(t, ALL_NODES.map((n) => n.type));
         return errResult(
-          `ERROR [E_NODE_TYPE] 未知のノード種類 "${t}" です。${cand ? `直し方: "${cand}" の打ち間違いですか？` : ""}`,
+          `ERROR [E_NODE_TYPE] 未知のノード種類 "${t}" です。${cand ? `修正方法: "${cand}" の打ち間違いですか？` : ""}`,
         );
       }
       defs.push(def);
@@ -882,7 +882,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
     if (nodeId && !compiled.graph.nodes.has(nodeId)) {
       const cand = suggest(nodeId, compiled.graph.nodes.keys());
       return errResult(
-        `ERROR [E_NODE_REF] ノード "${nodeId}" が見つかりません。${cand ? `直し方: "${cand}" の打ち間違いですか？` : ""}`,
+        `ERROR [E_NODE_REF] ノード "${nodeId}" が見つかりません。${cand ? `修正方法: "${cand}" の打ち間違いですか？` : ""}`,
       );
     }
 
@@ -1010,7 +1010,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
           "canvas.tile",
         ]);
         return errResult(
-          `ERROR [E_PARAM] パラメータ "${key}" は存在しません。${cand ? `直し方: "${cand}" の打ち間違いですか？` : ""}`,
+          `ERROR [E_PARAM] パラメータ "${key}" は存在しません。${cand ? `修正方法: "${cand}" の打ち間違いですか？` : ""}`,
         );
       }
     }
@@ -1202,7 +1202,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
     if (args.rpgTileSize !== undefined) {
       if (args.rpgTileSize !== 16 && args.rpgTileSize !== 24 && args.rpgTileSize !== 32 && args.rpgTileSize !== 48) {
         return errResult(
-          `ERROR [E_CLI] px_export.rpgTileSize: "${String(args.rpgTileSize)}" は RPG ツクール MZ で使えません。\n  直し方: 16 / 24 / 32 / 48 のいずれかを指定する。`,
+          `ERROR [E_CLI] px_export.rpgTileSize: "${String(args.rpgTileSize)}" は RPG ツクール MZ で使えません。\n  修正方法: 16 / 24 / 32 / 48 のいずれかを指定する。`,
         );
       }
       rpgTileSize = args.rpgTileSize;
@@ -1211,45 +1211,45 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
     if (args.rpgScale !== undefined) {
       if (typeof args.rpgScale !== "number" || !Number.isInteger(args.rpgScale) || args.rpgScale < 1 || args.rpgScale > 16) {
         return errResult(
-          `ERROR [E_CLI] px_export.rpgScale: "${String(args.rpgScale)}" は無効です（1〜16 の整数）。\n  直し方: 1〜16 の整数を指定する。`,
+          `ERROR [E_CLI] px_export.rpgScale: "${String(args.rpgScale)}" は無効です（1〜16 の整数）。\n  修正方法: 1〜16 の整数を指定する。`,
         );
       }
       rpgScale = args.rpgScale;
     }
     if (args.rpgObject !== undefined && typeof args.rpgObject !== "boolean") {
       return errResult(
-        `ERROR [E_CLI] px_export.rpgObject: 真偽値（true / false）で指定してください。\n  直し方: rpgObject に true または false を渡す。`,
+        `ERROR [E_CLI] px_export.rpgObject: 真偽値（true / false）で指定してください。\n  修正方法: rpgObject に true または false を渡す。`,
       );
     }
     let rpgObjectAnimation: "loop" | "step4" | undefined;
     if (args.rpgObjectAnimation !== undefined) {
       if (args.rpgObjectAnimation !== "loop" && args.rpgObjectAnimation !== "step4") {
         return errResult(
-          `ERROR [E_CLI] px_export.rpgObjectAnimation: "${String(args.rpgObjectAnimation)}" は無効です。\n  直し方: "loop" または "step4" を指定する。`,
+          `ERROR [E_CLI] px_export.rpgObjectAnimation: "${String(args.rpgObjectAnimation)}" は無効です。\n  修正方法: "loop" または "step4" を指定する。`,
         );
       }
       rpgObjectAnimation = args.rpgObjectAnimation;
     }
     if (rpgObjectAnimation !== undefined && args.rpgObject === false) {
       return errResult(
-        `ERROR [E_CLI] px_export: rpgObject=false と rpgObjectAnimation="${rpgObjectAnimation}" は同時に指定できません。\n  直し方: rpgObject を true にするか省略する。`,
+        `ERROR [E_CLI] px_export: rpgObject=false と rpgObjectAnimation="${rpgObjectAnimation}" は同時に指定できません。\n  修正方法: rpgObject を true にするか省略する。`,
       );
     }
     const rpgObject = args.rpgObject === true || rpgObjectAnimation !== undefined;
     if (args.rpgWindow !== undefined && typeof args.rpgWindow !== "boolean") {
       return errResult(
-        `ERROR [E_CLI] px_export.rpgWindow: 真偽値（true / false）で指定してください。\n  直し方: rpgWindow に true または false を渡す。`,
+        `ERROR [E_CLI] px_export.rpgWindow: 真偽値（true / false）で指定してください。\n  修正方法: rpgWindow に true または false を渡す。`,
       );
     }
     const rpgWindow = args.rpgWindow === true;
     if (rpgWindow && fmt !== "rpgmaker") {
       return errResult(
-        `ERROR [E_CLI] px_export: rpgWindow=true は format="rpgmaker" と併用してください。\n  直し方: format に "rpgmaker" を指定する。`,
+        `ERROR [E_CLI] px_export: rpgWindow=true は format="rpgmaker" と併用してください。\n  修正方法: format に "rpgmaker" を指定する。`,
       );
     }
     if (rpgWindow && rpgScale !== undefined && rpgScale > 8) {
       return errResult(
-        `ERROR [E_CLI] px_export.rpgScale: rpgWindow=true 時は 1〜8 の整数を指定してください（指定値: ${rpgScale}）。\n  直し方: rpgScale に 1〜8 の整数を指定する。`,
+        `ERROR [E_CLI] px_export.rpgScale: rpgWindow=true 時は 1〜8 の整数を指定してください（指定値: ${rpgScale}）。\n  修正方法: rpgScale に 1〜8 の整数を指定する。`,
       );
     }
     let dir4Result: ReturnType<typeof renderRpgMaker4DirFrames> = null;
@@ -1258,7 +1258,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
         dir4Result = renderRpgMaker4DirFrames(text, resolve(file), probe.graph);
       } catch (err) {
         return errResult(
-          `ERROR [E_RPGMAKER] px_export: ${err instanceof Error ? err.message : String(err)}\n  直し方: directions とクリップ定義を確認する。`,
+          `ERROR [E_RPGMAKER] px_export: ${err instanceof Error ? err.message : String(err)}\n  修正方法: directions とクリップ定義を確認する。`,
         );
       }
     }
@@ -1371,7 +1371,7 @@ function callTool(name: string, args: Record<string, unknown>): ToolResult {
     } catch (err) {
       const errCode = fmt === "rpgmaker" ? "E_RPGMAKER" : "E_EXPORT";
       return errResult(
-        `ERROR [${errCode}] px_export (${fmt}): ${err instanceof Error ? err.message : String(err)}\n  直し方: グラフの寸法・フォーマットオプションを確認する。`,
+        `ERROR [${errCode}] px_export (${fmt}): ${err instanceof Error ? err.message : String(err)}\n  修正方法: グラフの寸法・フォーマットオプションを確認する。`,
       );
     }
     let codegenFile: string | undefined;

@@ -224,7 +224,7 @@ export function cmdOptimizeTiles(args: string[]): number {
       const val = args[++i];
       if (!isRetroHardwareId(val)) {
         process.stderr.write(
-          `ERROR [E_CLI] --hardware: 未対応のレトロハード "${String(val)}" です。\n  直し方: ${VALID_RETRO_HARDWARES.join(" / ")} から選ぶ。\n`,
+          `ERROR [E_CLI] --hardware: 未対応のレトロハード "${String(val)}" です。\n  修正方法: ${VALID_RETRO_HARDWARES.join(" / ")} から選ぶ。\n`,
         );
         return 1;
       }
@@ -246,7 +246,7 @@ export function cmdOptimizeTiles(args: string[]): number {
       file = a;
     } else {
       process.stderr.write(
-        `ERROR [E_CLI] optimize-tiles: 不明なオプション "${a}" です。\n  直し方: pxgraph optimize-tiles <file.px.json|scene.px.json|image.png> [--hardware gb|nes|snes|gba] [--cell 8|16] [--out <dir>]\n`,
+        `ERROR [E_CLI] optimize-tiles: 不明なオプション "${a}" です。\n  修正方法: pxgraph optimize-tiles <file.px.json|scene.px.json|image.png> [--hardware gb|nes|snes|gba] [--cell 8|16] [--out <dir>]\n`,
       );
       return 1;
     }
@@ -255,7 +255,7 @@ export function cmdOptimizeTiles(args: string[]): number {
   if (!file) {
     process.stderr.write(
       "ERROR [E_CLI] optimize-tiles: 対象ファイル（*.px.json / *.scene.px.json / *.png）を指定してください。\n" +
-        "  直し方: pxgraph optimize-tiles examples/cliff-island-autotile.px.json --hardware snes --out out/vram\n",
+        "  修正方法: pxgraph optimize-tiles examples/cliff-island-autotile.px.json --hardware snes --out out/vram\n",
     );
     return 1;
   }

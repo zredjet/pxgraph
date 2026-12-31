@@ -90,7 +90,7 @@ function isStale() {
 
 function finalizeDistAssets(mode) {
   mkdirSync(dist, { recursive: true });
-  // SIL Open Font License 1.1 のライセンス文を未改変のままバンドルの隣へ写す
+  // SIL Open Font License 1.1 のライセンス文を未改変のままバンドルの隣へコピーする
   copyFileSync(join(root, "packages/editor/src/aizome/fonts/LICENSE.txt"), join(dist, "IBMPlex-LICENSE.txt"));
   writeFileSync(modeStampPath, `${mode}\n`, "utf8");
 }

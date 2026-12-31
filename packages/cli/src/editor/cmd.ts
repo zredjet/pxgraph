@@ -54,7 +54,7 @@ export async function cmdEditor(args: string[]): Promise<number> {
       const n = Number(raw);
       if (!raw || !Number.isInteger(n) || n < 1 || n > 65535) {
         process.stderr.write(
-          `ERROR [E_CLI] --port: ポート番号 "${raw ?? ""}" が不正です。\n  直し方: 1〜65535 の整数を指定する（例: --port 5189）。\n`,
+          `ERROR [E_CLI] --port: ポート番号 "${raw ?? ""}" が不正です。\n  修正方法: 1〜65535 の整数を指定する（例: --port 5189）。\n`,
         );
         return 1;
       }
@@ -63,14 +63,14 @@ export async function cmdEditor(args: string[]): Promise<number> {
       noOpen = true;
     } else if (a.startsWith("-")) {
       process.stderr.write(
-        `ERROR [E_CLI] editor: 不明なオプション "${a}" です。\n  直し方: pxgraph editor <file|dir> [--port <n>] [--no-open]\n`,
+        `ERROR [E_CLI] editor: 不明なオプション "${a}" です。\n  修正方法: pxgraph editor <file|dir> [--port <n>] [--no-open]\n`,
       );
       return 1;
     } else if (!target) {
       target = a;
     } else {
       process.stderr.write(
-        `ERROR [E_CLI] editor: 余分な引数 "${a}" があります。\n  直し方: グラフファイルまたはフォルダを 1 つだけ指定する。\n`,
+        `ERROR [E_CLI] editor: 余分な引数 "${a}" があります。\n  修正方法: グラフファイルまたはフォルダを 1 つだけ指定する。\n`,
       );
       return 1;
     }
@@ -78,7 +78,7 @@ export async function cmdEditor(args: string[]): Promise<number> {
 
   if (!target) {
     process.stderr.write(
-      "ERROR [E_CLI] editor: グラフファイルまたはフォルダを指定してください。\n  直し方: pxgraph editor examples/sword.px.json または pxgraph editor examples/\n",
+      "ERROR [E_CLI] editor: グラフファイルまたはフォルダを指定してください。\n  修正方法: pxgraph editor examples/sword.px.json または pxgraph editor examples/\n",
     );
     return 1;
   }
@@ -86,7 +86,7 @@ export async function cmdEditor(args: string[]): Promise<number> {
   let filePath = resolve(target);
   if (!existsSync(filePath)) {
     process.stderr.write(
-      `ERROR [E_IO] ${target}: ファイルまたはフォルダが見つかりません。\n  直し方: パスを確認するか、pxgraph new <file> で新規作成する。\n`,
+      `ERROR [E_IO] ${target}: ファイルまたはフォルダが見つかりません。\n  修正方法: パスを確認するか、pxgraph new <file> で新規作成する。\n`,
     );
     return 1;
   }
@@ -98,14 +98,14 @@ export async function cmdEditor(args: string[]): Promise<number> {
       .sort();
     if (graphs.length === 0) {
       process.stderr.write(
-        `ERROR [E_IO] ${target}: フォルダ内に .px.json ファイルがありません。\n  直し方: pxgraph new ${join(target, "item.px.json")} で作成する。\n`,
+        `ERROR [E_IO] ${target}: フォルダ内に .px.json ファイルがありません。\n  修正方法: pxgraph new ${join(target, "item.px.json")} で作成する。\n`,
       );
       return 1;
     }
     filePath = join(filePath, graphs[0]!);
   } else if (!stat.isFile()) {
     process.stderr.write(
-      `ERROR [E_IO] ${target}: ファイルでもフォルダでもありません。\n  直し方: グラフファイルまたはフォルダのパスを確認する。\n`,
+      `ERROR [E_IO] ${target}: ファイルでもフォルダでもありません。\n  修正方法: グラフファイルまたはフォルダのパスを確認する。\n`,
     );
     return 1;
   }
@@ -116,12 +116,12 @@ export async function cmdEditor(args: string[]): Promise<number> {
   } catch (error) {
     if (isInUse(error)) {
       process.stderr.write(
-        `ERROR [E_PORT] --port: ポート ${port} は他のプロセスが使用中です。\n  直し方: 別の番号を指定するか --port を外す。\n`,
+        `ERROR [E_PORT] --port: ポート ${port} は他のプロセスが使用中です。\n  修正方法: 別の番号を指定するか --port を外す。\n`,
       );
       return 1;
     }
     process.stderr.write(
-      `ERROR [E_IO] editor: サーバーを起動できませんでした（${error instanceof Error ? error.message : String(error)}）。\n  直し方: ポートや権限を確認する。\n`,
+      `ERROR [E_IO] editor: サーバーを起動できませんでした（${error instanceof Error ? error.message : String(error)}）。\n  修正方法: ポートや権限を確認する。\n`,
     );
     return 1;
   }

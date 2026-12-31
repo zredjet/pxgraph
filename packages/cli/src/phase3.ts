@@ -78,13 +78,13 @@ export function cmdPart(args: string[]): number {
     const file = args.slice(1).find((a) => !a.startsWith("-")) ?? findCommonPartsPath();
     if (!file) {
       process.stderr.write(
-        "ERROR [E_IO] part list: 部品ライブラリが見つかりません。\n  直し方: グラフファイルを指定する（例: pxgraph part list examples/knight-clips.px.json）。\n",
+        "ERROR [E_IO] part list: 部品ライブラリが見つかりません。\n  修正方法: グラフファイルを指定する（例: pxgraph part list examples/knight-clips.px.json）。\n",
       );
       return 1;
     }
     const parts = loadPartsMap(file);
     if (parts === null) {
-      process.stderr.write(`ERROR [E_IO] ${file}: ファイルを JSON として読めません。\n  直し方: パスと JSON 構文を確認する。\n`);
+      process.stderr.write(`ERROR [E_IO] ${file}: ファイルを JSON として読めません。\n  修正方法: パスと JSON 構文を確認する。\n`);
       return 1;
     }
     const names = Object.keys(parts);
@@ -135,14 +135,14 @@ export function cmdPart(args: string[]): number {
     }
     if (!targetFile || !partName) {
       process.stderr.write(
-        "ERROR [E_CLI] part import: 取り込み先ファイルと部品名を指定してください。\n  直し方: pxgraph part import my.px.json blingSparkle [--from common.px.json]\n",
+        "ERROR [E_CLI] part import: 取り込み先ファイルと部品名を指定してください。\n  修正方法: pxgraph part import my.px.json blingSparkle [--from common.px.json]\n",
       );
       return 1;
     }
     const sourcePath = fromFile ?? findCommonPartsPath();
     if (!sourcePath || !existsSync(sourcePath)) {
       process.stderr.write(
-        "ERROR [E_IO] part import: 取り込み元の部品ライブラリが見つかりません。\n  直し方: --from <source.px.json> を指定する。\n",
+        "ERROR [E_IO] part import: 取り込み元の部品ライブラリが見つかりません。\n  修正方法: --from <source.px.json> を指定する。\n",
       );
       return 1;
     }
@@ -150,12 +150,12 @@ export function cmdPart(args: string[]): number {
     if (!srcParts || !srcParts[partName]) {
       const cand = srcParts ? suggest(partName, Object.keys(srcParts)) : null;
       process.stderr.write(
-        `ERROR [E_PART] part import: "${sourcePath}" に部品 "${partName}" が見つかりません。\n  直し方: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph part list で利用可能な部品名を確認する。"}\n`,
+        `ERROR [E_PART] part import: "${sourcePath}" に部品 "${partName}" が見つかりません。\n  修正方法: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph part list で利用可能な部品名を確認する。"}\n`,
       );
       return 1;
     }
     if (!existsSync(targetFile)) {
-      process.stderr.write(`ERROR [E_IO] ${targetFile}: 取り込み先ファイルがありません。\n  直し方: パスを確認する。\n`);
+      process.stderr.write(`ERROR [E_IO] ${targetFile}: 取り込み先ファイルがありません。\n  修正方法: パスを確認する。\n`);
       return 1;
     }
     const before = readFileSync(targetFile, "utf8");
@@ -175,7 +175,7 @@ export function cmdPart(args: string[]): number {
   }
 
   process.stderr.write(
-    "ERROR [E_CLI] part: サブコマンド list / import / extract を指定してください。\n  直し方: pxgraph part list | part import <file> <partName> | part extract <file> --auto --write\n",
+    "ERROR [E_CLI] part: サブコマンド list / import / extract を指定してください。\n  修正方法: pxgraph part list | part import <file> <partName> | part extract <file> --auto --write\n",
   );
   return 1;
 }
@@ -195,7 +195,7 @@ export function cmdScore(args: string[]): number {
     else if (!a.startsWith("-") && !file) file = a;
   }
   if (!file) {
-    process.stderr.write("ERROR [E_CLI] score: グラフファイルを指定してください。\n  直し方: pxgraph score examples/sword.px.json\n");
+    process.stderr.write("ERROR [E_CLI] score: グラフファイルを指定してください。\n  修正方法: pxgraph score examples/sword.px.json\n");
     return 1;
   }
   const text = readFileSync(file, "utf8");
@@ -250,11 +250,11 @@ export function cmdAnalyze(args: string[]): number {
   const asJson = args.includes("--json");
   const file = args.find((a) => !a.startsWith("-"));
   if (!file) {
-    process.stderr.write("ERROR [E_CLI] analyze: PNG 画像ファイルを指定してください。\n  直し方: pxgraph analyze examples/assets/gem.png\n");
+    process.stderr.write("ERROR [E_CLI] analyze: PNG 画像ファイルを指定してください。\n  修正方法: pxgraph analyze examples/assets/gem.png\n");
     return 1;
   }
   if (!existsSync(file)) {
-    process.stderr.write(`ERROR [E_IO] ${file}: ファイルが見つかりません。\n  直し方: PNG パスを確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] ${file}: ファイルが見つかりません。\n  修正方法: PNG パスを確認する。\n`);
     return 1;
   }
   const decoded = decodePng(readFileSync(file));
@@ -308,13 +308,13 @@ export function cmdRecolor(args: string[]): number {
 
   if (!file) {
     process.stderr.write(
-      `ERROR [E_CLI] recolor: グラフファイルを指定してください。\n  直し方: pxgraph recolor examples/gem.px.json --palette pico8 --out out/gem-pico8.px.json\n  使えるパレット: ${Object.keys(PALETTE_PRESETS).join(", ")} または --from-chara <hero.chara.json>\n`,
+      `ERROR [E_CLI] recolor: グラフファイルを指定してください。\n  修正方法: pxgraph recolor examples/gem.px.json --palette pico8 --out out/gem-pico8.px.json\n  使えるパレット: ${Object.keys(PALETTE_PRESETS).join(", ")} または --from-chara <hero.chara.json>\n`,
     );
     return 1;
   }
   if (palette === undefined && fromChara === undefined && hue === undefined && sat === undefined && light === undefined) {
     process.stderr.write(
-      `ERROR [E_CLI] recolor: --palette / --from-chara または --hue / --sat / --light を指定してください。\n  直し方: --palette sweetie16 または --from-chara hero.chara.json または --hue 90\n  使えるパレット: ${Object.keys(PALETTE_PRESETS).join(", ")}\n`,
+      `ERROR [E_CLI] recolor: --palette / --from-chara または --hue / --sat / --light を指定してください。\n  修正方法: --palette sweetie16 または --from-chara hero.chara.json または --hue 90\n  使えるパレット: ${Object.keys(PALETTE_PRESETS).join(", ")}\n`,
     );
     return 1;
   }
@@ -328,7 +328,7 @@ export function cmdRecolor(args: string[]): number {
       charaLabel = `${charaPal.name} (${charaPal.paletteHexes.length}色)`;
     } catch (err) {
       process.stderr.write(
-        `ERROR [E_CHARA] recolor --from-chara: ${err instanceof Error ? err.message : String(err)}\n  直し方: 有効な charagraph ファイル（*.chara.json）のパスを指定する。\n`,
+        `ERROR [E_CHARA] recolor --from-chara: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 有効な charagraph ファイル（*.chara.json）のパスを指定する。\n`,
       );
       return 1;
     }
@@ -345,7 +345,7 @@ export function cmdRecolor(args: string[]): number {
     });
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_PALETTE] recolor: ${err instanceof Error ? err.message : String(err)}\n  直し方: --palette は ${Object.keys(PALETTE_PRESETS).join(", ")} から選ぶか --from-chara <hero.chara.json> を指定する。\n`,
+      `ERROR [E_PALETTE] recolor: ${err instanceof Error ? err.message : String(err)}\n  修正方法: --palette は ${Object.keys(PALETTE_PRESETS).join(", ")} から選ぶか --from-chara <hero.chara.json> を指定する。\n`,
     );
     return 1;
   }
@@ -391,7 +391,7 @@ export function cmdFix(args: string[]): number {
     else if (!a.startsWith("-") && !file) file = a;
   }
   if (!file) {
-    process.stderr.write("ERROR [E_CLI] fix: グラフファイルを指定してください。\n  直し方: pxgraph fix examples/gem.px.json [--write]\n");
+    process.stderr.write("ERROR [E_CLI] fix: グラフファイルを指定してください。\n  修正方法: pxgraph fix examples/gem.px.json [--write]\n");
     return 1;
   }
   const original = readFileSync(file, "utf8");
@@ -490,13 +490,13 @@ export function cmdAudit(args: string[]): number {
   const target = args.find((a) => !a.startsWith("-")) ?? ".";
 
   if (!existsSync(target)) {
-    process.stderr.write(`ERROR [E_IO] ${target}: 対象フォルダまたはファイルが見つかりません。\n  直し方: パスを確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] ${target}: 対象フォルダまたはファイルが見つかりません。\n  修正方法: パスを確認する。\n`);
     return 1;
   }
 
   const files = collectPxJsonFiles(resolve(target));
   if (files.length === 0) {
-    process.stderr.write(`ERROR [E_IO] ${target}: *.px.json が見つかりません。\n  直し方: グラフファイルのあるフォルダを指定する。\n`);
+    process.stderr.write(`ERROR [E_IO] ${target}: *.px.json が見つかりません。\n  修正方法: グラフファイルのあるフォルダを指定する。\n`);
     return 1;
   }
 

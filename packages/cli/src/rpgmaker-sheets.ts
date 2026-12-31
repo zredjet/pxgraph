@@ -1531,21 +1531,21 @@ export function cmdRpgMakerChars(args: string[]): number {
     if (a === "--config") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --config: 設定ファイルパスを指定してください。\n  直し方: --config chars.rpgmaker.json\n");
+        process.stderr.write("ERROR [E_CLI] --config: 設定ファイルパスを指定してください。\n  修正方法: --config chars.rpgmaker.json\n");
         return 1;
       }
       configPath = v;
     } else if (a === "--name") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --name: シート名を指定してください。\n  直し方: --name Actors1\n");
+        process.stderr.write("ERROR [E_CLI] --name: シート名を指定してください。\n  修正方法: --name Actors1\n");
         return 1;
       }
       cliName = v;
     } else if (a === "--out" || a === "-o") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  直し方: ${a} out/characters\n`);
+        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  修正方法: ${a} out/characters\n`);
         return 1;
       }
       cliOutDir = v;
@@ -1554,7 +1554,7 @@ export function cmdRpgMakerChars(args: string[]): number {
     } else if (a === "--object-anim") {
       const v = readNextOptionValue(args, ++i);
       if (!v || !(VALID_OBJ_ANIMS as readonly string[]).includes(v)) {
-        process.stderr.write(`ERROR [E_CLI] --object-anim: "${v ?? ""}" は無効です。\n  直し方: loop または step4 を指定する。\n`);
+        process.stderr.write(`ERROR [E_CLI] --object-anim: "${v ?? ""}" は無効です。\n  修正方法: loop または step4 を指定する。\n`);
         return 1;
       }
       cliObjAnim = v as RpgMakerObjectAnimation;
@@ -1563,7 +1563,7 @@ export function cmdRpgMakerChars(args: string[]): number {
       const n = raw ? Number(raw) : NaN;
       if (!raw || !isRpgMakerTileSize(n)) {
         process.stderr.write(
-          `ERROR [E_CLI] --tile-size: "${raw ?? ""}" は RPG ツクール MZ で使えません。\n  直し方: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定する。\n`,
+          `ERROR [E_CLI] --tile-size: "${raw ?? ""}" は RPG ツクール MZ で使えません。\n  修正方法: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定する。\n`,
         );
         return 1;
       }
@@ -1572,14 +1572,14 @@ export function cmdRpgMakerChars(args: string[]): number {
       const raw = readNextOptionValue(args, ++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  直し方: --scale 2\n`);
+        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  修正方法: --scale 2\n`);
         return 1;
       }
       cliScale = n;
     } else if (a === "--clip") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --clip: クリップ名を指定してください。\n  直し方: --clip walk\n");
+        process.stderr.write("ERROR [E_CLI] --clip: クリップ名を指定してください。\n  修正方法: --clip walk\n");
         return 1;
       }
       cliClip = v;
@@ -1588,7 +1588,7 @@ export function cmdRpgMakerChars(args: string[]): number {
       if (!v || !isLookPreset(v)) {
         const cand = v ? suggest(v, LOOK_PRESETS) : null;
         process.stderr.write(
-          `ERROR [E_CLI] --look: 未対応のルック "${v ?? ""}" です。\n  直し方: ${cand ? `--look ${cand}` : `指定可能: ${LOOK_PRESETS.join(", ")}`}\n`,
+          `ERROR [E_CLI] --look: 未対応のルック "${v ?? ""}" です。\n  修正方法: ${cand ? `--look ${cand}` : `指定可能: ${LOOK_PRESETS.join(", ")}`}\n`,
         );
         return 1;
       }
@@ -1598,7 +1598,7 @@ export function cmdRpgMakerChars(args: string[]): number {
     else if (a === "--report-dir") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/chars\n");
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  修正方法: --report-dir reports/chars\n");
         return 1;
       }
       cliReportDir = v;
@@ -1607,7 +1607,7 @@ export function cmdRpgMakerChars(args: string[]): number {
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) positional.push(a);
     else {
-      process.stderr.write(`ERROR [E_CLI] rpgmaker-chars: 不明なオプション "${a}" です。\n  直し方: pxgraph --help でオプションを確認する。\n`);
+      process.stderr.write(`ERROR [E_CLI] rpgmaker-chars: 不明なオプション "${a}" です。\n  修正方法: pxgraph --help でオプションを確認する。\n`);
       return 1;
     }
   }
@@ -1617,12 +1617,12 @@ export function cmdRpgMakerChars(args: string[]): number {
     if (configPath) {
       const absCfg = resolve(configPath);
       if (!existsSync(absCfg)) {
-        process.stderr.write(`ERROR [E_IO] ${configPath}: 設定ファイルが見つかりません。\n  直し方: パスを確認してください。\n`);
+        process.stderr.write(`ERROR [E_IO] ${configPath}: 設定ファイルが見つかりません。\n  修正方法: パスを確認してください。\n`);
         return 1;
       }
       const parsed = parseJson(readFileSync(absCfg, "utf8"));
       if (!parsed.value || !isObj(parsed.value)) {
-        process.stderr.write(`ERROR [E_JSON] ${configPath}: JSON 構文エラーです。\n  直し方: 設定ファイルの構文を修正してください。\n`);
+        process.stderr.write(`ERROR [E_JSON] ${configPath}: JSON 構文エラーです。\n  修正方法: 設定ファイルの構文を修正してください。\n`);
         return 1;
       }
       const root = parsed.value;
@@ -1673,7 +1673,7 @@ export function cmdRpgMakerChars(args: string[]): number {
     } else {
       if (positional.length === 0) {
         process.stderr.write(
-          "ERROR [E_CLI] rpgmaker-chars: 入力グラフまたは --config を指定してください。\n  直し方: pxgraph rpgmaker-chars hero-4dir.px.json knight-clips.px.json --name Party --out out/chars\n",
+          "ERROR [E_CLI] rpgmaker-chars: 入力グラフまたは --config を指定してください。\n  修正方法: pxgraph rpgmaker-chars hero-4dir.px.json knight-clips.px.json --name Party --out out/chars\n",
         );
         return 1;
       }
@@ -1696,7 +1696,7 @@ export function cmdRpgMakerChars(args: string[]): number {
     }
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_RPGMAKER] rpgmaker-chars: ${err instanceof Error ? err.message : String(err)}\n  直し方: 設定またはオプションを確認してください。\n`,
+      `ERROR [E_RPGMAKER] rpgmaker-chars: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 設定またはオプションを確認してください。\n`,
     );
     return 1;
   }
@@ -1719,7 +1719,7 @@ export function cmdRpgMakerChars(args: string[]): number {
     if (strict && out.warnings.length > 0) {
       if (!asJson) {
         process.stderr.write(
-          `ERROR [E_STRICT] rpgmaker-chars: --strict モードで警告 ${out.warnings.length} 件が発生しました。\n  直し方: 警告内容を確認して解消するか、--strict を外して再実行してください。\n`,
+          `ERROR [E_STRICT] rpgmaker-chars: --strict モードで警告 ${out.warnings.length} 件が発生しました。\n  修正方法: 警告内容を確認して解消するか、--strict を外して再実行してください。\n`,
         );
       }
       return 1;
@@ -1727,7 +1727,7 @@ export function cmdRpgMakerChars(args: string[]): number {
     return 0;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_RPGMAKER] rpgmaker-chars: ${err instanceof Error ? err.message : String(err)}\n  直し方: 入力グラフ・スロット番号（0〜7）・--name（'$' 不可）を確認してください。\n`,
+      `ERROR [E_RPGMAKER] rpgmaker-chars: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 入力グラフ・スロット番号（0〜7）・--name（'$' 不可）を確認してください。\n`,
     );
     return 1;
   }
@@ -1757,21 +1757,21 @@ export function cmdRpgMakerIcons(args: string[]): number {
     if (a === "--config") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --config: 設定ファイルパスを指定してください。\n  直し方: --config icons.rpgmaker.json\n");
+        process.stderr.write("ERROR [E_CLI] --config: 設定ファイルパスを指定してください。\n  修正方法: --config icons.rpgmaker.json\n");
         return 1;
       }
       configPath = v;
     } else if (a === "--name") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --name: 出力ファイル名を指定してください。\n  直し方: --name IconSet\n");
+        process.stderr.write("ERROR [E_CLI] --name: 出力ファイル名を指定してください。\n  修正方法: --name IconSet\n");
         return 1;
       }
       cliName = v;
     } else if (a === "--out" || a === "-o") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  直し方: ${a} out/system\n`);
+        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  修正方法: ${a} out/system\n`);
         return 1;
       }
       cliOutDir = v;
@@ -1780,7 +1780,7 @@ export function cmdRpgMakerIcons(args: string[]): number {
       const n = raw ? Number(raw) : NaN;
       if (!raw || !isRpgMakerIconSize(n)) {
         process.stderr.write(
-          `ERROR [E_CLI] --icon-size: "${raw ?? ""}" は無効です。\n  直し方: ${RPGMAKER_ICON_SIZES.join(" / ")} のいずれかを指定する（既定 32）。\n`,
+          `ERROR [E_CLI] --icon-size: "${raw ?? ""}" は無効です。\n  修正方法: ${RPGMAKER_ICON_SIZES.join(" / ")} のいずれかを指定する（既定 32）。\n`,
         );
         return 1;
       }
@@ -1788,7 +1788,7 @@ export function cmdRpgMakerIcons(args: string[]): number {
     } else if (a === "--base") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --base: 既存 IconSet.png のパスを指定してください。\n  直し方: --base img/system/IconSet.png\n");
+        process.stderr.write("ERROR [E_CLI] --base: 既存 IconSet.png のパスを指定してください。\n  修正方法: --base img/system/IconSet.png\n");
         return 1;
       }
       cliBasePng = v;
@@ -1800,7 +1800,7 @@ export function cmdRpgMakerIcons(args: string[]): number {
       const raw = readNextOptionValue(args, ++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 0 || n > 4095) {
-        process.stderr.write(`ERROR [E_CLI] --start-index: "${raw ?? ""}" は無効です（0〜4095 の整数）。\n  直し方: --start-index 16\n`);
+        process.stderr.write(`ERROR [E_CLI] --start-index: "${raw ?? ""}" は無効です（0〜4095 の整数）。\n  修正方法: --start-index 16\n`);
         return 1;
       }
       cliStartIndex = n;
@@ -1808,14 +1808,14 @@ export function cmdRpgMakerIcons(args: string[]): number {
       const raw = readNextOptionValue(args, ++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  直し方: --scale 2\n`);
+        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  修正方法: --scale 2\n`);
         return 1;
       }
       cliScale = n;
     } else if (a === "--align") {
       const v = readNextOptionValue(args, ++i);
       if (!v || !(VALID_ALIGNS as readonly string[]).includes(v)) {
-        process.stderr.write(`ERROR [E_CLI] --align: "${v ?? ""}" は無効です。\n  直し方: center / bottom-center / top-left のいずれかを指定する。\n`);
+        process.stderr.write(`ERROR [E_CLI] --align: "${v ?? ""}" は無効です。\n  修正方法: center / bottom-center / top-left のいずれかを指定する。\n`);
         return 1;
       }
       cliAlign = v as RpgMakerCellAlign;
@@ -1824,7 +1824,7 @@ export function cmdRpgMakerIcons(args: string[]): number {
       if (!v || !isLookPreset(v)) {
         const cand = v ? suggest(v, LOOK_PRESETS) : null;
         process.stderr.write(
-          `ERROR [E_CLI] --look: 未対応のルック "${v ?? ""}" です。\n  直し方: ${cand ? `--look ${cand}` : `指定可能: ${LOOK_PRESETS.join(", ")}`}\n`,
+          `ERROR [E_CLI] --look: 未対応のルック "${v ?? ""}" です。\n  修正方法: ${cand ? `--look ${cand}` : `指定可能: ${LOOK_PRESETS.join(", ")}`}\n`,
         );
         return 1;
       }
@@ -1833,7 +1833,7 @@ export function cmdRpgMakerIcons(args: string[]): number {
     else if (a === "--report-dir") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/icons\n");
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  修正方法: --report-dir reports/icons\n");
         return 1;
       }
       cliReportDir = v;
@@ -1842,7 +1842,7 @@ export function cmdRpgMakerIcons(args: string[]): number {
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) positional.push(a);
     else {
-      process.stderr.write(`ERROR [E_CLI] rpgmaker-icons: 不明なオプション "${a}" です。\n  直し方: pxgraph --help でオプションを確認する。\n`);
+      process.stderr.write(`ERROR [E_CLI] rpgmaker-icons: 不明なオプション "${a}" です。\n  修正方法: pxgraph --help でオプションを確認する。\n`);
       return 1;
     }
   }
@@ -1852,12 +1852,12 @@ export function cmdRpgMakerIcons(args: string[]): number {
     if (configPath) {
       const absCfg = resolve(configPath);
       if (!existsSync(absCfg)) {
-        process.stderr.write(`ERROR [E_IO] ${configPath}: 設定ファイルが見つかりません。\n  直し方: パスを確認してください。\n`);
+        process.stderr.write(`ERROR [E_IO] ${configPath}: 設定ファイルが見つかりません。\n  修正方法: パスを確認してください。\n`);
         return 1;
       }
       const parsed = parseJson(readFileSync(absCfg, "utf8"));
       if (!parsed.value || !isObj(parsed.value)) {
-        process.stderr.write(`ERROR [E_JSON] ${configPath}: JSON 構文エラーです。\n  直し方: 設定ファイルの構文を修正してください。\n`);
+        process.stderr.write(`ERROR [E_JSON] ${configPath}: JSON 構文エラーです。\n  修正方法: 設定ファイルの構文を修正してください。\n`);
         return 1;
       }
       const root = parsed.value;
@@ -1912,7 +1912,7 @@ export function cmdRpgMakerIcons(args: string[]): number {
     } else {
       if (positional.length === 0 && !cliBasePng) {
         process.stderr.write(
-          "ERROR [E_CLI] rpgmaker-icons: 入力アイコンまたは --config を指定してください。\n  直し方: pxgraph rpgmaker-icons gem.px.json potion.px.json sword.px.json --out out/system\n",
+          "ERROR [E_CLI] rpgmaker-icons: 入力アイコンまたは --config を指定してください。\n  修正方法: pxgraph rpgmaker-icons gem.px.json potion.px.json sword.px.json --out out/system\n",
         );
         return 1;
       }
@@ -1936,7 +1936,7 @@ export function cmdRpgMakerIcons(args: string[]): number {
     }
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_RPGMAKER] rpgmaker-icons: ${err instanceof Error ? err.message : String(err)}\n  直し方: 設定またはオプションを確認してください。\n`,
+      `ERROR [E_RPGMAKER] rpgmaker-icons: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 設定またはオプションを確認してください。\n`,
     );
     return 1;
   }
@@ -1958,7 +1958,7 @@ export function cmdRpgMakerIcons(args: string[]): number {
     if (strict && out.warnings.length > 0) {
       if (!asJson) {
         process.stderr.write(
-          `ERROR [E_STRICT] rpgmaker-icons: --strict モードで警告 ${out.warnings.length} 件が発生しました。\n  直し方: 警告内容を確認して解消するか、--strict を外して再実行してください。\n`,
+          `ERROR [E_STRICT] rpgmaker-icons: --strict モードで警告 ${out.warnings.length} 件が発生しました。\n  修正方法: 警告内容を確認して解消するか、--strict を外して再実行してください。\n`,
         );
       }
       return 1;
@@ -1966,7 +1966,7 @@ export function cmdRpgMakerIcons(args: string[]): number {
     return 0;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_RPGMAKER] rpgmaker-icons: ${err instanceof Error ? err.message : String(err)}\n  直し方: アイコン原画サイズ（<= ${job.iconSize ?? 32}px）・インデックス番号・--base PNG 寸法を確認してください。\n`,
+      `ERROR [E_RPGMAKER] rpgmaker-icons: ${err instanceof Error ? err.message : String(err)}\n  修正方法: アイコン原画サイズ（<= ${job.iconSize ?? 32}px）・インデックス番号・--base PNG 寸法を確認してください。\n`,
     );
     return 1;
   }
@@ -1996,21 +1996,21 @@ export function cmdRpgMakerFaces(args: string[]): number {
     if (a === "--config") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --config: 設定ファイルパスを指定してください。\n  直し方: --config faces.rpgmaker.json\n");
+        process.stderr.write("ERROR [E_CLI] --config: 設定ファイルパスを指定してください。\n  修正方法: --config faces.rpgmaker.json\n");
         return 1;
       }
       configPath = v;
     } else if (a === "--name") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --name: シート名を指定してください。\n  直し方: --name Heroine\n");
+        process.stderr.write("ERROR [E_CLI] --name: シート名を指定してください。\n  修正方法: --name Heroine\n");
         return 1;
       }
       cliName = v;
     } else if (a === "--out" || a === "-o") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  直し方: ${a} out/faces\n`);
+        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  修正方法: ${a} out/faces\n`);
         return 1;
       }
       cliOutDir = v;
@@ -2018,7 +2018,7 @@ export function cmdRpgMakerFaces(args: string[]): number {
       const raw = readNextOptionValue(args, ++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 16 || n > 512) {
-        process.stderr.write(`ERROR [E_CLI] --face-size: "${raw ?? ""}" は無効です（16〜512 の整数、MZ 標準 144）。\n  直し方: --face-size 144\n`);
+        process.stderr.write(`ERROR [E_CLI] --face-size: "${raw ?? ""}" は無効です（16〜512 の整数、MZ 標準 144）。\n  修正方法: --face-size 144\n`);
         return 1;
       }
       cliFaceSize = n;
@@ -2026,28 +2026,28 @@ export function cmdRpgMakerFaces(args: string[]): number {
       const raw = readNextOptionValue(args, ++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  直し方: --scale 3\n`);
+        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  修正方法: --scale 3\n`);
         return 1;
       }
       cliScale = n;
     } else if (a === "--align") {
       const v = readNextOptionValue(args, ++i);
       if (!v || !(VALID_ALIGNS as readonly string[]).includes(v)) {
-        process.stderr.write(`ERROR [E_CLI] --align: "${v ?? ""}" は無効です。\n  直し方: bottom-center / center / top-left のいずれかを指定する。\n`);
+        process.stderr.write(`ERROR [E_CLI] --align: "${v ?? ""}" は無効です。\n  修正方法: bottom-center / center / top-left のいずれかを指定する。\n`);
         return 1;
       }
       cliAlign = v as RpgMakerCellAlign;
     } else if (a === "--bg") {
       const v = readNextOptionValue(args, ++i);
       if (!v || !parseRpgMakerHexColor(v)) {
-        process.stderr.write(`ERROR [E_CLI] --bg: "${v ?? ""}" は無効な色指定です。\n  直し方: --bg #1a2240 のように #RRGGBB で指定する。\n`);
+        process.stderr.write(`ERROR [E_CLI] --bg: "${v ?? ""}" は無効な色指定です。\n  修正方法: --bg #1a2240 のように #RRGGBB で指定する。\n`);
         return 1;
       }
       cliBgColor = v;
     } else if (a === "--clip") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --clip: クリップ名を指定してください。\n  直し方: --clip happy\n");
+        process.stderr.write("ERROR [E_CLI] --clip: クリップ名を指定してください。\n  修正方法: --clip happy\n");
         return 1;
       }
       cliClip = v;
@@ -2055,7 +2055,7 @@ export function cmdRpgMakerFaces(args: string[]): number {
       const raw = readNextOptionValue(args, ++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 0) {
-        process.stderr.write(`ERROR [E_CLI] --frame: "${raw ?? ""}" は 0 以上の整数で指定してください。\n  直し方: --frame 0\n`);
+        process.stderr.write(`ERROR [E_CLI] --frame: "${raw ?? ""}" は 0 以上の整数で指定してください。\n  修正方法: --frame 0\n`);
         return 1;
       }
       cliFrame = n;
@@ -2064,7 +2064,7 @@ export function cmdRpgMakerFaces(args: string[]): number {
       if (!v || !isLookPreset(v)) {
         const cand = v ? suggest(v, LOOK_PRESETS) : null;
         process.stderr.write(
-          `ERROR [E_CLI] --look: 未対応のルック "${v ?? ""}" です。\n  直し方: ${cand ? `--look ${cand}` : `指定可能: ${LOOK_PRESETS.join(", ")}`}\n`,
+          `ERROR [E_CLI] --look: 未対応のルック "${v ?? ""}" です。\n  修正方法: ${cand ? `--look ${cand}` : `指定可能: ${LOOK_PRESETS.join(", ")}`}\n`,
         );
         return 1;
       }
@@ -2074,7 +2074,7 @@ export function cmdRpgMakerFaces(args: string[]): number {
     else if (a === "--report-dir") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/faces\n");
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  修正方法: --report-dir reports/faces\n");
         return 1;
       }
       cliReportDir = v;
@@ -2083,7 +2083,7 @@ export function cmdRpgMakerFaces(args: string[]): number {
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) positional.push(a);
     else {
-      process.stderr.write(`ERROR [E_CLI] rpgmaker-faces: 不明なオプション "${a}" です。\n  直し方: pxgraph --help でオプションを確認する。\n`);
+      process.stderr.write(`ERROR [E_CLI] rpgmaker-faces: 不明なオプション "${a}" です。\n  修正方法: pxgraph --help でオプションを確認する。\n`);
       return 1;
     }
   }
@@ -2093,12 +2093,12 @@ export function cmdRpgMakerFaces(args: string[]): number {
     if (configPath) {
       const absCfg = resolve(configPath);
       if (!existsSync(absCfg)) {
-        process.stderr.write(`ERROR [E_IO] ${configPath}: 設定ファイルが見つかりません。\n  直し方: パスを確認してください。\n`);
+        process.stderr.write(`ERROR [E_IO] ${configPath}: 設定ファイルが見つかりません。\n  修正方法: パスを確認してください。\n`);
         return 1;
       }
       const parsed = parseJson(readFileSync(absCfg, "utf8"));
       if (!parsed.value || !isObj(parsed.value)) {
-        process.stderr.write(`ERROR [E_JSON] ${configPath}: JSON 構文エラーです。\n  直し方: 設定ファイルの構文を修正してください。\n`);
+        process.stderr.write(`ERROR [E_JSON] ${configPath}: JSON 構文エラーです。\n  修正方法: 設定ファイルの構文を修正してください。\n`);
         return 1;
       }
       const root = parsed.value;
@@ -2148,7 +2148,7 @@ export function cmdRpgMakerFaces(args: string[]): number {
     } else {
       if (positional.length === 0) {
         process.stderr.write(
-          "ERROR [E_CLI] rpgmaker-faces: 入力ポートレートまたは --config を指定してください。\n  直し方: pxgraph rpgmaker-faces rpg-portrait-heroine.px.json --all-clips --name Heroine --out out/faces\n",
+          "ERROR [E_CLI] rpgmaker-faces: 入力ポートレートまたは --config を指定してください。\n  修正方法: pxgraph rpgmaker-faces rpg-portrait-heroine.px.json --all-clips --name Heroine --out out/faces\n",
         );
         return 1;
       }
@@ -2172,7 +2172,7 @@ export function cmdRpgMakerFaces(args: string[]): number {
     }
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_RPGMAKER] rpgmaker-faces: ${err instanceof Error ? err.message : String(err)}\n  直し方: 設定またはオプションを確認してください。\n`,
+      `ERROR [E_RPGMAKER] rpgmaker-faces: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 設定またはオプションを確認してください。\n`,
     );
     return 1;
   }
@@ -2194,7 +2194,7 @@ export function cmdRpgMakerFaces(args: string[]): number {
     if (strict && out.warnings.length > 0) {
       if (!asJson) {
         process.stderr.write(
-          `ERROR [E_STRICT] rpgmaker-faces: --strict モードで警告 ${out.warnings.length} 件が発生しました。\n  直し方: 警告内容を確認して解消するか、--strict を外して再実行してください。\n`,
+          `ERROR [E_STRICT] rpgmaker-faces: --strict モードで警告 ${out.warnings.length} 件が発生しました。\n  修正方法: 警告内容を確認して解消するか、--strict を外して再実行してください。\n`,
         );
       }
       return 1;
@@ -2202,7 +2202,7 @@ export function cmdRpgMakerFaces(args: string[]): number {
     return 0;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_RPGMAKER] rpgmaker-faces: ${err instanceof Error ? err.message : String(err)}\n  直し方: ポートレート原画サイズ（<= ${job.faceSize ?? 144}px）・スロット上限（8 枠）を確認してください。\n`,
+      `ERROR [E_RPGMAKER] rpgmaker-faces: ${err instanceof Error ? err.message : String(err)}\n  修正方法: ポートレート原画サイズ（<= ${job.faceSize ?? 144}px）・スロット上限（8 枠）を確認してください。\n`,
     );
     return 1;
   }

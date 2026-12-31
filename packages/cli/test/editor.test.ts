@@ -39,7 +39,7 @@ describe("pxgraph editor server & GUI E2E", () => {
       expect(htmlRes.status).toBe(200);
       expect(htmlRes.headers.get("content-security-policy")).toContain("default-src 'self'");
 
-      // 2. バンドル・書体・ライセンス文配信
+      // 2. バンドル・フォント・ライセンス文配信
       const jsRes = await fetch(`${server.url}editor.js`);
       expect(jsRes.status).toBe(200);
       const cssRes = await fetch(`${server.url}editor.css`);

@@ -3147,14 +3147,14 @@ export async function cmdBuild(args: string[]): Promise<number> {
     if (a === "--target") {
       const t = args[++i];
       if (!t || t.startsWith("-")) {
-        process.stderr.write("ERROR [E_CLI] --target: ターゲット名を指定してください。\n  直し方: --target sprites\n");
+        process.stderr.write("ERROR [E_CLI] --target: ターゲット名を指定してください。\n  修正方法: --target sprites\n");
         return 1;
       }
       targetFilters.add(t);
     } else if (a === "--report-dir") {
       const r = args[++i];
       if (!r || r.startsWith("-")) {
-        process.stderr.write("ERROR [E_CLI] --report-dir: 確認シート・メタ JSON の分離出力先ディレクトリを指定してください。\n  直し方: --report-dir assets/pxgraph/reports\n");
+        process.stderr.write("ERROR [E_CLI] --report-dir: 確認シート・メタ JSON の分離出力先ディレクトリを指定してください。\n  修正方法: --report-dir assets/pxgraph/reports\n");
         return 1;
       }
       cliReportDir = r;
@@ -3165,7 +3165,7 @@ export async function cmdBuild(args: string[]): Promise<number> {
     else if (a === "--clean-cache") cleanCache = true;
     else if (a.startsWith("-")) {
       process.stderr.write(
-        `ERROR [E_CLI] build: 未知のオプション "${a}" です。\n  直し方: pxgraph build [pxgraph.config.json] [--target <name>] [--report-dir <dir>] [--no-contact] [--strict] [--watch] [--no-cache] [--clean-cache]\n`,
+        `ERROR [E_CLI] build: 未知のオプション "${a}" です。\n  修正方法: pxgraph build [pxgraph.config.json] [--target <name>] [--report-dir <dir>] [--no-contact] [--strict] [--watch] [--no-cache] [--clean-cache]\n`,
       );
       return 1;
     } else {
@@ -3184,7 +3184,7 @@ export async function cmdBuild(args: string[]): Promise<number> {
     config = parseBuildConfig(configPath);
     executeBuild(config, targetFilters, strict, buildOpts);
   } catch (err) {
-    process.stderr.write(`ERROR [E_BUILD] build: ${err instanceof Error ? err.message : String(err)}\n  直し方: pxgraph.config.json の内容と入力パスを確認する。\n`);
+    process.stderr.write(`ERROR [E_BUILD] build: ${err instanceof Error ? err.message : String(err)}\n  修正方法: pxgraph.config.json の内容と入力パスを確認する。\n`);
     return 1;
   }
 
@@ -3357,7 +3357,7 @@ export async function cmdBuild(args: string[]): Promise<number> {
       });
     } catch (err) {
       process.stderr.write(
-        `ERROR [E_BUILD] build (--watch): ${err instanceof Error ? err.message : String(err)}\n  直し方: pxgraph.config.json と変更したグラフファイルを確認する。\n`,
+        `ERROR [E_BUILD] build (--watch): ${err instanceof Error ? err.message : String(err)}\n  修正方法: pxgraph.config.json と変更したグラフファイルを確認する。\n`,
       );
     } finally {
       building = false;

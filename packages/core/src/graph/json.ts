@@ -1,6 +1,6 @@
 // JSON パーサ。
 // JSON.parse を使わない理由:
-//   - エラーの場所（行:列）と直し方を日本語で出す
+//   - エラーの場所（行:列）と修正方法を日本語で出す
 //   - 末尾カンマ・コメント・単一引用符などよくある誤りを名指しする
 //   - キーの重複を検出する
 
@@ -100,7 +100,7 @@ class Parser {
       const keyPos = this.pos;
       const key = this.string();
       this.skipSpace();
-      if (this.text[this.pos] !== ":") this.fail(`キー "${key}" の後ろに ":" が必要です。`, `キーの後ろに ":" を足す。`);
+      if (this.text[this.pos] !== ":") this.fail(`キー "${key}" の後ろに ":" が必要です。`, `キーの後ろに ":" を追加する。`);
       this.pos++;
       const childPath = path === "" ? key : `${path}.${key}`;
       const val = this.value(childPath);
@@ -198,7 +198,7 @@ class Parser {
         this.pos++;
       }
     }
-    return this.fail("文字列が閉じられていません。", '文字列の末尾に " を足す。', start);
+    return this.fail("文字列が閉じられていません。", '文字列の末尾に " を追加する。', start);
   }
 
   private number(): number {

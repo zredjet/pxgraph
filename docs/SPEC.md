@@ -1,7 +1,7 @@
 # pxgraph 仕様
 
 読み手は実装者および検証者。Phase 0 の範囲を詳しく書き、Phase 1 以降は概要にとどめる。
-「決定」と書いた項目は変えない。それ以外の細部は実装時に決めてよく、決めたら末尾「決定の記録」に書き足す。
+「決定」と書いた項目は変えない。それ以外の細部は実装時に決めてよく、決めたら末尾「決定の記録」に追記する。
 
 ---
 
@@ -24,7 +24,7 @@
 
 ## 2. グラフファイル
 
-拡張子は `.px.json`、文字コードは UTF-8、中身は JSON（コメント不可、末尾カンマ不可、キー重複不可）。
+拡張子は `.px.json`、文字コードは UTF-8、内容は JSON（コメント不可、末尾カンマ不可、キー重複不可）。
 
 ### 2.1 全体
 
@@ -60,7 +60,7 @@
 
 | キー | 必須 | 内容 |
 |---|---|---|
-| `version` | ○ | 形式の版。現在は `1` |
+| `version` | ○ | 形式のバージョン。現在は `1` |
 | `description` | | 素材の説明。評価には使わない |
 | `canvas` | ○ | 2.2 |
 | `palette` | | 2.3。名前付き単色および明暗ランプ |
@@ -427,9 +427,9 @@ ERROR [E_UNKNOWN_KEY] nodes.blade: 不明なパラメータ "len" がありま�
 ## 13. テスト
 
 - 単体テスト（Vitest）: JSON パーサ、式・色式・ランプ生成、検証（全エラー・警告コード）、各ノード描画、ドット絵診断。
-- 決定性テスト: `examples/` の全グラフを 2 回描画し、`sheet.png`・`sheet.json`・`contact.png`・`contact.light.png` がバイト単位で一致することを確かめる。
-- 基準画像回帰テスト: `examples/` の全グラフの描画結果と `examples/expected/<name>.sheet.png` が完全一致（0 バイト差）することを確かめる（`UPDATE_EXPECTED=1 pnpm test` で基準画像を更新）。
-- 全ノード網羅テスト: 登録されているすべてのノード型が `examples/` のいずれかのグラフで使用されていることを確かめる。
+- 決定性テスト: `examples/` の全グラフを 2 回描画し、`sheet.png`・`sheet.json`・`contact.png`・`contact.light.png` がバイト単位で一致することを確認する。
+- 基準画像回帰テスト: `examples/` の全グラフの描画結果と `examples/expected/<name>.sheet.png` が完全一致（0 バイト差）することを確認する（`UPDATE_EXPECTED=1 pnpm test` で基準画像を更新）。
+- 全ノード網羅テスト: 登録されているすべてのノード型が `examples/` のいずれかのグラフで使用されていることを確認する。
 
 ---
 
@@ -439,7 +439,7 @@ ERROR [E_UNKNOWN_KEY] nodes.blade: 不明なパラメータ "len" がありま�
 
 - コマンド: `pxgraph editor <file|dir> [--port <n>] [--no-open]`
 - ローカルサーバー（`packages/cli/src/editor/server.ts`）は `127.0.0.1` のみにバインドし、`Host` / `Origin` 検査と厳格な `Content-Security-Policy`（外部 URL 通信ゼロ）を強制する。
-- 書体（IBM Plex Sans JP / IBM Plex Mono、SIL Open Font License 1.1）は未改変の `.woff2` と `IBMPlex-LICENSE.txt` をバンドルに同梱し、ローカルサーバーからのみ配信する。
+- フォント（IBM Plex Sans JP / IBM Plex Mono、SIL Open Font License 1.1）は未改変の `.woff2` と `IBMPlex-LICENSE.txt` をバンドルに同梱し、ローカルサーバーからのみ配信する。
 - 編集コア（`packages/core/src/edit/`）は DOM・Node 非依存の純粋 `text -> text` CST 最小差分パッチャーとして実装し、未編集行を 1 バイトも変えずに `*.px.json` へアトミック書き戻しを行う。
 - 外部（AI の CLI 操作等）によるファイル変更は `fs.watch`＋500ms ポーリングから SSE（`/api/events`）で通知され、3 秒以内（通常 1 秒未満）に GUI へ自動反映・変更箇所通知を行う。
 - 画面は Aizome デザインシステム（暗テーマ既定・明テーマ切替）を採用し、**調整画面**（拡大プレビュー・1x 実寸・グリッド・シルエット・3×3 タイル・オニオンスキン・再生・`params`/`palette`/`canvas` 編集・拡大プレビュー上の軽量 1px タッチアップ → 末尾 `pixel.patch` への CST 書き戻し）と **グラフ画面**（React Flow・全ノードのライブドットサムネイル・配線・ノード定義自動生成インスペクタ）を切り替えて使う。
@@ -528,7 +528,7 @@ ERROR [E_UNKNOWN_KEY] nodes.blade: 不明なパラメータ "len" がありま�
 - **視差スクロール多層背景（トップレベル `parallax`）**:
   - `parallax: [{ "node": "<id>", "name"?: "...", "speed": 0.25 }, ...]` を定義すると（未知ノードは `E_PARALLAX`）、`pxgraph render` が各層 PNG（`layers/00_*.png`）、`<name>.parallax.json`、および層一覧確認シート（`<name>.parallax.contact.png`）を同時出力する。
 - **`pxgraph preview` 強化**:
-  - ギャラリー画面に **リアルタイム 2D 法線ライト試し当て**（`2Dライト` トグル＋マウス追従／自動旋回トーチ光源のタンジェント法線ライティング）を追加。
+  - ギャラリー画面に **リアルタイム 2D 法線ライトのプレビュー**（`2Dライト` トグル＋マウス追従／自動旋回トーチ光源のタンジェント法線ライティング）を追加。
   - パララックス対応素材を整数ドット拡大で無限スクロール・ドラッグ操作・速度調整・層別 ON/OFF できる **パララックス実演タブ** を追加。
 
 ---
@@ -584,7 +584,7 @@ ERROR [E_UNKNOWN_KEY] nodes.blade: 不明なパラメータ "len" がありま�
 - 2026-12-06: `pixel.shade` は `ramp` 指定画素のみ陰影適用し、明示 `color` 指定画素（目・白ハイライト等）を保護する規則とした。
 - 2026-12-06: Phase 1 でトップレベル `vars`（フレーム評価中間式）、`keys` 内の式、`composite.layers` の `visible`/`behind`/`heightAdd`/`maxHeight`、`draw.ellipse` の `taperTop`/`flatBottom`、`xform.mirror` の 45° 対称（`diag1`/`diag2`）、`pixel.outline` の `snapToPalette`/`tipCorners`、`ramp()` 第 5/6 引数（明度レンジ）、`pixel.dropShadow` の `FLAG_SHADOW` による誤警告抑止を追加した。
 - 2026-12-06: `pxgraph set` は CST 最小差分パッチャー（`packages/core/src/edit/cst.ts`）を採用し、未編集行を 1 バイトも変えずに書き換える仕様とした。
-- 2026-12-06: Phase 2 GUI エディタに `fxgraph` 由来の Aizome デザインシステム（暗/明テーマ・IBM Plex 書体同梱）を取り込み、調整画面の拡大プレビュー上で使える軽量 1px タッチアップ（ペン・消しゴム・スポイト → 出力直前 `pixel.patch` へ CST 最小差分書き戻し、複数フレーム時は `perFrame[frame]`、パレット色選択時は `@name` / `@ramp[i]` トークンを保持）を実装した。
+- 2026-12-06: Phase 2 GUI エディタに `fxgraph` 由来の Aizome デザインシステム（暗/明テーマ・IBM Plex フォント同梱）を取り込み、調整画面の拡大プレビュー上で使える軽量 1px タッチアップ（ペン・消しゴム・スポイト → 出力直前 `pixel.patch` へ CST 最小差分書き戻し、複数フレーム時は `perFrame[frame]`、パレット色選択時は `@name` / `@ramp[i]` トークンを保持）を実装した。
 - 2026-12-06: Phase 3 で `parts`（AST 展開）・`clips`・`variants`・数値式比較/分岐（`eq`/`if`/`select` 等）＆`visible` 数値式対応、`pattern.autotile`（16/47 枚）、`draw.nineSlice`、`output.*.normal`（Sobel 2D タンジェント法線マップ）、および `part`/`score`/`analyze`/`recolor`/`fix`/`audit` CLI を実装した。
 - 2026-12-06: Phase 4 で Godot 4（`SpriteFrames` + `TileSet`）・TexturePacker・Aseprite 書き出し、`--manifest` / `--codegen ts|gd`、`pack --dedupe`、`build`（`pxgraph.config.json`）、`preview`（自己完結 HTML ギャラリー＆タイル確認）、`presets`（14 素材）を実装し、`demo-game/` 実機検証で発見したオートタイル隣接セル境界の陰影/法線にじみを `PixelBuffer.cellSize` クランプで根本修正した。
 - 2026-12-06: Phase 5 で `pixel.shade` 強化（`material`・Pixel AO・`rimSilhouetteOnly`・`rimSnapToPalette`・`specular`）、新ノード 8 種（`pixel.glow`・`draw.gradient`・`draw.path`・`draw.metaball`・`draw.arc`・`draw.tree`・`pattern.stone`・`pattern.weave`、全 42 種）、`--show-value` 明度確認パネル、および診断 v2（`jaggies`/`valueContrast`/`bandingRatio`）を実装した。リムライトと `pixel.glow` 照り返しはパレットスナップ既定オンとし、ピクセルアートのパレット規律を維持する設計とした。

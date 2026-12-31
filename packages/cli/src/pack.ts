@@ -1014,14 +1014,14 @@ export function cmdPack(args: string[]): number {
     else if (a === "--tile-size") {
       const n = Number(args[++i]);
       if (!isRpgMakerTileSize(n)) {
-        process.stderr.write(`ERROR [E_CLI] --tile-size: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定してください。\n  直し方: --tile-size 48\n`);
+        process.stderr.write(`ERROR [E_CLI] --tile-size: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定してください。\n  修正方法: --tile-size 48\n`);
         return 1;
       }
       rpgTileSize = n;
     } else if (a === "--scale") {
       const n = Number(args[++i]);
       if (!Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write("ERROR [E_CLI] --scale: 1〜16 の整数を指定してください。\n  直し方: --scale 3\n");
+        process.stderr.write("ERROR [E_CLI] --scale: 1〜16 の整数を指定してください。\n  修正方法: --scale 3\n");
         return 1;
       }
       rpgScale = n;
@@ -1030,7 +1030,7 @@ export function cmdPack(args: string[]): number {
       if (!f || !(EXPORT_FORMATS as readonly string[]).includes(f)) {
         const cand = f ? suggest(f, EXPORT_FORMATS) : null;
         process.stderr.write(
-          `ERROR [E_CLI] --format: 未知の形式 "${f ?? ""}" です。\n  直し方: ${cand ? `--format ${cand}` : `使える形式: ${EXPORT_FORMATS.join(", ")}`}\n`,
+          `ERROR [E_CLI] --format: 未知の形式 "${f ?? ""}" です。\n  修正方法: ${cand ? `--format ${cand}` : `使える形式: ${EXPORT_FORMATS.join(", ")}`}\n`,
         );
         return 1;
       }
@@ -1045,7 +1045,7 @@ export function cmdPack(args: string[]): number {
     else if (a === "--codegen") {
       const cg = args[++i];
       if (!cg || !(CODEGEN_TARGETS as readonly string[]).includes(cg)) {
-        process.stderr.write('ERROR [E_CLI] --codegen: ts / gd / cs のいずれかを指定してください。\n  直し方: --codegen ts\n');
+        process.stderr.write('ERROR [E_CLI] --codegen: ts / gd / cs のいずれかを指定してください。\n  修正方法: --codegen ts\n');
         return 1;
       }
       codegen = cg as CodegenTarget;
@@ -1054,7 +1054,7 @@ export function cmdPack(args: string[]): number {
       const r = args[++i];
       if (!r || r.startsWith("-")) {
         process.stderr.write(
-          "ERROR [E_CLI] --report-dir: 確認シート・メタ JSON の分離出力先ディレクトリを指定してください。\n  直し方: --report-dir assets/pxgraph/reports\n",
+          "ERROR [E_CLI] --report-dir: 確認シート・メタ JSON の分離出力先ディレクトリを指定してください。\n  修正方法: --report-dir assets/pxgraph/reports\n",
         );
         return 1;
       }
@@ -1069,7 +1069,7 @@ export function cmdPack(args: string[]): number {
 
   if (inputs.length === 0 || !outDir) {
     process.stderr.write(
-      "ERROR [E_CLI] pack: 入力ファイル/フォルダと --out <dir> を指定してください。\n  直し方: pxgraph pack samples/ --out out/atlas --format texturepacker --dedupe\n",
+      "ERROR [E_CLI] pack: 入力ファイル/フォルダと --out <dir> を指定してください。\n  修正方法: pxgraph pack samples/ --out out/atlas --format texturepacker --dedupe\n",
     );
     return 1;
   }
@@ -1105,7 +1105,7 @@ export function cmdPack(args: string[]): number {
     process.stdout.write(`メタデータ: ${res.dataFile}\n所要時間: ${Date.now() - t0}ms\n`);
     return 0;
   } catch (err) {
-    process.stderr.write(`ERROR [E_PACK] pack: ${err instanceof Error ? err.message : String(err)}\n  直し方: 入力グラフとオプションを確認する。\n`);
+    process.stderr.write(`ERROR [E_PACK] pack: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 入力グラフとオプションを確認する。\n`);
     return 1;
   }
 }

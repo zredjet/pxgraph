@@ -7,7 +7,7 @@ export function formatIssue(issue: Issue): string {
   const loc = issue.path ? ` ${issue.path}` : "";
   const lines = [`${tag} [${issue.code}]${loc}: ${issue.message}`];
   if (issue.hint) {
-    lines.push(`  直し方: ${issue.hint}`);
+    lines.push(`  修正方法: ${issue.hint}`);
   }
   return lines.join("\n");
 }

@@ -567,7 +567,7 @@ export function App() {
                 <div style={{ marginTop: 4 }}>{issue.message}</div>
                 {issue.hint && (
                   <div className="px-caption" style={{ marginTop: 2 }}>
-                    直し方: {issue.hint}
+                    修正方法: {issue.hint}
                   </div>
                 )}
               </div>

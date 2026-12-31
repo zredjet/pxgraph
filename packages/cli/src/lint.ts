@@ -97,7 +97,7 @@ export function cmdLint(args: string[]): number {
     if (a === "--strict") strict = true;
     else if (a === "--json") asJson = true;
     else if (a.startsWith("-")) {
-      process.stderr.write(`ERROR [E_CLI] lint: 未知のオプション "${a}" です。\n  直し方: pxgraph lint <files|dirs...> [--strict] [--json]\n`);
+      process.stderr.write(`ERROR [E_CLI] lint: 未知のオプション "${a}" です。\n  修正方法: pxgraph lint <files|dirs...> [--strict] [--json]\n`);
       return 1;
     } else {
       inputs.push(a);
@@ -106,7 +106,7 @@ export function cmdLint(args: string[]): number {
 
   if (inputs.length === 0) {
     process.stderr.write(
-      "ERROR [E_CLI] lint: 解析するグラフファイルまたはフォルダを指定してください。\n  直し方: pxgraph lint examples/ [--strict] [--json]\n",
+      "ERROR [E_CLI] lint: 解析するグラフファイルまたはフォルダを指定してください。\n  修正方法: pxgraph lint examples/ [--strict] [--json]\n",
     );
     return 1;
   }
@@ -127,7 +127,7 @@ export function cmdLint(args: string[]): number {
         for (const iss of f.issues) {
           const tag = iss.severity === "error" ? "ERROR" : iss.severity === "warning" ? "WARN" : "INFO";
           process.stdout.write(`  ${tag} [${iss.code}] ${iss.path}: ${iss.message}\n`);
-          if (iss.hint) process.stdout.write(`    直し方: ${iss.hint}\n`);
+          if (iss.hint) process.stdout.write(`    修正方法: ${iss.hint}\n`);
         }
       }
       process.stdout.write(
@@ -137,7 +137,7 @@ export function cmdLint(args: string[]): number {
     return summary.ok ? 0 : 1;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_LINT] lint: ${err instanceof Error ? err.message : String(err)}\n  直し方: 指定パスに *.px.json が存在するか確認する。\n`,
+      `ERROR [E_LINT] lint: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 指定パスに *.px.json が存在するか確認する。\n`,
     );
     return 1;
   }

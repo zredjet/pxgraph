@@ -161,7 +161,7 @@ export function cmdExportRom(args: string[]): number {
     else if (a === "--dither") {
       const d = args[++i];
       if (d !== "bayer4" && d !== "threshold") {
-        process.stderr.write("ERROR [E_CLI] --dither: bayer4 または threshold を指定してください。\n  直し方: --dither bayer4\n");
+        process.stderr.write("ERROR [E_CLI] --dither: bayer4 または threshold を指定してください。\n  修正方法: --dither bayer4\n");
         return 1;
       }
       dither = d;
@@ -169,7 +169,7 @@ export function cmdExportRom(args: string[]): number {
     else if (!a.startsWith("-") && !input) input = a;
     else {
       process.stderr.write(
-        `ERROR [E_CLI] export-rom: 不明なオプション "${a}" です。\n  直し方: pxgraph export-rom <file> --target nes|gb|snes|gba|pico8|playdate|all [--out <dir>]\n`,
+        `ERROR [E_CLI] export-rom: 不明なオプション "${a}" です。\n  修正方法: pxgraph export-rom <file> --target nes|gb|snes|gba|pico8|playdate|all [--out <dir>]\n`,
       );
       return 1;
     }
@@ -177,7 +177,7 @@ export function cmdExportRom(args: string[]): number {
 
   if (!input) {
     process.stderr.write(
-      "ERROR [E_CLI] export-rom: 入力ファイル（*.px.json / *.scene.px.json / *.png）を指定してください。\n  直し方: pxgraph export-rom examples/hero-base.px.json --target snes --out out/rom\n",
+      "ERROR [E_CLI] export-rom: 入力ファイル（*.px.json / *.scene.px.json / *.png）を指定してください。\n  修正方法: pxgraph export-rom examples/hero-base.px.json --target snes --out out/rom\n",
     );
     return 1;
   }
@@ -189,7 +189,7 @@ export function cmdExportRom(args: string[]): number {
     for (const part of targetRaw.split(",").map((s) => s.trim()).filter(Boolean)) {
       if (!isRomTarget(part)) {
         process.stderr.write(
-          `ERROR [E_CLI] --target: 未対応のターゲット "${part}" です。\n  直し方: ${VALID_ROM_TARGETS.join(", ")} または all を指定する。\n`,
+          `ERROR [E_CLI] --target: 未対応のターゲット "${part}" です。\n  修正方法: ${VALID_ROM_TARGETS.join(", ")} または all を指定する。\n`,
         );
         return 1;
       }
@@ -199,7 +199,7 @@ export function cmdExportRom(args: string[]): number {
 
   const loaded = loadInputAsBuffer(input);
   if ("error" in loaded) {
-    process.stderr.write(`ERROR [E_IO] ${input}: ${loaded.error}\n  直し方: パスとファイル内容を確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] ${input}: ${loaded.error}\n  修正方法: パスとファイル内容を確認する。\n`);
     return 1;
   }
 

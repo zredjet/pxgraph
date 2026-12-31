@@ -316,7 +316,7 @@ export function cmdCiDiff(args: string[]): number {
     else if (!a.startsWith("-")) pos.push(a);
     else {
       process.stderr.write(
-        `ERROR [E_CLI] ci-diff: 不明なオプション "${a}" です。\n  直し方: pxgraph ci-diff <beforeDir> <afterDir> [--out <dir>] [--md <report.md>] [--strict]\n`,
+        `ERROR [E_CLI] ci-diff: 不明なオプション "${a}" です。\n  修正方法: pxgraph ci-diff <beforeDir> <afterDir> [--out <dir>] [--md <report.md>] [--strict]\n`,
       );
       return 1;
     }
@@ -325,7 +325,7 @@ export function cmdCiDiff(args: string[]): number {
   if (!baseRef && pos.length < 2) {
     process.stderr.write(
       "ERROR [E_CLI] ci-diff: 比較する 2 つのディレクトリ（<beforeDir> <afterDir>）、または --base <git-ref> を指定してください。\n" +
-        "  直し方: pxgraph ci-diff before/ after/ --out out/ci-diff --md out/ci-diff/pr-comment.md\n",
+        "  修正方法: pxgraph ci-diff before/ after/ --out out/ci-diff --md out/ci-diff/pr-comment.md\n",
     );
     return 1;
   }
@@ -349,7 +349,7 @@ export function cmdCiDiff(args: string[]): number {
         .filter((s) => isAssetGraphFile(basename(s)));
     } catch (err) {
       process.stderr.write(
-        `ERROR [E_GIT] ci-diff: git diff の実行に失敗しました（${err instanceof Error ? err.message : String(err)}）。\n  直し方: Git リポジトリ内で有効な --base ブランチ/コミットを指定するか、2 つのディレクトリ比較を使う。\n`,
+        `ERROR [E_GIT] ci-diff: git diff の実行に失敗しました（${err instanceof Error ? err.message : String(err)}）。\n  修正方法: Git リポジトリ内で有効な --base ブランチ/コミットを指定するか、2 つのディレクトリ比較を使う。\n`,
       );
       return 1;
     }

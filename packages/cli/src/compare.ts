@@ -426,13 +426,13 @@ export function cmdCompare(args: string[]): number {
     if (a === "--out") {
       outPath = args[++i] ?? "";
       if (!outPath) {
-        process.stderr.write("ERROR [E_CLI] --out: 出力 PNG パスを指定してください。\n  直し方: --out out/compare.png\n");
+        process.stderr.write("ERROR [E_CLI] --out: 出力 PNG パスを指定してください。\n  修正方法: --out out/compare.png\n");
         return 1;
       }
     } else if (a === "--mode") {
       const m = (args[++i] ?? "").trim().toLowerCase();
       if (m !== "peak" && m !== "strip") {
-        process.stderr.write(`ERROR [E_CLI] --mode: "${m}" は無効です（peak または strip）。\n  直し方: --mode peak または --mode strip を指定する。\n`);
+        process.stderr.write(`ERROR [E_CLI] --mode: "${m}" は無効です（peak または strip）。\n  修正方法: --mode peak または --mode strip を指定する。\n`);
         return 1;
       }
       mode = m;
@@ -445,21 +445,21 @@ export function cmdCompare(args: string[]): number {
     } else if (a === "--cols") {
       const n = Number(args[++i]);
       if (!Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write("ERROR [E_CLI] --cols: 1〜16 の整数で指定してください。\n  直し方: --cols 4\n");
+        process.stderr.write("ERROR [E_CLI] --cols: 1〜16 の整数で指定してください。\n  修正方法: --cols 4\n");
         return 1;
       }
       cols = n;
     } else if (a === "--scale") {
       const n = Number(args[++i]);
       if (!Number.isInteger(n) || n < 1 || n > 8) {
-        process.stderr.write("ERROR [E_CLI] --scale: 1〜8 の整数で指定してください。\n  直し方: --scale 4\n");
+        process.stderr.write("ERROR [E_CLI] --scale: 1〜8 の整数で指定してください。\n  修正方法: --scale 4\n");
         return 1;
       }
       scale = n;
     } else if (a === "--json") {
       asJson = true;
     } else if (a.startsWith("-")) {
-      process.stderr.write(`ERROR [E_CLI] compare: 未知のオプション "${a}" です。\n  直し方: pxgraph compare <files|dirs...> --out out/compare.png [--mode peak|strip] [--all-variants] [--all-looks] [--all-directions] [--cols N] [--scale N] [--json]\n`);
+      process.stderr.write(`ERROR [E_CLI] compare: 未知のオプション "${a}" です。\n  修正方法: pxgraph compare <files|dirs...> --out out/compare.png [--mode peak|strip] [--all-variants] [--all-looks] [--all-directions] [--cols N] [--scale N] [--json]\n`);
       return 1;
     } else {
       inputs.push(a);
@@ -468,7 +468,7 @@ export function cmdCompare(args: string[]): number {
 
   if (inputs.length === 0) {
     process.stderr.write(
-      "ERROR [E_CLI] compare: 比較するグラフファイルまたはフォルダを 1 つ以上指定してください。\n  直し方: pxgraph compare examples/sword.px.json examples/slime.px.json --out out/compare.png\n",
+      "ERROR [E_CLI] compare: 比較するグラフファイルまたはフォルダを 1 つ以上指定してください。\n  修正方法: pxgraph compare examples/sword.px.json examples/slime.px.json --out out/compare.png\n",
     );
     return 1;
   }
@@ -500,7 +500,7 @@ export function cmdCompare(args: string[]): number {
     return 0;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_COMPARE] compare: ${err instanceof Error ? err.message : String(err)}\n  直し方: 入力グラフと出力パスを確認して再実行する。\n`,
+      `ERROR [E_COMPARE] compare: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 入力グラフと出力パスを確認して再実行する。\n`,
     );
     return 1;
   }

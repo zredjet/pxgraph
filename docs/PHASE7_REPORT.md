@@ -25,7 +25,7 @@
    - `parallax: [{ "node": "<id>", "name"?: "...", "speed": 0.25 }, ...]` を検証（未知ノードは `E_PARALLAX`）し、`pxgraph render` で各層 PNG（`layers/00_*.png`）、`<name>.parallax.json`、および層一覧確認シート（`<name>.parallax.contact.png`）を同時出力。
 5. **CLI 時代別ルック＆`pxgraph preview` 強化**
    - `pxgraph render --style <file> --look <preset> --all-looks`（原画 / FC / GB / SNES / HD-2D の 5 時代比較シート生成）。
-   - [preview.ts](../packages/cli/src/preview.ts): 外部通信ゼロの単一 HTML 内に **リアルタイム 2D 法線ライト試し当て**（`2Dライト` トグル＋マウス追従／自動旋回トーチ光源のタンジェント法線＋Blinn-Phong ライティング）および **インタラクティブ パララックス実演タブ**（整数ドット拡大・速度スライダー・ドラッグカメラ・層別 ON/OFF）を追加。
+   - [preview.ts](../packages/cli/src/preview.ts): 外部通信ゼロの単一 HTML 内に **リアルタイム 2D 法線ライトのプレビュー**（`2Dライト` トグル＋マウス追従／自動旋回トーチ光源のタンジェント法線＋Blinn-Phong ライティング）および **インタラクティブ パララックス実演タブ**（整数ドット拡大・速度スライダー・ドラッグカメラ・層別 ON/OFF）を追加。
 
 ---
 

@@ -16,7 +16,7 @@ export default defineNode({
     source: p.enum({
       default: "leftTop",
       options: ["leftTop", "rightBottom"],
-      doc: "どちら側を反対側へ写すか。leftTop は左->右 / 上->下（diag は上側）、rightBottom は逆側",
+      doc: "どちら側を反対側へコピーするか。leftTop は左->右 / 上->下（diag は上側）、rightBottom は逆側",
     }),
     center: p.vec2({
       default: [-1, -1],

@@ -361,7 +361,7 @@ export function cmdClean(args: string[]): number {
     else if (a === "--no-palette") prunePalette = false;
     else if (a === "--json") asJson = true;
     else if (a.startsWith("-")) {
-      process.stderr.write(`ERROR [E_CLI] clean: 未知のオプション "${a}" です。\n  直し方: pxgraph clean <files|dirs...> [--write] [--no-layout] [--no-groups] [--no-palette] [--json]\n`);
+      process.stderr.write(`ERROR [E_CLI] clean: 未知のオプション "${a}" です。\n  修正方法: pxgraph clean <files|dirs...> [--write] [--no-layout] [--no-groups] [--no-palette] [--json]\n`);
       return 1;
     } else {
       inputs.push(a);
@@ -370,7 +370,7 @@ export function cmdClean(args: string[]): number {
 
   if (inputs.length === 0) {
     process.stderr.write(
-      "ERROR [E_CLI] clean: 掃除するグラフファイルまたはフォルダを指定してください。\n  直し方: pxgraph clean examples/ [--write]\n",
+      "ERROR [E_CLI] clean: 掃除するグラフファイルまたはフォルダを指定してください。\n  修正方法: pxgraph clean examples/ [--write]\n",
     );
     return 1;
   }
@@ -400,7 +400,7 @@ export function cmdClean(args: string[]): number {
     return summary.ok ? 0 : 1;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_CLEAN] clean: ${err instanceof Error ? err.message : String(err)}\n  直し方: 対象パスを確認して再実行する。\n`,
+      `ERROR [E_CLEAN] clean: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 対象パスを確認して再実行する。\n`,
     );
     return 1;
   }

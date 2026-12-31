@@ -1,6 +1,6 @@
 // `pxgraph editor` のローカルサーバー（SPEC 14.1）。
 //
-// 役目は 3 つ: グラフファイルを読んで渡す、書き戻す、外部で変わったら SSE で知らせる。
+// 役目は 3 つ: グラフファイルを読んで渡す、書き戻す、外部で変わったら SSE で通知する。
 // 127.0.0.1 でだけ待ち受け、Host / Origin と厳格な CSP で外部サイトからのアクセスを遮断する。
 
 import { createHash, randomBytes } from "node:crypto";
@@ -376,7 +376,7 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
     if (method === "GET" && FONT_FILE.test(url.pathname)) {
       const targetPath = bundleDir === null ? null : join(bundleDir, url.pathname.slice(1));
       if (targetPath === null || !existsSync(targetPath)) {
-        return json(response, 404, { error: "書体ファイルがありません。`pnpm build` を実行してください。" });
+        return json(response, 404, { error: "フォントファイルがありません。`pnpm build` を実行してください。" });
       }
       response.writeHead(200, {
         "Content-Type": "font/woff2",
@@ -1673,7 +1673,7 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
         return json(response, 413, { error: "グラフファイルが大きすぎます。" });
       }
       if (parseJson(payload.text).value === undefined) {
-        return json(response, 422, { error: "JSON として読めない中身は書き込めません。" });
+        return json(response, 422, { error: "JSON として読めない内容は書き込めません。" });
       }
 
       refresh();

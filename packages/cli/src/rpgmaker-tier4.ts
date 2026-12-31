@@ -1692,14 +1692,14 @@ export function cmdRpgMakerWeapons(args: string[]): number {
     if (a === "--out" || a === "-o") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  直し方: ${a} out/system\n`);
+        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  修正方法: ${a} out/system\n`);
         return 1;
       }
       outDir = v;
     } else if (a === "--name") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --name: 接頭辞を指定してください。\n  直し方: --name Weapons\n");
+        process.stderr.write("ERROR [E_CLI] --name: 接頭辞を指定してください。\n  修正方法: --name Weapons\n");
         return 1;
       }
       name = v;
@@ -1707,7 +1707,7 @@ export function cmdRpgMakerWeapons(args: string[]): number {
       const v = readNextOpt(args, ++i);
       const m = v ? /^(\d+)x(\d+)$/i.exec(v) : null;
       if (!m) {
-        process.stderr.write(`ERROR [E_CLI] --cell-size: "WxH" 形式で指定してください。\n  直し方: --cell-size ${RPGMAKER_WEAPON_CELL_W}x${RPGMAKER_WEAPON_CELL_H}\n`);
+        process.stderr.write(`ERROR [E_CLI] --cell-size: "WxH" 形式で指定してください。\n  修正方法: --cell-size ${RPGMAKER_WEAPON_CELL_W}x${RPGMAKER_WEAPON_CELL_H}\n`);
         return 1;
       }
       cellW = Number(m[1]);
@@ -1716,14 +1716,14 @@ export function cmdRpgMakerWeapons(args: string[]): number {
       const v = readNextOpt(args, ++i);
       const n = v ? Number(v) : NaN;
       if (!v || !Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write(`ERROR [E_CLI] --scale: 1〜16 の整数で指定してください。\n  直し方: --scale 3\n`);
+        process.stderr.write(`ERROR [E_CLI] --scale: 1〜16 の整数で指定してください。\n  修正方法: --scale 3\n`);
         return 1;
       }
       scale = n;
     } else if (a === "--align") {
       const v = readNextOpt(args, ++i);
       if (!v || !(VALID_ALIGNS as readonly string[]).includes(v)) {
-        process.stderr.write(`ERROR [E_CLI] --align: center / bottom-center / top-left を指定してください。\n  直し方: --align center\n`);
+        process.stderr.write(`ERROR [E_CLI] --align: center / bottom-center / top-left を指定してください。\n  修正方法: --align center\n`);
         return 1;
       }
       align = v as RpgMakerCellAlign;
@@ -1733,7 +1733,7 @@ export function cmdRpgMakerWeapons(args: string[]): number {
     else if (a === "--report-dir") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/weapons\n");
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  修正方法: --report-dir reports/weapons\n");
         return 1;
       }
       reportDir = v;
@@ -1742,13 +1742,13 @@ export function cmdRpgMakerWeapons(args: string[]): number {
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) files.push(a);
     else {
-      process.stderr.write(`ERROR [E_CLI] rpgmaker-weapons: 不明なオプション "${a}" です。\n  直し方: pxgraph --help で確認する。\n`);
+      process.stderr.write(`ERROR [E_CLI] rpgmaker-weapons: 不明なオプション "${a}" です。\n  修正方法: pxgraph --help で確認する。\n`);
       return 1;
     }
   }
 
   if (files.length === 0) {
-    process.stderr.write("ERROR [E_CLI] rpgmaker-weapons: 武器グラフを 1 つ以上指定してください。\n  直し方: pxgraph rpgmaker-weapons examples/sword.px.json --out out/system\n");
+    process.stderr.write("ERROR [E_CLI] rpgmaker-weapons: 武器グラフを 1 つ以上指定してください。\n  修正方法: pxgraph rpgmaker-weapons examples/sword.px.json --out out/system\n");
     return 1;
   }
 
@@ -1782,7 +1782,7 @@ export function cmdRpgMakerWeapons(args: string[]): number {
     }
     return 0;
   } catch (err) {
-    process.stderr.write(`ERROR [E_RPGMAKER] rpgmaker-weapons: ${err instanceof Error ? err.message : String(err)}\n  直し方: 入力ファイル・セルサイズ・倍率を確認する。\n`);
+    process.stderr.write(`ERROR [E_RPGMAKER] rpgmaker-weapons: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 入力ファイル・セルサイズ・倍率を確認する。\n`);
     return 1;
   }
 }
@@ -1809,14 +1809,14 @@ function cmdRpgMakerRowAnimCommon(kind: "states" | "balloon", args: string[]): n
     if (a === "--out" || a === "-o") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  直し方: ${a} out/system\n`);
+        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  修正方法: ${a} out/system\n`);
         return 1;
       }
       outDir = v;
     } else if (a === "--name") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] --name: ファイル名を指定してください。\n  直し方: --name ${name}\n`);
+        process.stderr.write(`ERROR [E_CLI] --name: ファイル名を指定してください。\n  修正方法: --name ${name}\n`);
         return 1;
       }
       name = v;
@@ -1825,7 +1825,7 @@ function cmdRpgMakerRowAnimCommon(kind: "states" | "balloon", args: string[]): n
       const n = v ? Number(v) : NaN;
       if (!v || !Number.isInteger(n) || n < 16 || n > 256) {
         const def = kind === "states" ? RPGMAKER_STATES_CELL_SIZE : RPGMAKER_BALLOON_CELL_SIZE;
-        process.stderr.write(`ERROR [E_CLI] --cell-size: 16〜256 の整数で指定してください。\n  直し方: --cell-size ${def}\n`);
+        process.stderr.write(`ERROR [E_CLI] --cell-size: 16〜256 の整数で指定してください。\n  修正方法: --cell-size ${def}\n`);
         return 1;
       }
       cellSize = n;
@@ -1833,7 +1833,7 @@ function cmdRpgMakerRowAnimCommon(kind: "states" | "balloon", args: string[]): n
       const v = readNextOpt(args, ++i);
       const n = v ? Number(v) : NaN;
       if (!v || !Number.isInteger(n) || n < 1 || n > 256) {
-        process.stderr.write(`ERROR [E_CLI] --rows: 1〜256 の整数で指定してください。\n  直し方: --rows 10\n`);
+        process.stderr.write(`ERROR [E_CLI] --rows: 1〜256 の整数で指定してください。\n  修正方法: --rows 10\n`);
         return 1;
       }
       minRows = n;
@@ -1841,21 +1841,21 @@ function cmdRpgMakerRowAnimCommon(kind: "states" | "balloon", args: string[]): n
       const v = readNextOpt(args, ++i);
       const n = v ? Number(v) : NaN;
       if (!v || !Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write(`ERROR [E_CLI] --scale: 1〜16 の整数で指定してください。\n  直し方: --scale 3\n`);
+        process.stderr.write(`ERROR [E_CLI] --scale: 1〜16 の整数で指定してください。\n  修正方法: --scale 3\n`);
         return 1;
       }
       scale = n;
     } else if (a === "--align") {
       const v = readNextOpt(args, ++i);
       if (!v || !(VALID_ALIGNS as readonly string[]).includes(v)) {
-        process.stderr.write(`ERROR [E_CLI] --align: center / bottom-center / top-left を指定してください。\n  直し方: --align center\n`);
+        process.stderr.write(`ERROR [E_CLI] --align: center / bottom-center / top-left を指定してください。\n  修正方法: --align center\n`);
         return 1;
       }
       align = v as RpgMakerCellAlign;
     } else if (a === "--base") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] --base: 既存 PNG パスを指定してください。\n  直し方: --base ref/${name}.png\n`);
+        process.stderr.write(`ERROR [E_CLI] --base: 既存 PNG パスを指定してください。\n  修正方法: --base ref/${name}.png\n`);
         return 1;
       }
       basePngPath = resolve(v);
@@ -1864,7 +1864,7 @@ function cmdRpgMakerRowAnimCommon(kind: "states" | "balloon", args: string[]): n
     else if (a === "--report-dir") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/${kind}\n`);
+        process.stderr.write(`ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  修正方法: --report-dir reports/${kind}\n`);
         return 1;
       }
       reportDir = v;
@@ -1873,13 +1873,13 @@ function cmdRpgMakerRowAnimCommon(kind: "states" | "balloon", args: string[]): n
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) files.push(a);
     else {
-      process.stderr.write(`ERROR [E_CLI] ${cmdName}: 不明なオプション "${a}" です。\n  直し方: pxgraph --help で確認する。\n`);
+      process.stderr.write(`ERROR [E_CLI] ${cmdName}: 不明なオプション "${a}" です。\n  修正方法: pxgraph --help で確認する。\n`);
       return 1;
     }
   }
 
   if (files.length === 0) {
-    process.stderr.write(`ERROR [E_CLI] ${cmdName}: 入力グラフを 1 つ以上指定してください。\n  直し方: pxgraph ${cmdName} examples/campfire-vfx.px.json --out out/system\n`);
+    process.stderr.write(`ERROR [E_CLI] ${cmdName}: 入力グラフを 1 つ以上指定してください。\n  修正方法: pxgraph ${cmdName} examples/campfire-vfx.px.json --out out/system\n`);
     return 1;
   }
 
@@ -1911,7 +1911,7 @@ function cmdRpgMakerRowAnimCommon(kind: "states" | "balloon", args: string[]): n
     }
     return 0;
   } catch (err) {
-    process.stderr.write(`ERROR [E_RPGMAKER] ${cmdName}: ${err instanceof Error ? err.message : String(err)}\n  直し方: 入力グラフ・セルサイズ・--base 画像の寸法と出力先を確認する。\n`);
+    process.stderr.write(`ERROR [E_RPGMAKER] ${cmdName}: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 入力グラフ・セルサイズ・--base 画像の寸法と出力先を確認する。\n`);
     return 1;
   }
 }
@@ -1949,21 +1949,21 @@ export function cmdRpgMakerEnemies(args: string[]): number {
     if (a === "--out" || a === "-o") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  直し方: ${a} out/enemies\n`);
+        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  修正方法: ${a} out/enemies\n`);
         return 1;
       }
       outDir = v;
     } else if (a === "--name") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --name: 確認シート名を指定してください。\n  直し方: --name Bosses\n");
+        process.stderr.write("ERROR [E_CLI] --name: 確認シート名を指定してください。\n  修正方法: --name Bosses\n");
         return 1;
       }
       name = v;
     } else if (a === "--view") {
       const v = readNextOpt(args, ++i);
       if (v !== "front" && v !== "sv") {
-        process.stderr.write(`ERROR [E_CLI] --view: front または sv を指定してください。\n  直し方: --view sv\n`);
+        process.stderr.write(`ERROR [E_CLI] --view: front または sv を指定してください。\n  修正方法: --view sv\n`);
         return 1;
       }
       view = v;
@@ -1971,7 +1971,7 @@ export function cmdRpgMakerEnemies(args: string[]): number {
       const v = readNextOpt(args, ++i);
       const n = v ? Number(v) : NaN;
       if (!v || !Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write("ERROR [E_CLI] --scale: 1〜16 の整数で指定してください。\n  直し方: --scale 3\n");
+        process.stderr.write("ERROR [E_CLI] --scale: 1〜16 の整数で指定してください。\n  修正方法: --scale 3\n");
         return 1;
       }
       scale = n;
@@ -1979,7 +1979,7 @@ export function cmdRpgMakerEnemies(args: string[]): number {
       const v = readNextOpt(args, ++i);
       const n = v ? Number(v) : NaN;
       if (!v || !Number.isInteger(n) || n < 16 || n > 1024) {
-        process.stderr.write("ERROR [E_CLI] --target-height: 16〜1024 の整数で指定してください。\n  直し方: --target-height 240\n");
+        process.stderr.write("ERROR [E_CLI] --target-height: 16〜1024 の整数で指定してください。\n  修正方法: --target-height 240\n");
         return 1;
       }
       targetHeight = n;
@@ -1987,7 +1987,7 @@ export function cmdRpgMakerEnemies(args: string[]): number {
       const v = readNextOpt(args, ++i);
       const n = v ? Number(v) : NaN;
       if (!v || !Number.isInteger(n) || n < 0 || n > 64) {
-        process.stderr.write("ERROR [E_CLI] --pad: 0〜64 の整数で指定してください。\n  直し方: --pad 4\n");
+        process.stderr.write("ERROR [E_CLI] --pad: 0〜64 の整数で指定してください。\n  修正方法: --pad 4\n");
         return 1;
       }
       padPx = n;
@@ -2000,7 +2000,7 @@ export function cmdRpgMakerEnemies(args: string[]): number {
       const v = readNextOpt(args, ++i);
       const m = v ? /^(\d+)x(\d+)$/i.exec(v) : null;
       if (!m) {
-        process.stderr.write('ERROR [E_CLI] --screen-size: "WxH" 形式で指定してください。\n  直し方: --screen-size 1280x720\n');
+        process.stderr.write('ERROR [E_CLI] --screen-size: "WxH" 形式で指定してください。\n  修正方法: --screen-size 1280x720\n');
         return 1;
       }
       screenWidth = Number(m[1]);
@@ -2008,7 +2008,7 @@ export function cmdRpgMakerEnemies(args: string[]): number {
     } else if (a === "--report-dir") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/enemies\n");
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  修正方法: --report-dir reports/enemies\n");
         return 1;
       }
       reportDir = v;
@@ -2017,13 +2017,13 @@ export function cmdRpgMakerEnemies(args: string[]): number {
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) files.push(a);
     else {
-      process.stderr.write(`ERROR [E_CLI] rpgmaker-enemies: 不明なオプション "${a}" です。\n  直し方: pxgraph --help で確認する。\n`);
+      process.stderr.write(`ERROR [E_CLI] rpgmaker-enemies: 不明なオプション "${a}" です。\n  修正方法: pxgraph --help で確認する。\n`);
       return 1;
     }
   }
 
   if (files.length === 0) {
-    process.stderr.write("ERROR [E_CLI] rpgmaker-enemies: 敵キャラグラフを 1 つ以上指定してください。\n  直し方: pxgraph rpgmaker-enemies examples/slime.px.json examples/wyvern-boss.px.json --out out/enemies\n");
+    process.stderr.write("ERROR [E_CLI] rpgmaker-enemies: 敵キャラグラフを 1 つ以上指定してください。\n  修正方法: pxgraph rpgmaker-enemies examples/slime.px.json examples/wyvern-boss.px.json --out out/enemies\n");
     return 1;
   }
 
@@ -2061,7 +2061,7 @@ export function cmdRpgMakerEnemies(args: string[]): number {
     }
     return 0;
   } catch (err) {
-    process.stderr.write(`ERROR [E_RPGMAKER] rpgmaker-enemies: ${err instanceof Error ? err.message : String(err)}\n  直し方: 入力ファイル・倍率・余白を確認する。\n`);
+    process.stderr.write(`ERROR [E_RPGMAKER] rpgmaker-enemies: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 入力ファイル・倍率・余白を確認する。\n`);
     return 1;
   }
 }
@@ -2093,21 +2093,21 @@ export function cmdRpgMakerBattleback(args: string[]): number {
     if (a === "--out" || a === "-o") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  直し方: ${a} out/battlebacks1\n`);
+        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  修正方法: ${a} out/battlebacks1\n`);
         return 1;
       }
       outDir = v;
     } else if (a === "--name") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --name: 出力ファイル名を指定してください。\n  直し方: --name GrassField\n");
+        process.stderr.write("ERROR [E_CLI] --name: 出力ファイル名を指定してください。\n  修正方法: --name GrassField\n");
         return 1;
       }
       name = v;
     } else if (a === "--layer") {
       const v = readNextOpt(args, ++i);
       if (v !== "1" && v !== "2") {
-        process.stderr.write("ERROR [E_CLI] --layer: 1（床 battlebacks1）または 2（壁/遠景 battlebacks2）を指定してください。\n  直し方: --layer 1\n");
+        process.stderr.write("ERROR [E_CLI] --layer: 1（床 battlebacks1）または 2（壁/遠景 battlebacks2）を指定してください。\n  修正方法: --layer 1\n");
         return 1;
       }
       layer = v === "2" ? 2 : 1;
@@ -2115,7 +2115,7 @@ export function cmdRpgMakerBattleback(args: string[]): number {
       const v = readNextOpt(args, ++i);
       const m = v ? /^(\d+)x(\d+)$/i.exec(v) : null;
       if (!m) {
-        process.stderr.write(`ERROR [E_CLI] --size: "WxH" 形式で指定してください。\n  直し方: --size ${RPGMAKER_BATTLEBACK_DEFAULT_W}x${RPGMAKER_BATTLEBACK_DEFAULT_H}\n`);
+        process.stderr.write(`ERROR [E_CLI] --size: "WxH" 形式で指定してください。\n  修正方法: --size ${RPGMAKER_BATTLEBACK_DEFAULT_W}x${RPGMAKER_BATTLEBACK_DEFAULT_H}\n`);
         return 1;
       }
       width = Number(m[1]);
@@ -2124,35 +2124,35 @@ export function cmdRpgMakerBattleback(args: string[]): number {
       const v = readNextOpt(args, ++i);
       const n = v ? Number(v) : NaN;
       if (!v || !Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write("ERROR [E_CLI] --scale: 1〜16 の整数で指定してください。\n  直し方: --scale 4\n");
+        process.stderr.write("ERROR [E_CLI] --scale: 1〜16 の整数で指定してください。\n  修正方法: --scale 4\n");
         return 1;
       }
       scale = n;
     } else if (a === "--fit") {
       const v = readNextOpt(args, ++i);
       if (!v || !(VALID_BATTLEBACK_FITS as readonly string[]).includes(v)) {
-        process.stderr.write("ERROR [E_CLI] --fit: cover / contain / tile のいずれかを指定してください。\n  直し方: --fit cover\n");
+        process.stderr.write("ERROR [E_CLI] --fit: cover / contain / tile のいずれかを指定してください。\n  修正方法: --fit cover\n");
         return 1;
       }
       fit = v as RpgMakerBattlebackFit;
     } else if (a === "--bg") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --bg: HEX 色を指定してください。\n  直し方: --bg #121626\n");
+        process.stderr.write("ERROR [E_CLI] --bg: HEX 色を指定してください。\n  修正方法: --bg #121626\n");
         return 1;
       }
       bgColor = v;
     } else if (a === "--clip") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --clip: クリップ名を指定してください。\n  直し方: --clip idle\n");
+        process.stderr.write("ERROR [E_CLI] --clip: クリップ名を指定してください。\n  修正方法: --clip idle\n");
         return 1;
       }
       clip = v;
     } else if (a === "--variant") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --variant: バリアント名を指定してください。\n  直し方: --variant night\n");
+        process.stderr.write("ERROR [E_CLI] --variant: バリアント名を指定してください。\n  修正方法: --variant night\n");
         return 1;
       }
       variant = v;
@@ -2160,14 +2160,14 @@ export function cmdRpgMakerBattleback(args: string[]): number {
       const v = readNextOpt(args, ++i);
       const n = v ? Number(v) : NaN;
       if (!v || !Number.isInteger(n) || n < 0) {
-        process.stderr.write("ERROR [E_CLI] --frame: 0 以上の整数で指定してください。\n  直し方: --frame 0\n");
+        process.stderr.write("ERROR [E_CLI] --frame: 0 以上の整数で指定してください。\n  修正方法: --frame 0\n");
         return 1;
       }
       frame = n;
     } else if (a === "--preset") {
       const v = readNextOpt(args, ++i);
       if (!v || !isSceneLightingPreset(v)) {
-        process.stderr.write(`ERROR [E_CLI] --preset: ${VALID_LIGHTING_PRESETS.join(" / ")} のいずれかを指定してください。\n  直し方: --preset twilight\n`);
+        process.stderr.write(`ERROR [E_CLI] --preset: ${VALID_LIGHTING_PRESETS.join(" / ")} のいずれかを指定してください。\n  修正方法: --preset twilight\n`);
         return 1;
       }
       scenePreset = v;
@@ -2176,7 +2176,7 @@ export function cmdRpgMakerBattleback(args: string[]): number {
       const v = readNextOpt(args, ++i);
       const m = v ? /^(\d+)x(\d+)$/i.exec(v) : null;
       if (!m) {
-        process.stderr.write('ERROR [E_CLI] --screen-size: "WxH" 形式で指定してください。\n  直し方: --screen-size 1280x720\n');
+        process.stderr.write('ERROR [E_CLI] --screen-size: "WxH" 形式で指定してください。\n  修正方法: --screen-size 1280x720\n');
         return 1;
       }
       screenWidth = Number(m[1]);
@@ -2184,7 +2184,7 @@ export function cmdRpgMakerBattleback(args: string[]): number {
     } else if (a === "--report-dir") {
       const v = readNextOpt(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/battlebacks\n");
+        process.stderr.write("ERROR [E_CLI] --report-dir: 分離出力先ディレクトリを指定してください。\n  修正方法: --report-dir reports/battlebacks\n");
         return 1;
       }
       reportDir = v;
@@ -2193,18 +2193,18 @@ export function cmdRpgMakerBattleback(args: string[]): number {
     else if (a === "--json") asJson = true;
     else if (!a.startsWith("-")) {
       if (inputFile) {
-        process.stderr.write("ERROR [E_CLI] rpgmaker-battleback: 入力ファイルは 1 つだけ指定してください。\n  直し方: pxgraph rpgmaker-battleback <file.px.json|scene.px.json> --out out/battlebacks1\n");
+        process.stderr.write("ERROR [E_CLI] rpgmaker-battleback: 入力ファイルは 1 つだけ指定してください。\n  修正方法: pxgraph rpgmaker-battleback <file.px.json|scene.px.json> --out out/battlebacks1\n");
         return 1;
       }
       inputFile = a;
     } else {
-      process.stderr.write(`ERROR [E_CLI] rpgmaker-battleback: 不明なオプション "${a}" です。\n  直し方: pxgraph --help で確認する。\n`);
+      process.stderr.write(`ERROR [E_CLI] rpgmaker-battleback: 不明なオプション "${a}" です。\n  修正方法: pxgraph --help で確認する。\n`);
       return 1;
     }
   }
 
   if (!inputFile) {
-    process.stderr.write("ERROR [E_CLI] rpgmaker-battleback: 入力グラフ（*.px.json または *.scene.px.json）を指定してください。\n  直し方: pxgraph rpgmaker-battleback examples/scenes/aurora-sky-sanctum.scene.px.json --layer 2 --out out/battlebacks2\n");
+    process.stderr.write("ERROR [E_CLI] rpgmaker-battleback: 入力グラフ（*.px.json または *.scene.px.json）を指定してください。\n  修正方法: pxgraph rpgmaker-battleback examples/scenes/aurora-sky-sanctum.scene.px.json --layer 2 --out out/battlebacks2\n");
     return 1;
   }
 
@@ -2242,7 +2242,7 @@ export function cmdRpgMakerBattleback(args: string[]): number {
     }
     return 0;
   } catch (err) {
-    process.stderr.write(`ERROR [E_RPGMAKER] rpgmaker-battleback: ${err instanceof Error ? err.message : String(err)}\n  直し方: 入力ファイル・サイズ・フィット方式を確認する。\n`);
+    process.stderr.write(`ERROR [E_RPGMAKER] rpgmaker-battleback: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 入力ファイル・サイズ・フィット方式を確認する。\n`);
     return 1;
   }
 }

@@ -181,7 +181,7 @@ export function listFontChars(font: TextFont): string[] {
   return out;
 }
 
-// 8x8 ボールドフォントは 5x7 大文字を太字＋幅拡張で生成（完全決定的・高視認性アーケード書体）
+// 8x8 ボールドフォントは 5x7 大文字を太字＋幅拡張で生成（完全決定的・高視認性アーケードフォント）
 // jp7 は 7x7 日本語かな（ひらがな・カタカナ・濁音/半濁音）・RPG アイコン + 5x7 英数字を混在描画できる
 export function getFontGlyph(font: TextFont, ch: string): { rows: readonly string[]; w: number; h: number } {
   return getGlyph(font, ch);

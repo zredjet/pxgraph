@@ -471,7 +471,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
     allowSemiAlpha: false,
   };
   if (rootVal.canvas === undefined) {
-    error("E_SCHEMA", "canvas", '必須キー "canvas" がありません。', '"canvas": { "size": [16, 16] } を足す。');
+    error("E_SCHEMA", "canvas", '必須キー "canvas" がありません。', '"canvas": { "size": [16, 16] } を追加する。');
   } else if (!isObj(rootVal.canvas)) {
     error("E_CANVAS", "canvas", '"canvas" はオブジェクトで書きます。', '"canvas": { "size": [16, 16] } のように書く。');
   } else {
@@ -1416,7 +1416,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
 
   // nodes 検証
   if (rootVal.nodes === undefined) {
-    error("E_SCHEMA", "nodes", '必須キー "nodes" がありません。', '"nodes": { ... } を足す。');
+    error("E_SCHEMA", "nodes", '必須キー "nodes" がありません。', '"nodes": { ... } を追加する。');
     return { issues };
   }
   if (!isObj(rootVal.nodes)) {
@@ -1625,7 +1625,7 @@ export function compileGraphValue(rootVal: JsonValue, existingIssues: Issue[] = 
   }
 
   if (outputNodes.length === 0) {
-    error("E_OUTPUT", "nodes", "出力ノード（output.sheet / output.gif / output.sequence）がありません。", '"out": { "type": "output.sheet", "in": "<最終ノード ID>" } を足す。');
+    error("E_OUTPUT", "nodes", "出力ノード（output.sheet / output.gif / output.sequence）がありません。", '"out": { "type": "output.sheet", "in": "<最終ノード ID>" } を追加する。');
   } else if (outputNodes.length > 1) {
     // 全出力ノードが同じ入力ノードを参照することを推奨・確認
     const firstIn = compiledNodes.get(outputNodes[0]!)?.inputs.get("in");

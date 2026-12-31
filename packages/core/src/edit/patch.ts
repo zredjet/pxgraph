@@ -89,9 +89,9 @@ export function renameKey(text: string, member: CstMember, key: string): string 
 }
 
 export interface InsertOptions {
-  /** 足す位置（0 で先頭）。省略すると末尾。 */
+  /** 追加する位置（0 で先頭）。省略すると末尾。 */
   index?: number;
-  /** 空のオブジェクトに足すとき、要素ごとに改行する書き方にする。 */
+  /** 空のオブジェクトに追加するとき、要素ごとに改行する書き方にする。 */
   multiline?: boolean;
 }
 
@@ -130,7 +130,7 @@ function insertEntry(
   return splice(text, next.keyStart, next.keyStart, `${entry(indentAt(text, next.keyStart))}, `);
 }
 
-/** オブジェクトに要素を足す。 */
+/** オブジェクトに要素を追加する。 */
 export function insertMember(
   text: string,
   object: CstObject,
@@ -170,7 +170,7 @@ export function lineIndent(text: string, pos: number): string {
   return indentAt(text, pos);
 }
 
-/** 配列の末尾に要素を足す。すでにある要素の書き方は変えない。 */
+/** 配列の末尾に要素を追加する。すでにある要素の書き方は変えない。 */
 export function appendItem(text: string, array: CstArray, value: JsonValue): string {
   const last = array.items[array.items.length - 1];
   if (!last) return splice(text, array.start, array.end, `[${formatValue(value)}]`);
@@ -180,7 +180,7 @@ export function appendItem(text: string, array: CstArray, value: JsonValue): str
   return splice(text, last.end, last.end, `${separator}${formatValue(value)}`);
 }
 
-/** 配列の指定位置に要素を足す。 */
+/** 配列の指定位置に要素を追加する。 */
 export function insertItem(text: string, array: CstArray, index: number, value: JsonValue): string {
   const count = array.items.length;
   if (count === 0 || index >= count) return appendItem(text, array, value);

@@ -739,7 +739,7 @@ describe("Phase 30 CLI: RPG Maker MZ 48px Tilesets (A1..A5, B..E), wall16 & buil
     );
     expect(badRenderRes.status).toBe(1);
     expect(badRenderRes.stderr).toContain("ERROR [E_RPGMAKER]");
-    expect(badRenderRes.stderr).toContain("直し方:");
+    expect(badRenderRes.stderr).toContain("修正方法:");
     expect(badRenderRes.stderr).not.toContain("at convertToRpg");
 
     // F14: CLI・設定の厳格バリデーションと splitPairSpec（Windows ドライブ文字含む）

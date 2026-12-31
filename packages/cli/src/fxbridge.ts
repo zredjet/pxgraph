@@ -777,7 +777,7 @@ export function convertFxToPxGraph(inputPath: string, opts: ImportFxOptions = {}
       };
     }
 
-    // シート PNG が無い場合は fx.json のメタデータ＆カラートークンから pxgraph ネイティブ VFX ひな形を生成
+    // シート PNG が無い場合は fx.json のメタデータ＆カラートークンから pxgraph ネイティブ VFX テンプレートを生成
     const spec = fxSpec!;
     const [targetW, targetH] = opts.size ?? [32, 32];
     const outFrames = opts.frames ?? Math.min(spec.frames, 8);
@@ -1013,7 +1013,7 @@ export function cmdImportFx(args: string[]): number {
       const raw = args[++i] ?? "";
       const m = raw.match(/^(\d+)x(\d+)$/i);
       if (!m) {
-        process.stderr.write("ERROR [E_CLI] --size: WxH 形式で指定してください。\n  直し方: --size 32x32\n");
+        process.stderr.write("ERROR [E_CLI] --size: WxH 形式で指定してください。\n  修正方法: --size 32x32\n");
         return 1;
       }
       size = [Math.max(4, Number(m[1])), Math.max(4, Number(m[2]))];
@@ -1025,7 +1025,7 @@ export function cmdImportFx(args: string[]): number {
     else if (a === "--dither") {
       const d = args[++i];
       if (d !== "bayer4" && d !== "bayer2" && d !== "none") {
-        process.stderr.write("ERROR [E_CLI] --dither: bayer4 / bayer2 / none のいずれかを指定してください。\n  直し方: --dither bayer4\n");
+        process.stderr.write("ERROR [E_CLI] --dither: bayer4 / bayer2 / none のいずれかを指定してください。\n  修正方法: --dither bayer4\n");
         return 1;
       }
       dither = d;
@@ -1035,19 +1035,19 @@ export function cmdImportFx(args: string[]): number {
     else if (a === "--emissive") emissive = true;
     else if (!a.startsWith("-") && !input) input = a;
     else {
-      process.stderr.write(`ERROR [E_CLI] import-fx: 不明な引数 "${a}" です。\n  直し方: pxgraph import-fx <file.fx.json> --out out/vfx.px.json\n`);
+      process.stderr.write(`ERROR [E_CLI] import-fx: 不明な引数 "${a}" です。\n  修正方法: pxgraph import-fx <file.fx.json> --out out/vfx.px.json\n`);
       return 1;
     }
   }
 
   if (!input) {
     process.stderr.write(
-      "ERROR [E_CLI] import-fx: fxgraph の *.fx.json またはシート PNG を指定してください。\n  直し方: pxgraph import-fx ../fxgraph/examples/slash.fx.json --size 32x32 --out out/slash.px.json\n",
+      "ERROR [E_CLI] import-fx: fxgraph の *.fx.json またはシート PNG を指定してください。\n  修正方法: pxgraph import-fx ../fxgraph/examples/slash.fx.json --size 32x32 --out out/slash.px.json\n",
     );
     return 1;
   }
   if (!existsSync(input)) {
-    process.stderr.write(`ERROR [E_IO] import-fx: 入力ファイル "${input}" が見つかりません。\n  直し方: パスを確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] import-fx: 入力ファイル "${input}" が見つかりません。\n  修正方法: パスを確認する。\n`);
     return 1;
   }
 
@@ -1090,7 +1090,7 @@ export function cmdImportFx(args: string[]): number {
     return 0;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_FXBRIDGE] import-fx: ${err instanceof Error ? err.message : String(err)}\n  直し方: 有効な *.fx.json または PNG シートを指定する。\n`,
+      `ERROR [E_FXBRIDGE] import-fx: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 有効な *.fx.json または PNG シートを指定する。\n`,
     );
     return 1;
   }
@@ -1115,31 +1115,31 @@ export function cmdSyncTokens(args: string[]): number {
       for (const pair of raw.split(",").map((s) => s.trim()).filter(Boolean)) {
         const eq = pair.indexOf("=");
         if (eq <= 0) {
-          process.stderr.write(`ERROR [E_CLI] --map: param=token 形式で指定してください（"${pair}"）。\n  直し方: --map fireColor=glow[1],coreColor=glow[2]\n`);
+          process.stderr.write(`ERROR [E_CLI] --map: param=token 形式で指定してください（"${pair}"）。\n  修正方法: --map fireColor=glow[1],coreColor=glow[2]\n`);
           return 1;
         }
         explicitMap.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
       }
     } else if (!a.startsWith("-") && !styleFile) styleFile = a;
     else {
-      process.stderr.write(`ERROR [E_CLI] sync-tokens: 不明な引数 "${a}" です。\n  直し方: pxgraph sync-tokens examples/pxgraph.style.json --export out/tokens.json\n`);
+      process.stderr.write(`ERROR [E_CLI] sync-tokens: 不明な引数 "${a}" です。\n  修正方法: pxgraph sync-tokens examples/pxgraph.style.json --export out/tokens.json\n`);
       return 1;
     }
   }
 
   if (!styleFile) {
     process.stderr.write(
-      "ERROR [E_CLI] sync-tokens: pxgraph.style.json を指定してください。\n  直し方: pxgraph sync-tokens examples/pxgraph.style.json --to-fx target.fx.json --write\n",
+      "ERROR [E_CLI] sync-tokens: pxgraph.style.json を指定してください。\n  修正方法: pxgraph sync-tokens examples/pxgraph.style.json --to-fx target.fx.json --write\n",
     );
     return 1;
   }
   if (!existsSync(styleFile)) {
-    process.stderr.write(`ERROR [E_IO] sync-tokens: スタイルファイル "${styleFile}" が見つかりません。\n  直し方: パスを確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] sync-tokens: スタイルファイル "${styleFile}" が見つかりません。\n  修正方法: パスを確認する。\n`);
     return 1;
   }
   if (!exportOut && !toFx && !fromFx) {
     process.stderr.write(
-      "ERROR [E_CLI] sync-tokens: --export / --to-fx / --from-fx のいずれかを指定してください。\n  直し方: --export out/color-tokens.json または --to-fx effect.fx.json\n",
+      "ERROR [E_CLI] sync-tokens: --export / --to-fx / --from-fx のいずれかを指定してください。\n  修正方法: --export out/color-tokens.json または --to-fx effect.fx.json\n",
     );
     return 1;
   }
@@ -1172,7 +1172,7 @@ export function cmdSyncTokens(args: string[]): number {
 
     if (toFx) {
       if (!existsSync(toFx)) {
-        process.stderr.write(`ERROR [E_IO] sync-tokens: 同期先 "${toFx}" が見つかりません。\n  直し方: 有効な *.fx.json パスを指定する。\n`);
+        process.stderr.write(`ERROR [E_IO] sync-tokens: 同期先 "${toFx}" が見つかりません。\n  修正方法: 有効な *.fx.json パスを指定する。\n`);
         return 1;
       }
       const res = syncStyleTokensToFx(styleFile, readFileSync(toFx, "utf8"), explicitMap);
@@ -1193,7 +1193,7 @@ export function cmdSyncTokens(args: string[]): number {
 
     if (fromFx) {
       if (!existsSync(fromFx)) {
-        process.stderr.write(`ERROR [E_IO] sync-tokens: 同期元 "${fromFx}" が見つかりません。\n  直し方: 有効な *.fx.json パスを指定する。\n`);
+        process.stderr.write(`ERROR [E_IO] sync-tokens: 同期元 "${fromFx}" が見つかりません。\n  修正方法: 有効な *.fx.json パスを指定する。\n`);
         return 1;
       }
       const res = syncFxTokensToStyle(readFileSync(styleFile, "utf8"), readFileSync(fromFx, "utf8"));
@@ -1215,7 +1215,7 @@ export function cmdSyncTokens(args: string[]): number {
     return 0;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_FXBRIDGE] sync-tokens: ${err instanceof Error ? err.message : String(err)}\n  直し方: スタイル JSON と fx.json の内容を確認する。\n`,
+      `ERROR [E_FXBRIDGE] sync-tokens: ${err instanceof Error ? err.message : String(err)}\n  修正方法: スタイル JSON と fx.json の内容を確認する。\n`,
     );
     return 1;
   }

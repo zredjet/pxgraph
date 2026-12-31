@@ -9,13 +9,13 @@
 | 1 コアと CLI | ノード約 35 種、式・色式、画像加工、スキル一式 | GUI なしで AI がレシピにない題材 3 種を納品できる |
 | 2 エディタ | GUI エディタ（CST 書き戻し・軽量 1px タッチアップ） | AI が作った素材を人間が GUI で開いて調整・1px 補正でき、無関係な差分が出ない |
 | 3 表現力・量産 | 部品（`parts`）、マルチクリップ、オートタイル/9-slice、品質採点 | 複数クリップを持つキャラ、オートタイルセット、バリアントが作れ、決定性テストが通る |
-| 4 ゲーム連携 | Godot 4 / Phaser / PixiJS / Aseprite 出力、`--watch`、`pack`、プリセット集 | ゲーム開発の中で「頼む、出る、直す、反映される」が一続きで回る |
+| 4 ゲーム連携 | Godot 4 / Phaser / PixiJS / Aseprite 出力、`--watch`、`pack`、プリセット集 | ゲーム開発の中で「依頼する、出る、直す、反映される」が一続きで回る |
 
 ---
 
 ## Phase 0 検証
 
-最大のリスクは「この方式（ノードグラフ＋パレット＋局所グリッド/パッチ）で、AI が説明なしで分かる見栄えのするドット絵を自力で直せるか」。GUI を作る前に確かめる。
+最大のリスクは「この方式（ノードグラフ＋パレット＋局所グリッド/パッチ）で、AI が説明なしで分かる見栄えのするドット絵を自力で直せるか」。GUI を作る前に確認する。
 
 ### 作業
 
@@ -42,7 +42,7 @@
    - それぞれ何回で止めたか、最終の確認シートのパス
    - 今のノードでは表現しにくかったこと、欲しかったノードやパラメータ
    - 確認シート（1x / 拡大 / グリッド / シルエット / 3×3 タイル）、統計、警告のうち、修正判断に役立ったものと役立たなかったもの
-   - 検証エラーの直し方（hint）だけで直せたか
+   - 検証エラーの修正方法（hint）だけで直せたか
    - `render` 1 回の所要時間
 5. 人間に報告し、判定を待つ。Phase 1 には進まない。
 
@@ -60,7 +60,7 @@
 |---|---|
 | 語彙が足りない | 足りないノード・プロファイルを Phase 1 の先頭に入れる |
 | 見えていない（確認シートから問題を読み取れない） | 倍率、座標グリッド、シルエット、3×3 タイル、警告基準を見直す |
-| 形式が書きにくい（同じ間違いを繰り返す） | グラフ形式やエラー・直し方を見直す。設計の柱に関わる変更は人間へ確認する |
+| 形式が書きにくい（同じ間違いを繰り返す） | グラフ形式やエラー・修正方法を見直す。設計の柱に関わる変更は人間へ確認する |
 
 ---
 
@@ -68,7 +68,7 @@
 
 - Phase 0 の報告で挙がったノード・機能を最優先で追加する。
 - 語彙拡充（計 30〜35 種目安）: `draw.bezier`、`draw.capsule`、`draw.floodFill`、`pattern.checker`、`pattern.wood`、`pattern.foliage`、`xform.rotsprite`、`xform.squash`、`pixel.dither`、`pixel.aa`、`pixel.inline`、`pixel.cleanup`、`pixel.dropShadow`、`pixel.paletteSwap`、`image.load`、`output.gif`、`output.sequence`、`output.apng`。
-- `pxgraph new`（`item` / `char` / `tile` / `sprite` ひな形）、`pxgraph set`、`pxgraph diff`、`pxgraph info`。
+- `pxgraph new`（`item` / `char` / `tile` / `sprite` テンプレート）、`pxgraph set`、`pxgraph diff`、`pxgraph info`。
 - スキル一式（`skills/pxgraph/`：`SKILL.md`、`format.md`、`recipes/*.px.json`）。
 - `docs/NODES.md` の自動生成。
 
@@ -162,7 +162,7 @@
 
 - 崖付き・2 地形ブレンドオートタイル（`pattern.autotile` 強化）、2:1 アイソメトリック（`draw.isoBox` / `pattern.isoTile`）、視差スクロール多層背景（トップレベル `parallax`）、ピクセルタイポグラフィ（`draw.text`）。
 - プロジェクト共通スタイル（`pxgraph.style.json` / トップレベル `style`）＆時代別ルック変換（`pixel.look` / `--look fc|gb|snes|hd2d|pico8|sweetie16` / `--all-looks`）。
-- `pxgraph preview` でのリアルタイム 2D 法線ライト試し当て＆パララックス背景実演。
+- `pxgraph preview` でのリアルタイム 2D 法線ライトのプレビュー＆パララックス背景実演。
 
 ### 完了条件
 
@@ -286,7 +286,7 @@
 
 - **時間軸＆職人品質批評エンジン v3（`pxgraph critique` / `score --critique` / MCP `px_critique`）**: 剛体並進補償付き孤立 1px ピクセルクロール／ちらつき検出（座標 `(frame, x, y)` 特定）、体積保存・重心モーションアーク＆接地安定性解析、1x 実寸視認性（4 背景チップ＋シルエット/明度対比）、OKLCH ランプ単調性・最小 ΔE・色相シフト診断、および視覚診断シート PNG（`*.critique.contact.png`）出力。
 - **構造化リバースエンジニアリング（`pxgraph decompose <png>` / MCP `px_decompose`）**: 既存ドット絵 PNG から半透明落ち影（`pixel.dropShadow`）・均一 1px 暗輪郭（`pixel.outline mode:"solid"`）・OKLCH 知覚クラスタリング（`oklchRamp($colorN, ...)`）・幾何プリミティブ当てはめ（`draw.ellipse` / `draw.rect`＋`pixel.shade`）・有機細部グリッド（`@rampN[i]` 参照）を自動分解し、元画 vs 再現 vs `--set color0=...` ライブ色替えの 3 面比較シート（`*.decompose.contact.png`）でパラメトリック編集性を視覚実証。
-- **ピクセルフォント＆多言語 UI パイプライン（`pxgraph font` / `locales` / `--locale` / `--all-locales` / `@pxgraph/runtime` `PxBitmapFont`）**: 内蔵 4 書体（`3x5` / `5x7` / `8x8` / `jp7` 日本語かな＋濁音/半濁音＋RPG アイコン 259 文字）から BMFont（`.fnt`）・Godot 4（`.fnt.import`）・Unity（`.png.meta` 決定的 GUID）・Web JSON（`*.font.json`）＋標本シート（`*.font.contact.png`）を 0 バイト決定的に書き出し。`@pxgraph/runtime` `PxBitmapFont` によるブラウザ実機描画（日本語・RPG アイコン・タイプライター送り・色ティント）と、`locales` / `@i18n.*` / `{{i18n.*}}` による多言語 RPG UI 量産（`examples/rpg-dialogue-i18n.px.json` 100/100 S・`--all-locales` 比較シート）を完備。
+- **ピクセルフォント＆多言語 UI パイプライン（`pxgraph font` / `locales` / `--locale` / `--all-locales` / `@pxgraph/runtime` `PxBitmapFont`）**: 内蔵 4 フォント（`3x5` / `5x7` / `8x8` / `jp7` 日本語かな＋濁音/半濁音＋RPG アイコン 259 文字）から BMFont（`.fnt`）・Godot 4（`.fnt.import`）・Unity（`.png.meta` 決定的 GUID）・Web JSON（`*.font.json`）＋標本シート（`*.font.contact.png`）を 0 バイト決定的に書き出し。`@pxgraph/runtime` `PxBitmapFont` によるブラウザ実機描画（日本語・RPG アイコン・タイプライター送り・色ティント）と、`locales` / `@i18n.*` / `{{i18n.*}}` による多言語 RPG UI 量産（`examples/rpg-dialogue-i18n.px.json` 100/100 S・`--all-locales` 比較シート）を完備。
 - **MCP サーバー v2 拡張**: 14 → **16 ツール**（`px_critique` / `px_decompose` 追加、`px_render` に `locale` 引数追加）。
 
 ### 完了条件

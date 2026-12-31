@@ -587,11 +587,11 @@ export function cmdTrace(args: string[]): number {
   }
 
   if (!file) {
-    process.stderr.write("ERROR [E_CLI] trace: PNG 画像ファイルを指定してください。\n  直し方: pxgraph trace assets/gem.png --out out/gem-traced.px.json\n");
+    process.stderr.write("ERROR [E_CLI] trace: PNG 画像ファイルを指定してください。\n  修正方法: pxgraph trace assets/gem.png --out out/gem-traced.px.json\n");
     return 1;
   }
   if (!existsSync(file)) {
-    process.stderr.write(`ERROR [E_IO] trace: 画像 "${file}" が見つかりません。\n  直し方: パスを確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] trace: 画像 "${file}" が見つかりません。\n  修正方法: パスを確認する。\n`);
     return 1;
   }
 
@@ -611,7 +611,7 @@ export function cmdTrace(args: string[]): number {
     );
     return 0;
   } catch (err) {
-    process.stderr.write(`ERROR [E_IMAGE] trace: ${err instanceof Error ? err.message : String(err)}\n  直し方: 非インターレース PNG であることを確認する。\n`);
+    process.stderr.write(`ERROR [E_IMAGE] trace: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 非インターレース PNG であることを確認する。\n`);
     return 1;
   }
 }
@@ -631,11 +631,11 @@ export function cmdImportAseprite(args: string[]): number {
   }
 
   if (!file) {
-    process.stderr.write("ERROR [E_CLI] import-aseprite: .aseprite / .ase ファイルを指定してください。\n  直し方: pxgraph import-aseprite hero.aseprite --out out/hero.px.json\n");
+    process.stderr.write("ERROR [E_CLI] import-aseprite: .aseprite / .ase ファイルを指定してください。\n  修正方法: pxgraph import-aseprite hero.aseprite --out out/hero.px.json\n");
     return 1;
   }
   if (!existsSync(file)) {
-    process.stderr.write(`ERROR [E_IO] import-aseprite: ファイル "${file}" が見つかりません。\n  直し方: パスを確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] import-aseprite: ファイル "${file}" が見つかりません。\n  修正方法: パスを確認する。\n`);
     return 1;
   }
 
@@ -655,7 +655,7 @@ export function cmdImportAseprite(args: string[]): number {
     );
     return 0;
   } catch (err) {
-    process.stderr.write(`ERROR [E_IO] import-aseprite: ${err instanceof Error ? err.message : String(err)}\n  直し方: 有効な .aseprite / .ase ファイルであることを確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] import-aseprite: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 有効な .aseprite / .ase ファイルであることを確認する。\n`);
     return 1;
   }
 }

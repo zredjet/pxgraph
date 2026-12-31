@@ -493,7 +493,7 @@ export async function cmdDev(args: string[]): Promise<number> {
     if (a === "--port") {
       const n = Number(args[++i]);
       if (!Number.isInteger(n) || n < 0 || n > 65535) {
-        process.stderr.write("ERROR [E_CLI] --port: 0〜65535 のポート番号を指定してください。\n  直し方: --port 4174\n");
+        process.stderr.write("ERROR [E_CLI] --port: 0〜65535 のポート番号を指定してください。\n  修正方法: --port 4174\n");
         return 1;
       }
       port = n;
@@ -502,7 +502,7 @@ export async function cmdDev(args: string[]): Promise<number> {
       targetSpecified = true;
     } else {
       process.stderr.write(
-        `ERROR [E_CLI] dev: 不明なオプション "${a}" です。\n  直し方: pxgraph dev <dir|file.px.json> [--port 4174]\n`,
+        `ERROR [E_CLI] dev: 不明なオプション "${a}" です。\n  修正方法: pxgraph dev <dir|file.px.json> [--port 4174]\n`,
       );
       return 1;
     }
@@ -513,7 +513,7 @@ export async function cmdDev(args: string[]): Promise<number> {
     handle = await startDevServer({ target, port });
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_DEV] dev サーバーを起動できません: ${err instanceof Error ? err.message : String(err)}\n  直し方: 対象パスやポート番号を確認する。\n`,
+      `ERROR [E_DEV] dev サーバーを起動できません: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 対象パスやポート番号を確認する。\n`,
     );
     return 1;
   }

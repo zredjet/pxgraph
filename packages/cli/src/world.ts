@@ -483,13 +483,13 @@ export function cmdCheckWorld(args: string[]): number {
   }
 
   if (!existsSync(targetDir)) {
-    process.stderr.write(`ERROR [E_IO] check-world: 対象フォルダ "${targetDir}" が見つかりません。\n  直し方: pxgraph check-world samples/ --out out/world-check\n`);
+    process.stderr.write(`ERROR [E_IO] check-world: 対象フォルダ "${targetDir}" が見つかりません。\n  修正方法: pxgraph check-world samples/ --out out/world-check\n`);
     return 1;
   }
 
   const { report, entries } = analyzeWorld(targetDir, { ...(styleFile ? { styleFile } : {}) });
   if (entries.length === 0) {
-    process.stderr.write(`ERROR [E_IO] check-world: "${targetDir}" に有効な *.px.json が見つかりません。\n  直し方: グラフファイルのあるフォルダを指定する。\n`);
+    process.stderr.write(`ERROR [E_IO] check-world: "${targetDir}" に有効な *.px.json が見つかりません。\n  修正方法: グラフファイルのあるフォルダを指定する。\n`);
     return 1;
   }
 
@@ -517,7 +517,7 @@ export function cmdCheckWorld(args: string[]): number {
       process.stdout.write("一貫性チェック: 逸脱なし（良好）\n");
     } else {
       for (const iss of report.issues) {
-        process.stdout.write(`${iss.severity.toUpperCase()} [${iss.code}] ${iss.asset}: ${iss.message}\n  直し方: ${iss.hint}\n`);
+        process.stdout.write(`${iss.severity.toUpperCase()} [${iss.code}] ${iss.asset}: ${iss.message}\n  修正方法: ${iss.hint}\n`);
       }
     }
     process.stdout.write(`1:1 スケール比較シート(暗): ${darkPath}\n1:1 スケール比較シート(明): ${lightPath}\nレポート JSON: ${jsonPath}\n`);

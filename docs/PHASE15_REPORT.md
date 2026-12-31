@@ -24,7 +24,7 @@
      - `1. ORIGINAL PNG` vs `2. DECOMPOSED RE-RENDER` vs `3. SET COLOR0=...`（OKLCH +135° ライブ色替え実証）＋抽出 OKLCH ランプ見本帯を 1 枚で視覚確認可能。
 
 3. **ピクセルフォント＆多言語 UI パイプライン（`exportBitmapFont` / `pxgraph font` / `locales` / `@pxgraph/runtime` `PxBitmapFont`）**
-   - **内蔵フォント 4 書体一括書き出し（`packages/core/src/render/fontExport.ts`・`packages/cli/src/font.ts`）**:
+   - **内蔵フォント 4 フォント一括書き出し（`packages/core/src/render/fontExport.ts`・`packages/cli/src/font.ts`）**:
      - `3x5` / `5x7`（81 文字、`>`/`<` 追加） / `8x8` / `jp7`（259 文字: ASCII＋ひらがな・カタカナ・濁音/半濁音・小書き仮名＋RPG アイコン 8 種）を 0 バイト決定的にパッキング。
      - **AngelCode BMFont（`.fnt`）**・**Godot 4（`.fnt.import` Nearest `FontFile`）**・**Unity（`.png.meta` 決定的 GUID / `filterMode: 0` Point）**・**Web JSON（`*.font.json`）**＋書き出し済みメトリクス自身で再描画検証した **標本シート（`*.font.contact.png`）** を出力。
    - **`@pxgraph/runtime` `PxBitmapFont`（`packages/runtime/src/font.ts`）**:

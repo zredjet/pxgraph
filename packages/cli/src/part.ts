@@ -64,21 +64,21 @@ export function runPartExtract(args: string[]): number {
     if (a === "--nodes") {
       nodesArg = args[++i];
       if (!nodesArg || nodesArg.startsWith("-")) {
-        process.stderr.write("ERROR [E_CLI] part extract: --nodes の後にノード ID を指定してください。\n  直し方: --nodes body,shaded,lined\n");
+        process.stderr.write("ERROR [E_CLI] part extract: --nodes の後にノード ID を指定してください。\n  修正方法: --nodes body,shaded,lined\n");
         return 1;
       }
     } else if (a === "--auto") auto = true;
     else if (a === "--label") {
       label = args[++i];
       if (label === undefined) {
-        process.stderr.write("ERROR [E_CLI] part extract: --label の後に表示名を指定してください。\n  直し方: --label 影付け\n");
+        process.stderr.write("ERROR [E_CLI] part extract: --label の後に表示名を指定してください。\n  修正方法: --label 影付け\n");
         return 1;
       }
     } else if (a === "--write") doWrite = true;
     else if (a === "--json") asJson = true;
     else if (a.startsWith("-")) {
       process.stderr.write(
-        `ERROR [E_CLI] part extract: 未知のオプション "${a}" です。\n  直し方: pxgraph part extract <file.px.json> [partName] (--nodes id1,id2,... | --auto) [--label <表示名>] [--write] [--json]\n`,
+        `ERROR [E_CLI] part extract: 未知のオプション "${a}" です。\n  修正方法: pxgraph part extract <file.px.json> [partName] (--nodes id1,id2,... | --auto) [--label <表示名>] [--write] [--json]\n`,
       );
       return 1;
     } else pos.push(a);
@@ -88,15 +88,15 @@ export function runPartExtract(args: string[]): number {
   let partName = pos[1];
   const usage = "pxgraph part extract <file.px.json> [partName] (--nodes <id1,id2,...> | --auto) [--label <表示名>] [--write] [--json]";
   if (!file || pos.length > 2) {
-    process.stderr.write(`ERROR [E_CLI] part extract: 対象ファイルと（任意の）部品名を指定してください。\n  直し方: ${usage}\n`);
+    process.stderr.write(`ERROR [E_CLI] part extract: 対象ファイルと（任意の）部品名を指定してください。\n  修正方法: ${usage}\n`);
     return 1;
   }
   if (!auto && !nodesArg?.trim()) {
-    process.stderr.write(`ERROR [E_CLI] part extract: --nodes <id1,id2,...> または --auto を指定してください。\n  直し方: ${usage}\n`);
+    process.stderr.write(`ERROR [E_CLI] part extract: --nodes <id1,id2,...> または --auto を指定してください。\n  修正方法: ${usage}\n`);
     return 1;
   }
   if (auto && nodesArg?.trim()) {
-    process.stderr.write("ERROR [E_CLI] part extract: --nodes と --auto は同時指定できません。\n  直し方: どちらか一方を指定する。\n");
+    process.stderr.write("ERROR [E_CLI] part extract: --nodes と --auto は同時指定できません。\n  修正方法: どちらか一方を指定する。\n");
     return 1;
   }
 
@@ -118,7 +118,7 @@ export function runPartExtract(args: string[]): number {
     const pre = compileGraphText(original, compileOpts);
     if (!pre.graph) {
       process.stderr.write(formatIssues(pre.issues) + "\n");
-      process.stderr.write(`ERROR [E_VALIDATE] ${file}: 元のグラフに検証エラーがあるため部品抽出できません。\n  直し方: 先に pxgraph validate のエラーを直す。\n`);
+      process.stderr.write(`ERROR [E_VALIDATE] ${file}: 元のグラフに検証エラーがあるため部品抽出できません。\n  修正方法: 先に pxgraph validate のエラーを直す。\n`);
       return 1;
     }
 
@@ -169,7 +169,7 @@ export function runPartExtract(args: string[]): number {
     const after = compileGraphText(extracted.text, compileOpts);
     if (!after.graph) {
       process.stderr.write(formatIssues(after.issues) + "\n");
-      process.stderr.write(`ERROR [E_VALIDATE] ${file}: 部品抽出後の再検証に失敗したため保存しませんでした。\n  直し方: 抽出ノードの組み合わせを見直す。\n`);
+      process.stderr.write(`ERROR [E_VALIDATE] ${file}: 部品抽出後の再検証に失敗したため保存しませんでした。\n  修正方法: 抽出ノードの組み合わせを見直す。\n`);
       return 1;
     }
 
@@ -178,7 +178,7 @@ export function runPartExtract(args: string[]): number {
     const afterRender = renderGraph(after.graph);
     if (!framesByteEqual(beforeRender.frames, afterRender.frames)) {
       process.stderr.write(
-        `ERROR [E_PART] ${file}: 部品抽出後に描画結果が変化したため保存を中止しました（継承ノード衝突や未対応参照の可能性があります）。\n  直し方: 抽出するノード範囲と部品名を見直す。\n`,
+        `ERROR [E_PART] ${file}: 部品抽出後に描画結果が変化したため保存を中止しました（継承ノード衝突や未対応参照の可能性があります）。\n  修正方法: 抽出するノード範囲と部品名を見直す。\n`,
       );
       return 1;
     }
@@ -225,7 +225,7 @@ export function runPartExtract(args: string[]): number {
   } catch (err) {
     const code = err instanceof EditError ? err.code : "E_PART";
     process.stderr.write(
-      `ERROR [${code}] part extract: ${err instanceof Error ? err.message : String(err)}\n  直し方: 抽出対象のノード ID と部品名を確認する。\n`,
+      `ERROR [${code}] part extract: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 抽出対象のノード ID と部品名を確認する。\n`,
     );
     return 1;
   }

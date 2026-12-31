@@ -252,7 +252,7 @@ class NumParser {
   parseFull(): (ctx: EvalContext) => number {
     const parsed = this.parseAdd();
     if (this.peek().kind !== "eof") {
-      throw new ExprError(`式の後ろに余分なトークン "${this.peek().text}" があります。`, "演算子の抜けや括弧の対応を確かめる。");
+      throw new ExprError(`式の後ろに余分なトークン "${this.peek().text}" があります。`, "演算子の抜けや括弧の対応を確認する。");
     }
     return parsed.eval;
   }
@@ -395,7 +395,7 @@ class NumParser {
           }
         }
         if (this.peek().kind !== "punct" || this.peek().text !== ")") {
-          throw new ExprError(`関数 "${tok.text}()" の閉じ括弧 ")" がありません。`, '引数の後ろに ")" を足す。');
+          throw new ExprError(`関数 "${tok.text}()" の閉じ括弧 ")" がありません。`, '引数の後ろに ")" を追加する。');
         }
         this.next();
         if (args.length < spec.minArgs || args.length > spec.maxArgs) {
@@ -807,7 +807,7 @@ class ColorParser {
         this.next();
         const c2 = this.parseColor(allowTime);
         if (this.peek().kind !== "punct" || this.peek().text !== ",") {
-          throw new ExprError("mix() は 3 引数 mix(色1, 色2, 割合) です。", "第 3 引数（0〜1 の割合）を足す。");
+          throw new ExprError("mix() は 3 引数 mix(色1, 色2, 割合) です。", "第 3 引数（0〜1 の割合）を追加する。");
         }
         this.next();
         const ratio = this.parseSubNum(allowTime);
@@ -820,7 +820,7 @@ class ColorParser {
       if (fnName === "darken" || fnName === "lighten" || fnName === "hue" || fnName === "saturate" || fnName === "alpha") {
         const c = this.parseColor(allowTime);
         if (this.peek().kind !== "punct" || this.peek().text !== ",") {
-          throw new ExprError(`${fnName}() は 2 引数 ${fnName}(色, 数値) です。`, "カンマと第 2 引数を足す。");
+          throw new ExprError(`${fnName}() は 2 引数 ${fnName}(色, 数値) です。`, "カンマと第 2 引数を追加する。");
         }
         this.next();
         const arg = this.parseSubNum(allowTime);

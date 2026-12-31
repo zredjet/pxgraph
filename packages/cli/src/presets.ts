@@ -82,7 +82,7 @@ export function cmdPresets(args: string[]): number {
   const dir = findPresetsDir();
   if (!dir) {
     process.stderr.write(
-      "ERROR [E_IO] presets: サンプルプリセットフォルダ（samples/ または skills/pxgraph/presets/）が見つかりません。\n  直し方: リポジトリルートで実行するか、pxgraph new を使用する。\n",
+      "ERROR [E_IO] presets: サンプルプリセットフォルダ（samples/ または skills/pxgraph/presets/）が見つかりません。\n  修正方法: リポジトリルートで実行するか、pxgraph new を使用する。\n",
     );
     return 1;
   }
@@ -99,7 +99,7 @@ export function cmdPresets(args: string[]): number {
       if (a === "--category") category = rest[++i];
       else if (a === "--json") asJson = true;
       else {
-        process.stderr.write(`ERROR [E_CLI] presets list: 不明な引数 "${a}" です。\n  直し方: pxgraph presets list [--category item|char|tile|ui] [--json]\n`);
+        process.stderr.write(`ERROR [E_CLI] presets list: 不明な引数 "${a}" です。\n  修正方法: pxgraph presets list [--category item|char|tile|ui] [--json]\n`);
         return 1;
       }
     }
@@ -135,7 +135,7 @@ export function cmdPresets(args: string[]): number {
     const destArg = args[2];
     if (!name || !destArg) {
       process.stderr.write(
-        "ERROR [E_CLI] presets copy: プリセット名とコピー先パスを指定してください。\n  直し方: pxgraph presets copy item-sword-iron out/my-sword.px.json\n",
+        "ERROR [E_CLI] presets copy: プリセット名とコピー先パスを指定してください。\n  修正方法: pxgraph presets copy item-sword-iron out/my-sword.px.json\n",
       );
       return 1;
     }
@@ -144,7 +144,7 @@ export function cmdPresets(args: string[]): number {
     if (!found) {
       const cand = suggest(cleaned, all.map((p) => p.name));
       process.stderr.write(
-        `ERROR [E_CLI] presets copy: プリセット "${name}" は見つかりません。\n  直し方: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph presets list で一覧を確認する。"}\n`,
+        `ERROR [E_CLI] presets copy: プリセット "${name}" は見つかりません。\n  修正方法: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph presets list で一覧を確認する。"}\n`,
       );
       return 1;
     }
@@ -199,7 +199,7 @@ export function cmdPresets(args: string[]): number {
   }
 
   process.stderr.write(
-    `ERROR [E_CLI] presets: 未知のサブコマンド "${sub}" です。\n  直し方: pxgraph presets list または pxgraph presets copy <name> <dest> を使用する。\n`,
+    `ERROR [E_CLI] presets: 未知のサブコマンド "${sub}" です。\n  修正方法: pxgraph presets list または pxgraph presets copy <name> <dest> を使用する。\n`,
   );
   return 1;
 }

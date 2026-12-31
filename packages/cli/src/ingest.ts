@@ -588,7 +588,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
         const p = parseWxH(raw);
         if (!p) {
           process.stderr.write(
-            `ERROR [E_CLI] ${cmd} --size: "${raw}" は不正なサイズ指定です。\n  直し方: WxH 形式（例: --size 32x32）または --size auto を指定する。\n`,
+            `ERROR [E_CLI] ${cmd} --size: "${raw}" は不正なサイズ指定です。\n  修正方法: WxH 形式（例: --size 32x32）または --size auto を指定する。\n`,
           );
           return 1;
         }
@@ -600,7 +600,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
       const p = parseWxH(raw);
       if (!p) {
         process.stderr.write(
-          `ERROR [E_CLI] ${cmd} --grid: "${raw}" は不正なグリッド指定です。\n  直し方: CxR 形式で指定する（例: --grid 4x1）。\n`,
+          `ERROR [E_CLI] ${cmd} --grid: "${raw}" は不正なグリッド指定です。\n  修正方法: CxR 形式で指定する（例: --grid 4x1）。\n`,
         );
         return 1;
       }
@@ -611,7 +611,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
       const v = args[++i] ?? "";
       if (!(PIXELIZE_SAMPLE_MODES as readonly string[]).includes(v)) {
         process.stderr.write(
-          `ERROR [E_CLI] ${cmd} --sample: 不正な値 "${v}" です。\n  直し方: ${PIXELIZE_SAMPLE_MODES.join(" | ")} のいずれかを指定する。\n`,
+          `ERROR [E_CLI] ${cmd} --sample: 不正な値 "${v}" です。\n  修正方法: ${PIXELIZE_SAMPLE_MODES.join(" | ")} のいずれかを指定する。\n`,
         );
         return 1;
       }
@@ -620,7 +620,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
       const v = args[++i] ?? "";
       if (!(PIXELIZE_BG_MODES as readonly string[]).includes(v)) {
         process.stderr.write(
-          `ERROR [E_CLI] ${cmd} --remove-bg: 不正な値 "${v}" です。\n  直し方: ${PIXELIZE_BG_MODES.join(" | ")} のいずれかを指定する。\n`,
+          `ERROR [E_CLI] ${cmd} --remove-bg: 不正な値 "${v}" です。\n  修正方法: ${PIXELIZE_BG_MODES.join(" | ")} のいずれかを指定する。\n`,
         );
         return 1;
       }
@@ -631,7 +631,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
       const v = (args[++i] ?? "").toLowerCase();
       if (!PALETTE_PRESETS[v]) {
         process.stderr.write(
-          `ERROR [E_CLI] ${cmd} --palette: 未知のパレット "${v}" です。\n  直し方: ${Object.keys(PALETTE_PRESETS).join(", ")} から選ぶ。\n`,
+          `ERROR [E_CLI] ${cmd} --palette: 未知のパレット "${v}" です。\n  修正方法: ${Object.keys(PALETTE_PRESETS).join(", ")} から選ぶ。\n`,
         );
         return 1;
       }
@@ -642,7 +642,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
       fromChara = args[++i];
       if (!fromChara || fromChara.startsWith("-")) {
         process.stderr.write(
-          `ERROR [E_CLI] ${cmd} --from-chara: charagraph JSON パスを指定してください。\n  直し方: --from-chara hero.chara.json\n`,
+          `ERROR [E_CLI] ${cmd} --from-chara: charagraph JSON パスを指定してください。\n  修正方法: --from-chara hero.chara.json\n`,
         );
         return 1;
       }
@@ -650,7 +650,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
       const n = Number(args[++i]);
       if (!Number.isFinite(n) || n < 2 || n > 64) {
         process.stderr.write(
-          `ERROR [E_CLI] ${cmd} ${a}: 色数は 2〜64 の整数で指定してください。\n  直し方: ${a} 16\n`,
+          `ERROR [E_CLI] ${cmd} ${a}: 色数は 2〜64 の整数で指定してください。\n  修正方法: ${a} 16\n`,
         );
         return 1;
       }
@@ -660,7 +660,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
       const v = args[++i] ?? "";
       if (!(DITHER_MODES as readonly string[]).includes(v)) {
         process.stderr.write(
-          `ERROR [E_CLI] ${cmd} --dither: 不正な値 "${v}" です。\n  直し方: ${DITHER_MODES.join(" | ")} のいずれかを指定する。\n`,
+          `ERROR [E_CLI] ${cmd} --dither: 不正な値 "${v}" です。\n  修正方法: ${DITHER_MODES.join(" | ")} のいずれかを指定する。\n`,
         );
         return 1;
       }
@@ -669,7 +669,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
       const v = args[++i] ?? "";
       if (!(PIXELIZE_STABILIZE_MODES as readonly string[]).includes(v)) {
         process.stderr.write(
-          `ERROR [E_CLI] ${cmd} --stabilize: 不正な値 "${v}" です。\n  直し方: ${PIXELIZE_STABILIZE_MODES.join(" | ")} のいずれかを指定する。\n`,
+          `ERROR [E_CLI] ${cmd} --stabilize: 不正な値 "${v}" です。\n  修正方法: ${PIXELIZE_STABILIZE_MODES.join(" | ")} のいずれかを指定する。\n`,
         );
         return 1;
       }
@@ -678,7 +678,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
       const v = args[++i] ?? "";
       if (!(PIXELIZE_FIT_MODES as readonly string[]).includes(v)) {
         process.stderr.write(
-          `ERROR [E_CLI] ${cmd} --fit: 不正な値 "${v}" です。\n  直し方: ${PIXELIZE_FIT_MODES.join(" | ")} のいずれかを指定する。\n`,
+          `ERROR [E_CLI] ${cmd} --fit: 不正な値 "${v}" です。\n  修正方法: ${PIXELIZE_FIT_MODES.join(" | ")} のいずれかを指定する。\n`,
         );
         return 1;
       }
@@ -689,7 +689,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
       const v = args[++i] ?? "";
       if (v !== "embed" && v !== "link") {
         process.stderr.write(
-          `ERROR [E_CLI] ${cmd} --mode: 不正な値 "${v}" です。\n  直し方: embed | link のいずれかを指定する。\n`,
+          `ERROR [E_CLI] ${cmd} --mode: 不正な値 "${v}" です。\n  修正方法: embed | link のいずれかを指定する。\n`,
         );
         return 1;
       }
@@ -727,7 +727,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
     else if (!a.startsWith("-")) inputs.push(a);
     else {
       process.stderr.write(
-        `ERROR [E_CLI] ${cmd}: 不明なオプション "${a}" です。\n  直し方: pxgraph ${cmd} <image.png> [--size 32x32] [--colors 16] [--selout] [--clean-jaggies] [--tileable] [--from-chara hero.chara.json] [-o out.px.json]\n`,
+        `ERROR [E_CLI] ${cmd}: 不明なオプション "${a}" です。\n  修正方法: pxgraph ${cmd} <image.png> [--size 32x32] [--colors 16] [--selout] [--clean-jaggies] [--tileable] [--from-chara hero.chara.json] [-o out.px.json]\n`,
       );
       return 1;
     }
@@ -735,7 +735,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
 
   if (inputs.length === 0) {
     process.stderr.write(
-      `ERROR [E_CLI] ${cmd}: 入力 PNG ファイルまたはディレクトリを指定してください。\n  直し方: pxgraph ${cmd} concept.png --size 32x32 --selout --clean-jaggies --from-chara hero.chara.json -o item.px.json\n`,
+      `ERROR [E_CLI] ${cmd}: 入力 PNG ファイルまたはディレクトリを指定してください。\n  修正方法: pxgraph ${cmd} concept.png --size 32x32 --selout --clean-jaggies --from-chara hero.chara.json -o item.px.json\n`,
     );
     return 1;
   }
@@ -815,7 +815,7 @@ function runIngestCli(args: string[], preset: IngestCliPreset): number {
     return 0;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_INGEST] ${cmd}: ${err instanceof Error ? err.message : String(err)}\n  直し方: 入力 PNG や --from-chara / --style のパスと JSON 形式を確認する。\n`,
+      `ERROR [E_INGEST] ${cmd}: ${err instanceof Error ? err.message : String(err)}\n  修正方法: 入力 PNG や --from-chara / --style のパスと JSON 形式を確認する。\n`,
     );
     return 1;
   }

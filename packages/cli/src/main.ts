@@ -99,7 +99,7 @@ const HELP = `pxgraph - ピクセルアート用ノードグラフ CLI
   pxgraph nodes [type...] [--all] [--markdown]
       利用可能なノード一覧・詳細・docs/NODES.md 用 Markdown を表示する。
   pxgraph new <file> [--template item|char|tile|sprite] [--image <png>] [--size WxH] [--frames N]
-      ひな形グラフファイル（*.px.json）を作成する。
+      テンプレートグラフファイル（*.px.json）を作成する。
   pxgraph presets [list [--category item|char|tile|ui] [--json] | copy <name> <dest>]
       カテゴリ別サンプルプリセットを一覧表示・プロジェクトへコピーする。
   pxgraph validate <file>
@@ -283,7 +283,7 @@ function cmdNodes(args: string[]): number {
     if (!def) {
       const cand = suggest(name, NODE_MAP.keys());
       process.stderr.write(`ERROR [E_NODE_TYPE] nodes: 未知のノード種類 "${name}" です。\n`);
-      process.stderr.write(`  直し方: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph nodes で一覧を確認する。"}\n`);
+      process.stderr.write(`  修正方法: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph nodes で一覧を確認する。"}\n`);
       return 1;
     }
     found.push(def);
@@ -304,7 +304,7 @@ function cmdNew(args: string[]): number {
     if (a === "--template") {
       const t = args[++i];
       if (t !== "item" && t !== "char" && t !== "tile" && t !== "sprite") {
-        process.stderr.write('ERROR [E_CLI] --template: item / char / tile / sprite のいずれかを指定してください。\n  直し方: --template char\n');
+        process.stderr.write('ERROR [E_CLI] --template: item / char / tile / sprite のいずれかを指定してください。\n  修正方法: --template char\n');
         return 1;
       }
       template = t;
@@ -315,27 +315,27 @@ function cmdNew(args: string[]): number {
       const raw = args[++i] ?? "";
       const m = raw.match(/^(\d+)x(\d+)$/i);
       if (!m) {
-        process.stderr.write('ERROR [E_CLI] --size: 16x16 のように WxH で指定してください。\n  直し方: --size 24x24\n');
+        process.stderr.write('ERROR [E_CLI] --size: 16x16 のように WxH で指定してください。\n  修正方法: --size 24x24\n');
         return 1;
       }
       size = [Number(m[1]), Number(m[2])];
     } else if (a === "--frames") {
       const n = Number(args[++i]);
       if (!Number.isInteger(n) || n < 1 || n > 128) {
-        process.stderr.write("ERROR [E_CLI] --frames: 1〜128 の整数を指定してください。\n  直し方: --frames 6\n");
+        process.stderr.write("ERROR [E_CLI] --frames: 1〜128 の整数を指定してください。\n  修正方法: --frames 6\n");
         return 1;
       }
       frames = n;
     } else if (!a.startsWith("-") && !file) {
       file = a;
     } else {
-      process.stderr.write(`ERROR [E_CLI] new: 不明または余分な引数 "${a}" です。\n  直し方: pxgraph new out/my-item.px.json --template item\n`);
+      process.stderr.write(`ERROR [E_CLI] new: 不明または余分な引数 "${a}" です。\n  修正方法: pxgraph new out/my-item.px.json --template item\n`);
       return 1;
     }
   }
 
   if (!file) {
-    process.stderr.write("ERROR [E_CLI] new: 出力先ファイルパスを指定してください。\n  直し方: pxgraph new out/item.px.json\n");
+    process.stderr.write("ERROR [E_CLI] new: 出力先ファイルパスを指定してください。\n  修正方法: pxgraph new out/item.px.json\n");
     return 1;
   }
 
@@ -347,7 +347,7 @@ function cmdNew(args: string[]): number {
     const [w, h] = size ?? [16, 16];
     doc = {
       version: 1,
-      description: `${w}x${h} シームレスタイルひな形`,
+      description: `${w}x${h} シームレスタイルテンプレート`,
       canvas: { size: [w, h], frames: frames ?? 1, fps: 8, loop: (frames ?? 1) > 1, tile: true },
       palette: {
         mortar: "#222034",
@@ -380,7 +380,7 @@ function cmdNew(args: string[]): number {
     const f = frames ?? 6;
     doc = {
       version: 1,
-      description: `${w}x${h} キャラクターアニメひな形`,
+      description: `${w}x${h} キャラクターアニメテンプレート`,
       canvas: { size: [w, h], frames: f, fps: 8, loop: true, tile: false, anchor: [Math.floor(w / 2), h - 3] },
       palette: {
         ink: "#181425",
@@ -440,7 +440,7 @@ function cmdNew(args: string[]): number {
     }
     doc = {
       version: 1,
-      description: "既存ドット絵スプライトの加工ひな形（輪郭・被弾フラッシュ）",
+      description: "既存ドット絵スプライトの加工テンプレート（輪郭・被弾フラッシュ）",
       canvas: { size: [w, h], frames: frames ?? 4, fps: 8, loop: false, tile: false },
       palette: {
         outline: "$outlineColor",
@@ -465,7 +465,7 @@ function cmdNew(args: string[]): number {
     const [w, h] = size ?? [16, 16];
     doc = {
       version: 1,
-      description: `${w}x${h} アイテムアイコンひな形`,
+      description: `${w}x${h} アイテムアイコンテンプレート`,
       canvas: { size: [w, h], frames: frames ?? 1, fps: 8, loop: false, tile: false },
       palette: {
         ink: "#181425",
@@ -499,14 +499,14 @@ function cmdNew(args: string[]): number {
 function cmdValidate(args: string[]): number {
   const file = args.find((a) => !a.startsWith("-"));
   if (!file) {
-    process.stderr.write("ERROR [E_CLI] validate: グラフファイルのパスを指定してください。\n  直し方: pxgraph validate <file.px.json>\n");
+    process.stderr.write("ERROR [E_CLI] validate: グラフファイルのパスを指定してください。\n  修正方法: pxgraph validate <file.px.json>\n");
     return 1;
   }
   let text: string;
   try {
     text = readFileSync(file, "utf8");
   } catch (err) {
-    process.stderr.write(`ERROR [E_IO] ${file}: ファイルを読み込めません（${err instanceof Error ? err.message : String(err)}）。\n  直し方: パスが存在するか確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] ${file}: ファイルを読み込めません（${err instanceof Error ? err.message : String(err)}）。\n  修正方法: パスが存在するか確認する。\n`);
     return 1;
   }
   const result = compileGraphText(text, { loadImage: makeImageLoader(file), loadStyle: makeStyleLoader(file), loadGraph: makeGraphLoader(file), basePath: resolve(file) });
@@ -527,14 +527,14 @@ function cmdInfo(args: string[]): number {
   const asMermaid = args.includes("--mermaid");
   const file = args.find((a) => !a.startsWith("-"));
   if (!file) {
-    process.stderr.write("ERROR [E_CLI] info: グラフファイルを指定してください。\n  直し方: pxgraph info examples/gem.px.json\n");
+    process.stderr.write("ERROR [E_CLI] info: グラフファイルを指定してください。\n  修正方法: pxgraph info examples/gem.px.json\n");
     return 1;
   }
   let text: string;
   try {
     text = readFileSync(file, "utf8");
   } catch (err) {
-    process.stderr.write(`ERROR [E_IO] ${file}: ファイルを読み込めません（${err instanceof Error ? err.message : String(err)}）。\n  直し方: パスが存在するか確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] ${file}: ファイルを読み込めません（${err instanceof Error ? err.message : String(err)}）。\n  修正方法: パスが存在するか確認する。\n`);
     return 1;
   }
   const compiled = compileGraphText(text, { loadImage: makeImageLoader(file), loadStyle: makeStyleLoader(file), loadGraph: makeGraphLoader(file), basePath: resolve(file) });
@@ -670,14 +670,14 @@ function cmdSet(args: string[]): number {
   const file = args[0];
   const pairs = args.slice(1);
   if (!file || pairs.length === 0) {
-    process.stderr.write("ERROR [E_CLI] set: ファイルと 1 つ以上の 名前=値 を指定してください。\n  直し方: pxgraph set out/gem.px.json gemColor=#38b764 canvas.frames=4\n");
+    process.stderr.write("ERROR [E_CLI] set: ファイルと 1 つ以上の 名前=値 を指定してください。\n  修正方法: pxgraph set out/gem.px.json gemColor=#38b764 canvas.frames=4\n");
     return 1;
   }
   let text: string;
   try {
     text = readFileSync(file, "utf8");
   } catch (err) {
-    process.stderr.write(`ERROR [E_IO] ${file}: ファイルを読み込めません（${err instanceof Error ? err.message : String(err)}）。\n  直し方: パスが存在するか確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] ${file}: ファイルを読み込めません（${err instanceof Error ? err.message : String(err)}）。\n  修正方法: パスが存在するか確認する。\n`);
     return 1;
   }
 
@@ -692,7 +692,7 @@ function cmdSet(args: string[]): number {
   for (const pair of pairs) {
     const eq = pair.indexOf("=");
     if (eq <= 0) {
-      process.stderr.write(`ERROR [E_CLI] set: "${pair}" は 名前=値 の形式で指定してください。\n  直し方: gemColor=#38b764 のように書く。\n`);
+      process.stderr.write(`ERROR [E_CLI] set: "${pair}" は 名前=値 の形式で指定してください。\n  修正方法: gemColor=#38b764 のように書く。\n`);
       return 1;
     }
     const key = pair.slice(0, eq);
@@ -708,7 +708,7 @@ function cmdSet(args: string[]): number {
       updated = patchJsonPath(updated, isLong ? ["params", key, "value"] : ["params", key], val);
     } else {
       const cand = suggest(key, [...initial.graph.params.keys(), "canvas.size", "canvas.frames", "canvas.fps", "canvas.loop", "canvas.tile"]);
-      process.stderr.write(`ERROR [E_PARAM] set: パラメータ "${key}" は存在しません。\n  直し方: ${cand ? `"${cand}" の打ち間違いですか？` : "params に定義された名前か canvas.* を指定する。"}\n`);
+      process.stderr.write(`ERROR [E_PARAM] set: パラメータ "${key}" は存在しません。\n  修正方法: ${cand ? `"${cand}" の打ち間違いですか？` : "params に定義された名前か canvas.* を指定する。"}\n`);
       return 1;
     }
   }
@@ -737,7 +737,7 @@ function cmdDiff(args: string[]): number {
     } else if (a === "--set") {
       const pair = args[++i];
       if (!pair || !pair.includes("=")) {
-        process.stderr.write("ERROR [E_CLI] --set: 名前=値 の形式で指定してください。\n  直し方: --set gemColor=#38b764\n");
+        process.stderr.write("ERROR [E_CLI] --set: 名前=値 の形式で指定してください。\n  修正方法: --set gemColor=#38b764\n");
         return 1;
       }
       const eq = pair.indexOf("=");
@@ -751,7 +751,7 @@ function cmdDiff(args: string[]): number {
   }
 
   if (files.length === 0 || files.length > 2 || (files.length === 1 && overrides.size === 0)) {
-    process.stderr.write("ERROR [E_CLI] diff: 2 つのファイル、または 1 ファイル＋--set を指定してください。\n  直し方: pxgraph diff a.px.json b.px.json または pxgraph diff a.px.json --set color=#38b764\n");
+    process.stderr.write("ERROR [E_CLI] diff: 2 つのファイル、または 1 ファイル＋--set を指定してください。\n  修正方法: pxgraph diff a.px.json b.px.json または pxgraph diff a.px.json --set color=#38b764\n");
     return 1;
   }
 
@@ -872,7 +872,7 @@ function emitRenderEngineOutputs(
         fmt === "rpgmaker"
           ? "ソースタイルサイズ（16/24/48px）または --rpg-tile-size の指定を見直す。"
           : "出力先パスとグラフ設定を確認する。";
-      process.stderr.write(`ERROR [${code}] render (${fmt}): ${msg}\n  直し方: ${hint}\n`);
+      process.stderr.write(`ERROR [${code}] render (${fmt}): ${msg}\n  修正方法: ${hint}\n`);
       return { ok: false };
     }
     if (!primaryEntry) {
@@ -955,7 +955,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
   try {
     text = readFileSync(file, "utf8");
   } catch (err) {
-    process.stderr.write(`ERROR [E_IO] ${file}: ファイルを読み込めません（${err instanceof Error ? err.message : String(err)}）。\n  直し方: パスが存在するか確認する。\n`);
+    process.stderr.write(`ERROR [E_IO] ${file}: ファイルを読み込めません（${err instanceof Error ? err.message : String(err)}）。\n  修正方法: パスが存在するか確認する。\n`);
     return 1;
   }
 
@@ -976,12 +976,12 @@ function runRenderOnce(opts: RenderCliOptions): number {
   if (localeFile) {
     const absLoc = resolve(localeFile);
     if (!existsSync(absLoc)) {
-      process.stderr.write(`ERROR [E_IO] --locale-file: ファイルが見つかりません（${localeFile}）。\n  直し方: JSON ファイルのパスを確認する。\n`);
+      process.stderr.write(`ERROR [E_IO] --locale-file: ファイルが見つかりません（${localeFile}）。\n  修正方法: JSON ファイルのパスを確認する。\n`);
       return 1;
     }
     const parsedLoc = parseJson(readFileSync(absLoc, "utf8"));
     if (!parsedLoc.value || typeof parsedLoc.value !== "object" || Array.isArray(parsedLoc.value)) {
-      process.stderr.write(`ERROR [E_LOCALE] --locale-file: JSON オブジェクトを指定してください。\n  直し方: { "ja": { "title": "..." }, "en": { "title": "..." } } の形式で書く。\n`);
+      process.stderr.write(`ERROR [E_LOCALE] --locale-file: JSON オブジェクトを指定してください。\n  修正方法: { "ja": { "title": "..." }, "en": { "title": "..." } } の形式で書く。\n`);
       return 1;
     }
     const vals = Object.entries(parsedLoc.value as Record<string, JsonValue>);
@@ -1028,7 +1028,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
     const langList = [...langSet];
     if (langList.length === 0) {
       process.stderr.write(
-        'ERROR [E_LOCALE] --all-locales: ロケールが定義されていません。\n  直し方: グラフに "locales": { "ja": {...}, "en": {...} } を定義するか --locale-file を指定する。\n',
+        'ERROR [E_LOCALE] --all-locales: ロケールが定義されていません。\n  修正方法: グラフに "locales": { "ja": {...}, "en": {...} } を定義するか --locale-file を指定する。\n',
       );
       return 1;
     }
@@ -1119,7 +1119,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
     if (values.length === 0) {
-      process.stderr.write("ERROR [E_CLI] --sweep: 1 つ以上の値をカンマ区切りで指定してください。\n  直し方: --sweep bladeWidth=2,3,4\n");
+      process.stderr.write("ERROR [E_CLI] --sweep: 1 つ以上の値をカンマ区切りで指定してください。\n  修正方法: --sweep bladeWidth=2,3,4\n");
       return 1;
     }
     const rows: ComparisonRowEntry[] = [];
@@ -1170,7 +1170,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
       return 1;
     }
     if (probe.graph.variants.size === 0) {
-      process.stderr.write("ERROR [E_VARIANT] --all-variants: グラフに variants が定義されていません。\n  直し方: トップレベルに \"variants\": { ... } を定義する。\n");
+      process.stderr.write("ERROR [E_VARIANT] --all-variants: グラフに variants が定義されていません。\n  修正方法: トップレベルに \"variants\": { ... } を定義する。\n");
       return 1;
     }
     const rows: ComparisonRowEntry[] = [];
@@ -1218,7 +1218,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
             });
           } catch (err) {
             process.stderr.write(
-              `ERROR [E_RPGMAKER] render (--all-variants:${vName}): ${err instanceof Error ? err.message : String(err)}\n  直し方: directions とクリップ設定を確認する。\n`,
+              `ERROR [E_RPGMAKER] render (--all-variants:${vName}): ${err instanceof Error ? err.message : String(err)}\n  修正方法: directions とクリップ設定を確認する。\n`,
             );
             return 1;
           }
@@ -1268,7 +1268,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
     process.stdout.write(`全 ${rows.length} バリアントを書き出しました: ${join(resolvedOut, "variants")}\n`);
     process.stdout.write(`比較シート(暗): ${darkPath}\n比較シート(明): ${lightPath}\n所要時間: ${Date.now() - startedAt}ms\n`);
     if (strict && allVariantWarnings > 0) {
-      process.stderr.write(`ERROR [E_STRICT] render (--all-variants): --strict により ${allVariantWarnings} 件の警告で終了しました。\n  直し方: 出力された WARN を解消するか --strict を外す。\n`);
+      process.stderr.write(`ERROR [E_STRICT] render (--all-variants): --strict により ${allVariantWarnings} 件の警告で終了しました。\n  修正方法: 出力された WARN を解消するか --strict を外す。\n`);
       return 1;
     }
     return 0;
@@ -1428,7 +1428,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
       return 1;
     }
     if (probe.graph.clips.size === 0) {
-      process.stderr.write("ERROR [E_CLIP] --all-clips: グラフに clips が定義されていません。\n  直し方: トップレベルに \"clips\": { ... } を定義する。\n");
+      process.stderr.write("ERROR [E_CLIP] --all-clips: グラフに clips が定義されていません。\n  修正方法: トップレベルに \"clips\": { ... } を定義する。\n");
       return 1;
     }
     const rows: ComparisonRowEntry[] = [];
@@ -1577,7 +1577,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
           });
         } catch (err) {
           process.stderr.write(
-            `ERROR [E_RPGMAKER] render (--all-clips): ${err instanceof Error ? err.message : String(err)}\n  直し方: directions とクリップ設定を確認する。\n`,
+            `ERROR [E_RPGMAKER] render (--all-clips): ${err instanceof Error ? err.message : String(err)}\n  修正方法: directions とクリップ設定を確認する。\n`,
           );
           return 1;
         }
@@ -1669,7 +1669,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
       if (!graph.nodes.has(nodeId) && !graph.partInstances.has(nodeId)) {
         const cand = suggest(nodeId, [...graph.nodes.keys(), ...graph.partInstances.keys()]);
         process.stderr.write(
-          `ERROR [E_REF] --node ${nodeId}: グラフにノード "${nodeId}" は存在しません。\n  直し方: ${cand ? `"${cand}" の打ち間違いですか？` : `定義済みノード: ${[...graph.nodes.keys()].join(", ")}`}\n`,
+          `ERROR [E_REF] --node ${nodeId}: グラフにノード "${nodeId}" は存在しません。\n  修正方法: ${cand ? `"${cand}" の打ち間違いですか？` : `定義済みノード: ${[...graph.nodes.keys()].join(", ")}`}\n`,
         );
         return 1;
       }
@@ -1812,7 +1812,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
             });
           } catch (err) {
             process.stderr.write(
-              `ERROR [E_RPGMAKER] render: ${err instanceof Error ? err.message : String(err)}\n  直し方: directions とクリップ設定を確認する。\n`,
+              `ERROR [E_RPGMAKER] render: ${err instanceof Error ? err.message : String(err)}\n  修正方法: directions とクリップ設定を確認する。\n`,
             );
             return 1;
           }
@@ -2117,7 +2117,7 @@ async function cmdRender(args: string[]): Promise<number> {
     if (a === "--out") {
       const v = args[++i];
       if (!v || v.startsWith("-")) {
-        process.stderr.write("ERROR [E_CLI] --out: 出力先フォルダを指定してください。\n  直し方: --out out/my-dir\n");
+        process.stderr.write("ERROR [E_CLI] --out: 出力先フォルダを指定してください。\n  修正方法: --out out/my-dir\n");
         return 1;
       }
       outDir = v;
@@ -2125,14 +2125,14 @@ async function cmdRender(args: string[]): Promise<number> {
       const raw = args[++i] ?? "";
       const parts = raw.split(",").map((s) => s.trim()).filter(Boolean);
       if (parts.length === 0) {
-        process.stderr.write(`ERROR [E_CLI] --format: 書き出し形式を指定してください。\n  直し方: --format ${EXPORT_FORMATS.join(" | ")}\n`);
+        process.stderr.write(`ERROR [E_CLI] --format: 書き出し形式を指定してください。\n  修正方法: --format ${EXPORT_FORMATS.join(" | ")}\n`);
         return 1;
       }
       for (const f of parts) {
         if (!(EXPORT_FORMATS as readonly string[]).includes(f)) {
           const cand = suggest(f, EXPORT_FORMATS);
           process.stderr.write(
-            `ERROR [E_CLI] --format: 未知の書き出し形式 "${f}" です。\n  直し方: ${cand ? `--format ${cand}` : `使える形式: ${EXPORT_FORMATS.join(", ")}`}\n`,
+            `ERROR [E_CLI] --format: 未知の書き出し形式 "${f}" です。\n  修正方法: ${cand ? `--format ${cand}` : `使える形式: ${EXPORT_FORMATS.join(", ")}`}\n`,
           );
           return 1;
         }
@@ -2141,20 +2141,20 @@ async function cmdRender(args: string[]): Promise<number> {
     } else if (a === "--manifest") {
       manifest = args[++i];
       if (!manifest) {
-        process.stderr.write("ERROR [E_CLI] --manifest: マニフェスト JSON のファイル名を指定してください。\n  直し方: --manifest manifest.json\n");
+        process.stderr.write("ERROR [E_CLI] --manifest: マニフェスト JSON のファイル名を指定してください。\n  修正方法: --manifest manifest.json\n");
         return 1;
       }
     } else if (a === "--codegen") {
       const cg = args[++i];
       if (!cg || !(CODEGEN_TARGETS as readonly string[]).includes(cg)) {
-        process.stderr.write('ERROR [E_CLI] --codegen: ts / gd / cs のいずれかを指定してください。\n  直し方: --codegen ts\n');
+        process.stderr.write('ERROR [E_CLI] --codegen: ts / gd / cs のいずれかを指定してください。\n  修正方法: --codegen ts\n');
         return 1;
       }
       codegen = cg as CodegenTarget;
     } else if (a === "--codegen-out") {
       codegenOut = args[++i];
       if (!codegenOut) {
-        process.stderr.write("ERROR [E_CLI] --codegen-out: 出力先ファイルパスを指定してください。\n  直し方: --codegen-out catalog.ts\n");
+        process.stderr.write("ERROR [E_CLI] --codegen-out: 出力先ファイルパスを指定してください。\n  修正方法: --codegen-out catalog.ts\n");
         return 1;
       }
     } else if (a === "--rpg-tile-size") {
@@ -2162,7 +2162,7 @@ async function cmdRender(args: string[]): Promise<number> {
       const n = raw && !raw.startsWith("-") ? Number(raw) : NaN;
       if (!raw || raw.startsWith("-") || !isRpgMakerTileSize(n)) {
         process.stderr.write(
-          `ERROR [E_CLI] --rpg-tile-size: "${raw ?? ""}" は RPG ツクール MZ で使えません。\n  直し方: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定する（既定 48）。\n`,
+          `ERROR [E_CLI] --rpg-tile-size: "${raw ?? ""}" は RPG ツクール MZ で使えません。\n  修正方法: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定する（既定 48）。\n`,
         );
         return 1;
       }
@@ -2171,7 +2171,7 @@ async function cmdRender(args: string[]): Promise<number> {
       const raw = args[++i];
       const n = raw && !raw.startsWith("-") ? Number(raw) : NaN;
       if (!raw || raw.startsWith("-") || !Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write(`ERROR [E_CLI] --rpg-scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  直し方: --rpg-scale 2\n`);
+        process.stderr.write(`ERROR [E_CLI] --rpg-scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  修正方法: --rpg-scale 2\n`);
         return 1;
       }
       rpgScale = n;
@@ -2180,7 +2180,7 @@ async function cmdRender(args: string[]): Promise<number> {
     } else if (a === "--rpg-object-anim") {
       const raw = args[++i];
       if (!raw || raw.startsWith("-") || (raw !== "loop" && raw !== "step4")) {
-        process.stderr.write(`ERROR [E_CLI] --rpg-object-anim: "${raw ?? ""}" は無効です。\n  直し方: loop または step4 を指定する。\n`);
+        process.stderr.write(`ERROR [E_CLI] --rpg-object-anim: "${raw ?? ""}" は無効です。\n  修正方法: loop または step4 を指定する。\n`);
         return 1;
       }
       rpgObjectAnimation = raw;
@@ -2192,14 +2192,14 @@ async function cmdRender(args: string[]): Promise<number> {
     } else if (a === "--node") {
       const id = args[++i];
       if (!id) {
-        process.stderr.write("ERROR [E_CLI] --node: ノード ID を指定してください。\n  直し方: --node shaded\n");
+        process.stderr.write("ERROR [E_CLI] --node: ノード ID を指定してください。\n  修正方法: --node shaded\n");
         return 1;
       }
       targetNodes.push(id);
     } else if (a === "--set") {
       const pair = args[++i];
       if (!pair || !pair.includes("=")) {
-        process.stderr.write("ERROR [E_CLI] --set: 名前=値 の形式で指定してください。\n  直し方: --set gemColor=#38b764\n");
+        process.stderr.write("ERROR [E_CLI] --set: 名前=値 の形式で指定してください。\n  修正方法: --set gemColor=#38b764\n");
         return 1;
       }
       const eq = pair.indexOf("=");
@@ -2207,7 +2207,7 @@ async function cmdRender(args: string[]): Promise<number> {
     } else if (a === "--clip") {
       clipName = args[++i];
       if (!clipName) {
-        process.stderr.write("ERROR [E_CLI] --clip: クリップ名を指定してください。\n  直し方: --clip walk_down\n");
+        process.stderr.write("ERROR [E_CLI] --clip: クリップ名を指定してください。\n  修正方法: --clip walk_down\n");
         return 1;
       }
     } else if (a === "--all-clips") {
@@ -2215,7 +2215,7 @@ async function cmdRender(args: string[]): Promise<number> {
     } else if (a === "--direction") {
       const raw = args[++i];
       if (!raw || !isDirection4(raw)) {
-        process.stderr.write(`ERROR [E_CLI] --direction: 未対応の向き "${raw ?? ""}" です。\n  直し方: 指定可能: ${VALID_DIRECTIONS.join(", ")}\n`);
+        process.stderr.write(`ERROR [E_CLI] --direction: 未対応の向き "${raw ?? ""}" です。\n  修正方法: 指定可能: ${VALID_DIRECTIONS.join(", ")}\n`);
         return 1;
       }
       direction = raw;
@@ -2224,7 +2224,7 @@ async function cmdRender(args: string[]): Promise<number> {
     } else if (a === "--variant") {
       variantName = args[++i];
       if (!variantName) {
-        process.stderr.write("ERROR [E_CLI] --variant: バリアント名を指定してください。\n  直し方: --variant gold\n");
+        process.stderr.write("ERROR [E_CLI] --variant: バリアント名を指定してください。\n  修正方法: --variant gold\n");
         return 1;
       }
     } else if (a === "--all-variants") {
@@ -2232,20 +2232,20 @@ async function cmdRender(args: string[]): Promise<number> {
     } else if (a === "--sweep") {
       sweepRaw = args[++i];
       if (!sweepRaw || !sweepRaw.includes("=")) {
-        process.stderr.write("ERROR [E_CLI] --sweep: 名前=値1,値2,... の形式で指定してください。\n  直し方: --sweep bladeWidth=2,3,4\n");
+        process.stderr.write("ERROR [E_CLI] --sweep: 名前=値1,値2,... の形式で指定してください。\n  修正方法: --sweep bladeWidth=2,3,4\n");
         return 1;
       }
     } else if (a === "--image") {
       imageOverride = args[++i];
       if (!imageOverride) {
-        process.stderr.write("ERROR [E_CLI] --image: PNG ファイルパスを指定してください。\n  直し方: --image assets/hero.png\n");
+        process.stderr.write("ERROR [E_CLI] --image: PNG ファイルパスを指定してください。\n  修正方法: --image assets/hero.png\n");
         return 1;
       }
     } else if (a === "--grid-frame") {
       const raw = args[++i];
       const n = Number(raw);
       if (!Number.isInteger(n) || n < 0) {
-        process.stderr.write("ERROR [E_CLI] --grid-frame: 0 以上の整数を指定してください。\n  直し方: --grid-frame 2\n");
+        process.stderr.write("ERROR [E_CLI] --grid-frame: 0 以上の整数を指定してください。\n  修正方法: --grid-frame 2\n");
         return 1;
       }
       gridFrame = n;
@@ -2256,13 +2256,13 @@ async function cmdRender(args: string[]): Promise<number> {
     } else if (a === "--style") {
       styleOverride = args[++i];
       if (!styleOverride) {
-        process.stderr.write("ERROR [E_CLI] --style: スタイル JSON ファイルパスを指定してください。\n  直し方: --style pxgraph.style.json\n");
+        process.stderr.write("ERROR [E_CLI] --style: スタイル JSON ファイルパスを指定してください。\n  修正方法: --style pxgraph.style.json\n");
         return 1;
       }
     } else if (a === "--look") {
       const raw = args[++i];
       if (!raw || !isLookPreset(raw)) {
-        process.stderr.write(`ERROR [E_CLI] --look: 未対応のルック "${raw ?? ""}" です。\n  直し方: 指定可能: ${LOOK_PRESETS.join(", ")}\n`);
+        process.stderr.write(`ERROR [E_CLI] --look: 未対応のルック "${raw ?? ""}" です。\n  修正方法: 指定可能: ${LOOK_PRESETS.join(", ")}\n`);
         return 1;
       }
       lookOverride = raw;
@@ -2277,13 +2277,13 @@ async function cmdRender(args: string[]): Promise<number> {
     } else if (a === "--locale") {
       locale = args[++i];
       if (!locale) {
-        process.stderr.write("ERROR [E_CLI] --locale: ロケール名を指定してください。\n  直し方: --locale en\n");
+        process.stderr.write("ERROR [E_CLI] --locale: ロケール名を指定してください。\n  修正方法: --locale en\n");
         return 1;
       }
     } else if (a === "--locale-file") {
       localeFile = args[++i];
       if (!localeFile) {
-        process.stderr.write("ERROR [E_CLI] --locale-file: ロケール JSON ファイルパスを指定してください。\n  直し方: --locale-file locales.json\n");
+        process.stderr.write("ERROR [E_CLI] --locale-file: ロケール JSON ファイルパスを指定してください。\n  修正方法: --locale-file locales.json\n");
         return 1;
       }
     } else if (a === "--all-locales") {
@@ -2291,29 +2291,29 @@ async function cmdRender(args: string[]): Promise<number> {
     } else if (a === "--strict") {
       strict = true;
     } else if (a.startsWith("-")) {
-      process.stderr.write(`ERROR [E_CLI] render: 不明なオプション "${a}" です。\n  直し方: pxgraph --help でオプションを確認する。\n`);
+      process.stderr.write(`ERROR [E_CLI] render: 不明なオプション "${a}" です。\n  修正方法: pxgraph --help でオプションを確認する。\n`);
       return 1;
     } else if (!file) {
       file = a;
     } else {
-      process.stderr.write(`ERROR [E_CLI] render: 余分な引数 "${a}" があります。\n  直し方: グラフファイルは 1 つ指定する。\n`);
+      process.stderr.write(`ERROR [E_CLI] render: 余分な引数 "${a}" があります。\n  修正方法: グラフファイルは 1 つ指定する。\n`);
       return 1;
     }
   }
 
   if (!file) {
-    process.stderr.write("ERROR [E_CLI] render: グラフファイルのパスを指定してください。\n  直し方: pxgraph render <file.px.json>\n");
+    process.stderr.write("ERROR [E_CLI] render: グラフファイルのパスを指定してください。\n  修正方法: pxgraph render <file.px.json>\n");
     return 1;
   }
   if (rpgWindow && !formats.includes("rpgmaker")) {
     process.stderr.write(
-      "ERROR [E_CLI] --rpg-window: --format rpgmaker と併用してください。\n  直し方: --format rpgmaker --rpg-window を指定する。\n",
+      "ERROR [E_CLI] --rpg-window: --format rpgmaker と併用してください。\n  修正方法: --format rpgmaker --rpg-window を指定する。\n",
     );
     return 1;
   }
   if (rpgWindow && rpgScale !== undefined && rpgScale > 8) {
     process.stderr.write(
-      `ERROR [E_CLI] --rpg-scale: --rpg-window 指定時は 1〜8 の整数を指定してください（指定値: ${rpgScale}）。\n  直し方: --rpg-scale 4 等の 1〜8 の整数を指定する。\n`,
+      `ERROR [E_CLI] --rpg-scale: --rpg-window 指定時は 1〜8 の整数を指定してください（指定値: ${rpgScale}）。\n  修正方法: --rpg-scale 4 等の 1〜8 の整数を指定する。\n`,
     );
     return 1;
   }
@@ -2546,7 +2546,7 @@ export async function dispatchCli(args: readonly string[]): Promise<number> {
     "ci-diff",
     "mcp",
   ]);
-  process.stderr.write(`ERROR [E_CLI] 未知のコマンド "${cmd}" です。\n  直し方: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph --help でコマンド一覧を確認する。"}\n`);
+  process.stderr.write(`ERROR [E_CLI] 未知のコマンド "${cmd}" です。\n  修正方法: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph --help でコマンド一覧を確認する。"}\n`);
   return 1;
 }
 

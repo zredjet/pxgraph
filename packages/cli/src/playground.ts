@@ -530,7 +530,7 @@ export function cmdPlayground(args: string[]): number {
     else if (a === "--title") title = args[++i] ?? title;
     else if (a.startsWith("-")) {
       process.stderr.write(
-        `ERROR [E_CLI] playground: 不明なオプション "${a}" です。\n  直し方: pxgraph playground examples/hero-base.px.json examples/voxel-tank.px.json --out out/playground.html\n`,
+        `ERROR [E_CLI] playground: 不明なオプション "${a}" です。\n  修正方法: pxgraph playground examples/hero-base.px.json examples/voxel-tank.px.json --out out/playground.html\n`,
       );
       return 1;
     } else {
@@ -540,7 +540,7 @@ export function cmdPlayground(args: string[]): number {
 
   if (inputs.length === 0) {
     process.stderr.write(
-      "ERROR [E_CLI] playground: 1 つ以上の *.px.json ファイルまたはディレクトリを指定してください。\n  直し方: pxgraph playground examples/sword.px.json examples/voxel-tank.px.json --out out/playground.html\n",
+      "ERROR [E_CLI] playground: 1 つ以上の *.px.json ファイルまたはディレクトリを指定してください。\n  修正方法: pxgraph playground examples/sword.px.json examples/voxel-tank.px.json --out out/playground.html\n",
     );
     return 1;
   }
@@ -548,7 +548,7 @@ export function cmdPlayground(args: string[]): number {
   const files = collectInputFiles(inputs);
   if (files.length === 0) {
     process.stderr.write(
-      "ERROR [E_IO] playground: 対象の *.px.json ファイルが見つかりませんでした。\n  直し方: 実在する *.px.json パスまたはフォルダを指定する。\n",
+      "ERROR [E_IO] playground: 対象の *.px.json ファイルが見つかりませんでした。\n  修正方法: 実在する *.px.json パスまたはフォルダを指定する。\n",
     );
     return 1;
   }
@@ -556,7 +556,7 @@ export function cmdPlayground(args: string[]): number {
   const coreBundlePath = findPlaygroundCoreBundle();
   if (!coreBundlePath) {
     process.stderr.write(
-      "ERROR [E_BUILD] playground-core.js バンドルが見つかりません。\n  直し方: pnpm build を実行してから再試行する。\n",
+      "ERROR [E_BUILD] playground-core.js バンドルが見つかりません。\n  修正方法: pnpm build を実行してから再試行する。\n",
     );
     return 1;
   }

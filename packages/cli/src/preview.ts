@@ -695,7 +695,7 @@ export function cmdPreview(args: string[]): number {
 
   if (inputs.length === 0) {
     process.stderr.write(
-      "ERROR [E_CLI] preview: グラフファイルまたはフォルダを 1 つ以上指定してください。\n  直し方: pxgraph preview samples/ --out out/gallery.html\n",
+      "ERROR [E_CLI] preview: グラフファイルまたはフォルダを 1 つ以上指定してください。\n  修正方法: pxgraph preview samples/ --out out/gallery.html\n",
     );
     return 1;
   }

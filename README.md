@@ -263,7 +263,7 @@ pnpm pxgraph mcp
 | コマンド | 概要 |
 | --- | --- |
 | `pxgraph nodes [type...]` | 全 106 ノードの一覧・パラメータ詳細・Markdown 仕様を表示 |
-| `pxgraph new <file>` | ひな形グラフ（`item` / `char` / `tile` / `sprite`）を作成 |
+| `pxgraph new <file>` | テンプレートグラフ（`item` / `char` / `tile` / `sprite`）を作成 |
 | `pxgraph presets [list\|copy]` | カテゴリ別プリセット（67 種）の一覧表示・コピー |
 | `pxgraph validate <file>` | 構文・型・範囲・参照・画像読み込みを高速検証 |
 | `pxgraph info <file>` | ノード構造・`params` / `palette` / `clips` / `variants`・Mermaid 図を表示 |

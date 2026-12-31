@@ -2122,7 +2122,7 @@ RPG コマンド選択用の矢印・指差しポインタ・四隅ブラケッ�
 | 名前 | 型 | 既定 | 説明 |
 |---|---|---|---|
 | `axis` | enum ("x" | "y" | "both" | "diag1" | "diag2") | `"x"` | 対称軸。x は左右、y は上下、both は 4 象限、diag1 は左上-右下対角（y=x）、diag2 は右上-左下対角（斜め剣・槍向け） |
-| `source` | enum ("leftTop" | "rightBottom") | `"leftTop"` | どちら側を反対側へ写すか。leftTop は左->右 / 上->下（diag は上側）、rightBottom は逆側 |
+| `source` | enum ("leftTop" | "rightBottom") | `"leftTop"` | どちら側を反対側へコピーするか。leftTop は左->右 / 上->下（diag は上側）、rightBottom は逆側 |
 | `center` | vec2 | `[-1,-1]` | 対称軸の中心 [cx, cy]（px）。[-1, -1] はキャンバス中央。diag1 は (x-cx, y-cy) <-> (y-cy, x-cx)、diag2 は (x, y) -> (cx+cy-y, cx+cy-x) で反転する |
 
 ### 例
@@ -2511,7 +2511,7 @@ RotSprite 方式（Scale2x 多段拡大 -> 任意角回転 -> クリーン縮小
 | `rimLight` | vec2 | `[1,1]` | リムライトの向き [rx, ry]。既定 [1, 1] は左上主光源の反対側（右下エッジ）を照らす |
 | `rimColor` | color | `""` | リムライトの色（省略時は画素自身のランプ最明段へ寄せるため色数が増えない。冷色/魔法色を入れると強い空気感が出る） |
 | `rimSnapToPalette` | bool | `true` | true にすると rimColor 合成後の色を既存パレットまたは rimColor の近い色へスナップし、色数膨張を防ぐ |
-| `rimSilhouetteOnly` | bool | `true` | true（既定）にすると外周シルエット端だけにリムライトを当て、内部パーツ境界の不要な白筋を防ぐ |
+| `rimSilhouetteOnly` | bool | `true` | true（既定）にすると外周シルエット端だけにリムライトを適用し、内部パーツ境界の不要な白筋を防ぐ |
 | `bounceDir` | vec2 | `[0,1]` | 法線連動カラーバウンス光（地面反射・横からの環境光等）の向き [bx, by]。既定 [0, 1] は下向き面への地面照り返し |
 | `bounceColor` | color | `""` | 法線連動カラーバウンス光の色（空文字なら無効。例: 草原の緑・溶岩の橙・空の青） |
 | `bounceStrength` | number (制限 0..1.5, 目安 0..1) | `0` | 法線連動カラーバウンスの強さ（0=無効。0.35〜0.75 で正しい向きの面だけに自然な環境照り返しが入る） |

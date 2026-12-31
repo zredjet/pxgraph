@@ -32,7 +32,7 @@ function isObj(v: JsonValue | undefined): v is JsonObject {
 
 /**
  * `pxgraph.style.json` テキストを検証付きでパースする。
- * エラーがあれば日本語メッセージ＋直し方を返す。
+ * エラーがあれば日本語メッセージ＋修正方法を返す。
  */
 export function parseStyleText(text: string): { style?: ParsedStyleFile; error?: string; hint?: string } {
   const parsed = parseJson(text);

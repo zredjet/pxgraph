@@ -354,28 +354,28 @@ export function cmdWardrobe(args: string[]): number {
     if (a === "--out") {
       const v = readOptVal(++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --out: 出力フォルダを指定してください。\n  直し方: --out out/wardrobe\n");
+        process.stderr.write("ERROR [E_CLI] --out: 出力フォルダを指定してください。\n  修正方法: --out out/wardrobe\n");
         return 1;
       }
       outDir = v;
     } else if (a === "--name") {
       const v = readOptVal(++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --name: シート名を指定してください。\n  直し方: --name Party\n");
+        process.stderr.write("ERROR [E_CLI] --name: シート名を指定してください。\n  修正方法: --name Party\n");
         return 1;
       }
       cliName = v;
     } else if (a === "--clips") {
       const v = readOptVal(++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --clips: クリップ名をカンマ区切りで指定してください。\n  直し方: --clips idle,walk\n");
+        process.stderr.write("ERROR [E_CLI] --clips: クリップ名をカンマ区切りで指定してください。\n  修正方法: --clips idle,walk\n");
         return 1;
       }
       clipsFilter = v.split(",").map((s) => s.trim()).filter(Boolean);
     } else if (a === "--variants") {
       const v = readOptVal(++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --variants: バリアント名をカンマ区切りで指定してください。\n  直し方: --variants v1,v2\n");
+        process.stderr.write("ERROR [E_CLI] --variants: バリアント名をカンマ区切りで指定してください。\n  修正方法: --variants v1,v2\n");
         return 1;
       }
       variantsFilter = v.split(",").map((s) => s.trim()).filter(Boolean);
@@ -384,19 +384,19 @@ export function cmdWardrobe(args: string[]): number {
     } else if (a === "--format") {
       const v = readOptVal(++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --format: 書き出し形式を指定してください。\n  直し方: --format json|unity|rpgmaker\n");
+        process.stderr.write("ERROR [E_CLI] --format: 書き出し形式を指定してください。\n  修正方法: --format json|unity|rpgmaker\n");
         return 1;
       }
       format = v.toLowerCase();
       if (format !== "json" && format !== "unity" && format !== "rpgmaker") {
-        process.stderr.write(`ERROR [E_CLI] --format: 未対応の形式 "${format}" です。\n  直し方: json / unity / rpgmaker のいずれかを指定する。\n`);
+        process.stderr.write(`ERROR [E_CLI] --format: 未対応の形式 "${format}" です。\n  修正方法: json / unity / rpgmaker のいずれかを指定する。\n`);
         return 1;
       }
     } else if (a === "--tile-size") {
       const raw = readOptVal(++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !isRpgMakerTileSize(n)) {
-        process.stderr.write(`ERROR [E_CLI] --tile-size: "${raw ?? ""}" は無効です。\n  直し方: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定する。\n`);
+        process.stderr.write(`ERROR [E_CLI] --tile-size: "${raw ?? ""}" は無効です。\n  修正方法: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定する。\n`);
         return 1;
       }
       rpgTileSize = n;
@@ -404,7 +404,7 @@ export function cmdWardrobe(args: string[]): number {
       const raw = readOptVal(++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write(`ERROR [E_CLI] --rpg-scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  直し方: --rpg-scale 2\n`);
+        process.stderr.write(`ERROR [E_CLI] --rpg-scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  修正方法: --rpg-scale 2\n`);
         return 1;
       }
       rpgScale = n;
@@ -414,7 +414,7 @@ export function cmdWardrobe(args: string[]): number {
       const raw = readOptVal(++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 1 || n > 8) {
-        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜8 の整数）。\n  直し方: --scale 3\n`);
+        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜8 の整数）。\n  修正方法: --scale 3\n`);
         return 1;
       }
       scale = n;
@@ -422,7 +422,7 @@ export function cmdWardrobe(args: string[]): number {
       const raw = readOptVal(++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 0) {
-        process.stderr.write(`ERROR [E_CLI] --frame: "${raw ?? ""}" は 0 以上の整数で指定してください。\n  直し方: --frame 0\n`);
+        process.stderr.write(`ERROR [E_CLI] --frame: "${raw ?? ""}" は 0 以上の整数で指定してください。\n  修正方法: --frame 0\n`);
         return 1;
       }
       frameIndex = n;
@@ -431,7 +431,7 @@ export function cmdWardrobe(args: string[]): number {
     } else if (!a.startsWith("-")) {
       inputs.push(a);
     } else {
-      process.stderr.write(`ERROR [E_CLI] wardrobe: 不明なオプション "${a}" です。\n  直し方: pxgraph wardrobe <files...|dir|config.wardrobe.px.json> [--out <dir>] [--clips idle,walk] [--variants v1,v2] [--format unity|rpgmaker|json]\n`);
+      process.stderr.write(`ERROR [E_CLI] wardrobe: 不明なオプション "${a}" です。\n  修正方法: pxgraph wardrobe <files...|dir|config.wardrobe.px.json> [--out <dir>] [--clips idle,walk] [--variants v1,v2] [--format unity|rpgmaker|json]\n`);
       return 1;
     }
   }
@@ -439,7 +439,7 @@ export function cmdWardrobe(args: string[]): number {
   if (inputs.length === 0) {
     process.stderr.write(
       "ERROR [E_CLI] wardrobe: 対象の *.px.json ファイル、フォルダ、または *.wardrobe.px.json を指定してください。\n" +
-        "  直し方: pxgraph wardrobe examples/hero-base.px.json examples/hero-mage.px.json examples/hero-rogue.px.json --out out/wardrobe --format unity\n",
+        "  修正方法: pxgraph wardrobe examples/hero-base.px.json examples/hero-mage.px.json examples/hero-rogue.px.json --out out/wardrobe --format unity\n",
     );
     return 1;
   }
@@ -518,7 +518,7 @@ export function cmdWardrobe(args: string[]): number {
       resolveRpgMakerChar8FileName(rpgBaseStem, rpgObject);
     } catch (err) {
       process.stderr.write(
-        `ERROR [E_RPGMAKER] wardrobe (--format rpgmaker): ${err instanceof Error ? err.message : String(err)}\n  直し方: --name で '$' を含まないシート名を指定してください。\n`,
+        `ERROR [E_RPGMAKER] wardrobe (--format rpgmaker): ${err instanceof Error ? err.message : String(err)}\n  修正方法: --name で '$' を含まないシート名を指定してください。\n`,
       );
       return 1;
     }
@@ -753,7 +753,7 @@ export function cmdWardrobe(args: string[]): number {
 
   if (cells.size === 0) {
     process.stderr.write(
-      "ERROR [E_WARDROBE] wardrobe: 指定条件（--variants / --clips）に一致する描画セルが 0 件です。\n  直し方: グラフ内の variants / clips 名を確認してください。\n",
+      "ERROR [E_WARDROBE] wardrobe: 指定条件（--variants / --clips）に一致する描画セルが 0 件です。\n  修正方法: グラフ内の variants / clips 名を確認してください。\n",
     );
     return 1;
   }
@@ -1171,7 +1171,7 @@ export function cmdWardrobe(args: string[]): number {
       }
     } catch (err) {
       process.stderr.write(
-        `ERROR [E_RPGMAKER] wardrobe (--format rpgmaker): ${err instanceof Error ? err.message : String(err)}\n  直し方: 入力グラフ・--clips・--variants・--name を確認してください。\n`,
+        `ERROR [E_RPGMAKER] wardrobe (--format rpgmaker): ${err instanceof Error ? err.message : String(err)}\n  修正方法: 入力グラフ・--clips・--variants・--name を確認してください。\n`,
       );
       return 1;
     }

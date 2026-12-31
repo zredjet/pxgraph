@@ -1475,7 +1475,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
     if (a === "--config") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --config: 設定ファイルパスを指定してください。\n  直し方: --config tileset.rpgmaker.json\n");
+        process.stderr.write("ERROR [E_CLI] --config: 設定ファイルパスを指定してください。\n  修正方法: --config tileset.rpgmaker.json\n");
         return 1;
       }
       configPath = v;
@@ -1485,7 +1485,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
       if (!raw || !isRpgMakerSheetKind(s)) {
         const cand = raw ? suggest(s, RPGMAKER_SHEET_KINDS) : null;
         process.stderr.write(
-          `ERROR [E_CLI] --sheet: 未知のシート種別 "${raw ?? ""}" です。\n  直し方: ${cand ? `--sheet ${cand}` : `使えるシート: ${RPGMAKER_SHEET_KINDS.join(", ")}`}\n`,
+          `ERROR [E_CLI] --sheet: 未知のシート種別 "${raw ?? ""}" です。\n  修正方法: ${cand ? `--sheet ${cand}` : `使えるシート: ${RPGMAKER_SHEET_KINDS.join(", ")}`}\n`,
         );
         return 1;
       }
@@ -1495,7 +1495,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
       const n = raw ? Number(raw) : NaN;
       if (!raw || !isRpgMakerTileSize(n)) {
         process.stderr.write(
-          `ERROR [E_CLI] --tile-size: "${raw ?? ""}" は RPG ツクール MZ で使えません。\n  直し方: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定する（既定 48）。\n`,
+          `ERROR [E_CLI] --tile-size: "${raw ?? ""}" は RPG ツクール MZ で使えません。\n  修正方法: ${RPGMAKER_TILE_SIZES.join(" / ")} のいずれかを指定する（既定 48）。\n`,
         );
         return 1;
       }
@@ -1503,14 +1503,14 @@ export function cmdRpgMakerTiles(args: string[]): number {
     } else if (a === "--out" || a === "-o") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  直し方: ${a} out/tilesets\n`);
+        process.stderr.write(`ERROR [E_CLI] ${a}: 出力フォルダを指定してください。\n  修正方法: ${a} out/tilesets\n`);
         return 1;
       }
       cliOutDir = v;
     } else if (a === "--name") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --name: 出力ファイル接頭辞を指定してください。\n  直し方: --name Field\n");
+        process.stderr.write("ERROR [E_CLI] --name: 出力ファイル接頭辞を指定してください。\n  修正方法: --name Field\n");
         return 1;
       }
       cliName = v;
@@ -1518,14 +1518,14 @@ export function cmdRpgMakerTiles(args: string[]): number {
       const raw = readNextOptionValue(args, ++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 1 || n > 16) {
-        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  直し方: --scale 3\n`);
+        process.stderr.write(`ERROR [E_CLI] --scale: "${raw ?? ""}" は無効です（1〜16 の整数）。\n  修正方法: --scale 3\n`);
         return 1;
       }
       cliScale = n;
     } else if (a === "--align") {
       const v = readNextOptionValue(args, ++i);
       if (!v || !(VALID_ALIGNS as readonly string[]).includes(v)) {
-        process.stderr.write(`ERROR [E_CLI] --align: 未知の値 "${v ?? ""}" です。\n  直し方: bottom-center / center / top-left のいずれかを指定する。\n`);
+        process.stderr.write(`ERROR [E_CLI] --align: 未知の値 "${v ?? ""}" です。\n  修正方法: bottom-center / center / top-left のいずれかを指定する。\n`);
         return 1;
       }
       align = v as "bottom-center" | "center" | "top-left";
@@ -1535,7 +1535,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
       const raw = readNextOptionValue(args, ++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || !Number.isInteger(n) || n < 1 || n > 9999) {
-        process.stderr.write(`ERROR [E_CLI] --tileset-id: "${raw ?? ""}" は無効です（1〜9999 の整数）。\n  直し方: --tileset-id 2\n`);
+        process.stderr.write(`ERROR [E_CLI] --tileset-id: "${raw ?? ""}" は無効です（1〜9999 の整数）。\n  修正方法: --tileset-id 2\n`);
         return 1;
       }
       cliTilesetId = n;
@@ -1543,21 +1543,21 @@ export function cmdRpgMakerTiles(args: string[]): number {
       const raw = readNextOptionValue(args, ++i);
       const n = raw ? Number(raw) : NaN;
       if (!raw || (n !== 0 && n !== 1)) {
-        process.stderr.write(`ERROR [E_CLI] --tileset-mode: "${raw ?? ""}" は無効です（0=フィールド, 1=エリア）。\n  直し方: --tileset-mode 1\n`);
+        process.stderr.write(`ERROR [E_CLI] --tileset-mode: "${raw ?? ""}" は無効です（0=フィールド, 1=エリア）。\n  修正方法: --tileset-mode 1\n`);
         return 1;
       }
       cliTilesetMode = n;
     } else if (a === "--tileset-note") {
       const v = readNextOptionValue(args, ++i);
       if (v === null) {
-        process.stderr.write(`ERROR [E_CLI] --tileset-note: メモ文字列を指定してください。\n  直し方: --tileset-note "<GeneratedBy:pxgraph>"\n`);
+        process.stderr.write(`ERROR [E_CLI] --tileset-note: メモ文字列を指定してください。\n  修正方法: --tileset-note "<GeneratedBy:pxgraph>"\n`);
         return 1;
       }
       cliTilesetNote = v;
     } else if (a === "--patch-mz-project") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write(`ERROR [E_CLI] --patch-mz-project: RPG ツクール MZ プロジェクトフォルダを指定してください。\n  直し方: --patch-mz-project ./my-mz-game\n`);
+        process.stderr.write(`ERROR [E_CLI] --patch-mz-project: RPG ツクール MZ プロジェクトフォルダを指定してください。\n  修正方法: --patch-mz-project ./my-mz-game\n`);
         return 1;
       }
       cliPatchMzProject = v;
@@ -1566,7 +1566,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
     else if (a === "--report-dir") {
       const v = readNextOptionValue(args, ++i);
       if (!v) {
-        process.stderr.write("ERROR [E_CLI] --report-dir: 確認シート・メタ JSON の分離出力先ディレクトリを指定してください。\n  直し方: --report-dir reports/tilesets\n");
+        process.stderr.write("ERROR [E_CLI] --report-dir: 確認シート・メタ JSON の分離出力先ディレクトリを指定してください。\n  修正方法: --report-dir reports/tilesets\n");
         return 1;
       }
       cliReportDir = v;
@@ -1576,7 +1576,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
     else if (a === "--water" || a === "--shore" || a === "--waterfall") {
       const f = readNextOptionValue(args, ++i);
       if (!f) {
-        process.stderr.write(`ERROR [E_CLI] ${a}: グラフファイルを指定してください。\n  直し方: ${a} water.px.json\n`);
+        process.stderr.write(`ERROR [E_CLI] ${a}: グラフファイルを指定してください。\n  修正方法: ${a} water.px.json\n`);
         return 1;
       }
       const role = a === "--water" ? "water" : a === "--shore" ? "shore" : "waterfall";
@@ -1586,7 +1586,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
       const parts = spec ? splitPairSpec(spec) : null;
       if (!parts) {
         process.stderr.write(
-          `ERROR [E_CLI] --pair: "<top.px.json>:<wall.px.json>" の形式で両辺に空でないパスを指定してください。\n  直し方: --pair dungeon-top.px.json:dungeon-wall.px.json\n`,
+          `ERROR [E_CLI] --pair: "<top.px.json>:<wall.px.json>" の形式で両辺に空でないパスを指定してください。\n  修正方法: --pair dungeon-top.px.json:dungeon-wall.px.json\n`,
         );
         return 1;
       }
@@ -1594,21 +1594,21 @@ export function cmdRpgMakerTiles(args: string[]): number {
     } else if (a === "--top") {
       const f = readNextOptionValue(args, ++i);
       if (!f) {
-        process.stderr.write(`ERROR [E_CLI] --top: 天面グラフファイルを指定してください。\n  直し方: --top ceiling.px.json\n`);
+        process.stderr.write(`ERROR [E_CLI] --top: 天面グラフファイルを指定してください。\n  修正方法: --top ceiling.px.json\n`);
         return 1;
       }
       a4Pairs.push({ top: resolve(f) });
     } else if (a === "--wall") {
       const f = readNextOptionValue(args, ++i);
       if (!f) {
-        process.stderr.write(`ERROR [E_CLI] --wall: 壁面グラフファイルを指定してください。\n  直し方: --wall wall.px.json\n`);
+        process.stderr.write(`ERROR [E_CLI] --wall: 壁面グラフファイルを指定してください。\n  修正方法: --wall wall.px.json\n`);
         return 1;
       }
       a4Pairs.push({ wall: resolve(f) });
     } else if (!a.startsWith("-")) {
       positional.push(a);
     } else {
-      process.stderr.write(`ERROR [E_CLI] rpgmaker-tiles: 不明なオプション "${a}" です。\n  直し方: pxgraph --help でオプションを確認する。\n`);
+      process.stderr.write(`ERROR [E_CLI] rpgmaker-tiles: 不明なオプション "${a}" です。\n  修正方法: pxgraph --help でオプションを確認する。\n`);
       return 1;
     }
   }
@@ -1616,19 +1616,19 @@ export function cmdRpgMakerTiles(args: string[]): number {
   // シート指定と矛盾するオプションの組み合わせを明示的に拒否する
   if (configPath && (sheetKind || positional.length > 0 || a1Typed.length > 0 || a4Pairs.length > 0)) {
     process.stderr.write(
-      `ERROR [E_CLI] rpgmaker-tiles: --config 指定時は --sheet / 個別入力ファイル / --water / --pair 等を併用できません。\n  直し方: すべて --config の JSON 内に書くか、--config を外す。\n`,
+      `ERROR [E_CLI] rpgmaker-tiles: --config 指定時は --sheet / 個別入力ファイル / --water / --pair 等を併用できません。\n  修正方法: すべて --config の JSON 内に書くか、--config を外す。\n`,
     );
     return 1;
   }
   if (!configPath && sheetKind && sheetKind !== "A1" && a1Typed.length > 0) {
     process.stderr.write(
-      `ERROR [E_CLI] rpgmaker-tiles: --water / --shore / --waterfall は --sheet A1 専用です（現在: --sheet ${sheetKind}）。\n  直し方: --sheet A1 に変更するか該当オプションを外す。\n`,
+      `ERROR [E_CLI] rpgmaker-tiles: --water / --shore / --waterfall は --sheet A1 専用です（現在: --sheet ${sheetKind}）。\n  修正方法: --sheet A1 に変更するか該当オプションを外す。\n`,
     );
     return 1;
   }
   if (!configPath && sheetKind && sheetKind !== "A4" && a4Pairs.length > 0) {
     process.stderr.write(
-      `ERROR [E_CLI] rpgmaker-tiles: --pair / --top / --wall は --sheet A4 専用です（現在: --sheet ${sheetKind}）。\n  直し方: --sheet A4 に変更するか該当オプションを外す。\n`,
+      `ERROR [E_CLI] rpgmaker-tiles: --pair / --top / --wall は --sheet A4 専用です（現在: --sheet ${sheetKind}）。\n  修正方法: --sheet A4 に変更するか該当オプションを外す。\n`,
     );
     return 1;
   }
@@ -1731,7 +1731,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
     } else {
       if (!sheetKind) {
         process.stderr.write(
-          `ERROR [E_CLI] rpgmaker-tiles: --sheet <A1|A2|A3|A4|A5|B|C|D|E> または --config <file> を指定してください。\n  直し方: pxgraph rpgmaker-tiles --sheet A2 --tile-size 48 --out out/tilesets examples/grass-autotile.px.json\n`,
+          `ERROR [E_CLI] rpgmaker-tiles: --sheet <A1|A2|A3|A4|A5|B|C|D|E> または --config <file> を指定してください。\n  修正方法: pxgraph rpgmaker-tiles --sheet A2 --tile-size 48 --out out/tilesets examples/grass-autotile.px.json\n`,
         );
         return 1;
       }
@@ -1747,7 +1747,7 @@ export function cmdRpgMakerTiles(args: string[]): number {
       }
       if (list.length === 0) {
         process.stderr.write(
-          `ERROR [E_CLI] rpgmaker-tiles: シート ${sheetKind} に入れる入力グラフを 1 つ以上指定してください。\n  直し方: pxgraph rpgmaker-tiles --sheet ${sheetKind} --out out/tilesets <file.px.json...>\n`,
+          `ERROR [E_CLI] rpgmaker-tiles: シート ${sheetKind} に入れる入力グラフを 1 つ以上指定してください。\n  修正方法: pxgraph rpgmaker-tiles --sheet ${sheetKind} --out out/tilesets <file.px.json...>\n`,
         );
         return 1;
       }
@@ -1805,14 +1805,14 @@ export function cmdRpgMakerTiles(args: string[]): number {
 
     if (strict && (summary.totalWarnings > 0 || summary.totalSeamIssues > 0)) {
       process.stderr.write(
-        `ERROR [E_STRICT] rpgmaker-tiles: 警告 ${summary.totalWarnings} 件 / 継ぎ目エラー ${summary.totalSeamIssues} 件が発生しました（--strict）。\n  直し方: 確認シートと警告メッセージを確認して修正する。\n`,
+        `ERROR [E_STRICT] rpgmaker-tiles: 警告 ${summary.totalWarnings} 件 / 継ぎ目エラー ${summary.totalSeamIssues} 件が発生しました（--strict）。\n  修正方法: 確認シートと警告メッセージを確認して修正する。\n`,
       );
       return 1;
     }
     return 0;
   } catch (err) {
     process.stderr.write(
-      `ERROR [E_RPGMAKER] rpgmaker-tiles: ${err instanceof Error ? err.message : String(err)}\n  直し方: タイルサイズ（16/24/48px）や入力グラフ・シート指定を確認する。\n`,
+      `ERROR [E_RPGMAKER] rpgmaker-tiles: ${err instanceof Error ? err.message : String(err)}\n  修正方法: タイルサイズ（16/24/48px）や入力グラフ・シート指定を確認する。\n`,
     );
     return 1;
   }

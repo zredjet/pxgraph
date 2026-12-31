@@ -812,7 +812,7 @@ describe("Phase 31 CLI: RPG Maker MZ Tier 2 (!$ Objects, 8-Char, IconSet, Faces,
     );
     expect(badVarRes.status).toBe(1);
     expect(badVarRes.stderr).toContain("ERROR [E_WARDROBE]");
-    expect(badVarRes.stderr).toContain("直し方:");
+    expect(badVarRes.stderr).toContain("修正方法:");
     expect(badVarRes.stderr).not.toContain("TypeError");
     expect(badVarRes.stderr).not.toContain("at packSheet");
   });
@@ -839,7 +839,7 @@ describe("Phase 31 CLI: RPG Maker MZ Tier 2 (!$ Objects, 8-Char, IconSet, Faces,
     const dec = decodePng(readFileSync(join(mcpOut, "!$rpg-chest-object.png")));
     expect([dec.width, dec.height]).toEqual([144, 192]);
 
-    // P11 / P18f: rpgObject: false + rpgObjectAnimation: "step4" の矛盾は E_RPGMAKER + 直し方: で返す
+    // P11 / P18f: rpgObject: false + rpgObjectAnimation: "step4" の矛盾は E_RPGMAKER + 修正方法: で返す
     const conflictResp = handleMcpRequest({
       jsonrpc: "2.0",
       id: 3102,
@@ -858,7 +858,7 @@ describe("Phase 31 CLI: RPG Maker MZ Tier 2 (!$ Objects, 8-Char, IconSet, Faces,
     expect(conflictResp.result?.isError).toBe(true);
     const errText = conflictResp.result?.content?.[0]?.text ?? "";
     expect(errText).toContain("ERROR [E_CLI]");
-    expect(errText).toContain("直し方:");
+    expect(errText).toContain("修正方法:");
 
     // P18f: 警告が発生するエクスポートで warnings 配列が JSON レスポンスに含まれること
     const warnOut = join(workDir, "mcp-warn");

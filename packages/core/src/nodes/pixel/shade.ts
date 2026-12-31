@@ -142,7 +142,7 @@ export default defineNode({
     }),
     rimSilhouetteOnly: p.bool({
       default: true,
-      doc: "true（既定）にすると外周シルエット端だけにリムライトを当て、内部パーツ境界の不要な白筋を防ぐ",
+      doc: "true（既定）にすると外周シルエット端だけにリムライトを適用し、内部パーツ境界の不要な白筋を防ぐ",
     }),
     bounceDir: p.vec2({
       default: [0, 1],

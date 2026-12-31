@@ -851,14 +851,14 @@ export function cmdCompose(args: string[]): number {
     } else if (a === "--preset") {
       const val = args[++i];
       if (!isSceneLightingPreset(val)) {
-        process.stderr.write(`ERROR [E_CLI] --preset: 未対応の時間帯 "${String(val)}" です。\n  直し方: ${VALID_LIGHTING_PRESETS.join(" / ")} から選ぶ。\n`);
+        process.stderr.write(`ERROR [E_CLI] --preset: 未対応の時間帯 "${String(val)}" です。\n  修正方法: ${VALID_LIGHTING_PRESETS.join(" / ")} から選ぶ。\n`);
         return 1;
       }
       presetOverride = val;
     } else if (a === "--look") {
       const val = args[++i];
       if (!isLookPreset(val)) {
-        process.stderr.write(`ERROR [E_CLI] --look: 未対応のルック "${String(val)}" です。\n  直し方: ${LOOK_PRESETS.join(" / ")} から選ぶ。\n`);
+        process.stderr.write(`ERROR [E_CLI] --look: 未対応のルック "${String(val)}" です。\n  修正方法: ${LOOK_PRESETS.join(" / ")} から選ぶ。\n`);
         return 1;
       }
       lookOverride = val;
@@ -894,7 +894,7 @@ export function cmdCompose(args: string[]): number {
     } else {
       process.stderr.write(
         `ERROR [E_CLI] compose: 不明なオプション "${a}" です。\n` +
-          "  直し方: pxgraph compose <file.scene.px.json> [--out <dir>] [--preset day|sunset|twilight|midnight] [--time-of-day] [--look snes|gb|fc] [--export-tiled <dir>] [--export-ldtk <dir>]\n",
+          "  修正方法: pxgraph compose <file.scene.px.json> [--out <dir>] [--preset day|sunset|twilight|midnight] [--time-of-day] [--look snes|gb|fc] [--export-tiled <dir>] [--export-ldtk <dir>]\n",
       );
       return 1;
     }
@@ -913,7 +913,7 @@ export function cmdCompose(args: string[]): number {
   if (!file) {
     process.stderr.write(
       "ERROR [E_CLI] compose: シーンファイル（*.scene.px.json）または --from-tiled / --from-ldtk を指定してください。\n" +
-        "  直し方: pxgraph compose examples/scenes/sanctuary-village.scene.px.json --out out/scene --time-of-day\n",
+        "  修正方法: pxgraph compose examples/scenes/sanctuary-village.scene.px.json --out out/scene --time-of-day\n",
     );
     return 1;
   }
