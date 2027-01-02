@@ -50,13 +50,12 @@ import {
 } from "@pxgraph/core";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "./build-cache";
-import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "./contact";
-import { detectPixelMetadata } from "./export";
-import { formatIssues } from "./format";
-import { makeGraphLoader, makeStyleLoader } from "./loaders";
-import { expandGraphPaths } from "./pack";
-import { decodePng, encodePng } from "./png";
+import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "../../build-cache";
+import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "../../contact";
+import { detectPixelMetadata } from "../../export";
+import { formatIssues } from "../../format";
+import { expandGraphPaths, makeGraphLoader, makeStyleLoader } from "../../loaders";
+import { decodePng, encodePng } from "../../png";
 
 const EMERALD: Rgba = [72, 214, 148, 255];
 const AMBER: Rgba = [245, 180, 65, 255];
@@ -988,7 +987,7 @@ function buildOneSheet(
         if (e.top) {
           for (const tf of expandEntryFiles(e.top)) {
             tops.push(
-              ...loadTileGraphs(tf, job.baseDir, {
+              ...loadTileGraphsTracked(tf, job.baseDir, {
                 variant: e.variant,
                 allVariants: e.allVariants ?? job.defaultAllVariants,
                 clip: e.clip,
@@ -1000,7 +999,7 @@ function buildOneSheet(
         if (e.wall) {
           for (const wf of expandEntryFiles(e.wall)) {
             walls.push(
-              ...loadTileGraphs(wf, job.baseDir, {
+              ...loadTileGraphsTracked(wf, job.baseDir, {
                 variant: e.variant,
                 allVariants: e.allVariants ?? job.defaultAllVariants,
                 clip: e.clip,

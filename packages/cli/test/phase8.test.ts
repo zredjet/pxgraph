@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startEditorServer } from "../src/editor/server";
 import { importAsepriteToGraph, parseAsepriteBinary, tracePngToGraph } from "../src/import";
@@ -151,16 +151,12 @@ function buildTestAsepriteBinary(): Uint8Array {
 
 describe("Phase 8: Native MCP, check-world, trace/import-aseprite & GUI collaboration", () => {
   let workDir: string;
-  let browser: Browser;
-
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-phase8-test-"));
     mkdirSync(SHOTS_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
   });
 
@@ -385,8 +381,10 @@ describe("Phase 8: Native MCP, check-world, trace/import-aseprite & GUI collabor
     copyFileSync(join(EXAMPLES, "pxgraph.style.json"), join(guiDir, "pxgraph.style.json"));
 
     const server = await startEditorServer({ file: castleFile, port: 0, bundleDir: DIST });
-    const page = await browser.newPage({ viewport: { width: 1360, height: 860 } });
+    let e2e: Awaited<ReturnType<typeof openE2EPage>> | undefined;
     try {
+      e2e = await openE2EPage({ viewport: { width: 1360, height: 860 } });
+      const page = e2e.page;
       await page.goto(server.url, { waitUntil: "networkidle" });
       await page.getByTestId("pixel-stage").waitFor({ state: "visible" });
 
@@ -468,7 +466,7 @@ describe("Phase 8: Native MCP, check-world, trace/import-aseprite & GUI collabor
       expect(existsSync(join(SHOTS_DIR, "editor-look-gb.png"))).toBe(true);
       expect(existsSync(join(SHOTS_DIR, "editor-ai-diff.png"))).toBe(true);
     } finally {
-      await page.close();
+      await e2e?.close();
       await server.close();
     }
   });

@@ -47,12 +47,12 @@ import {
 } from "@pxgraph/core";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "./build-cache";
-import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "./contact";
-import { detectPixelMetadata } from "./export";
-import { formatIssues } from "./format";
-import { makeGraphLoader, makeStyleLoader } from "./loaders";
-import { decodePng, encodePng } from "./png";
+import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "../../build-cache";
+import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "../../contact";
+import { detectPixelMetadata } from "../../export";
+import { formatIssues } from "../../format";
+import { makeGraphLoader, makeStyleLoader } from "../../loaders";
+import { decodePng, encodePng } from "../../png";
 
 const VALID_ALIGNS: readonly RpgMakerCellAlign[] = ["center", "bottom-center", "top-left"];
 

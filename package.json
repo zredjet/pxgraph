@@ -11,14 +11,19 @@
     "build": "node scripts/build.mjs --typecheck",
     "build:watch": "node scripts/build.mjs --watch",
     "typecheck": "node scripts/typecheck.mjs",
+    "arch:check": "node scripts/arch-check.mjs",
+    "refactor:verify": "node scripts/refactor-verify.mjs",
     "test": "node scripts/run-tests.mjs all",
     "test:core": "node scripts/run-tests.mjs core",
+    "test:cli": "node scripts/run-tests.mjs cli",
     "test:fast": "node scripts/run-tests.mjs fast",
     "test:e2e": "node scripts/run-tests.mjs e2e",
     "test:watch": "node scripts/run-tests.mjs watch",
     "pxgraph": "node scripts/build.mjs --if-stale && node packages/cli/dist/pxgraph.js",
     "docs:nodes": "node scripts/build.mjs --if-stale && node packages/cli/dist/pxgraph.js nodes --markdown > docs/NODES.md",
-    "skill:sync": "node scripts/sync-skill.mjs"
+    "skill:sync": "node scripts/sync-skill.mjs",
+    "sync": "node scripts/sync-all.mjs",
+    "sync:check": "node scripts/sync-all.mjs --check"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

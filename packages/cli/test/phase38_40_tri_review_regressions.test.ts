@@ -28,8 +28,8 @@ import { cmdBuild } from "../src/build";
 import { buildHd2dChannelsContactSheet } from "../src/contact";
 import { cmdPack } from "../src/pack";
 import { decodePng, encodePng } from "../src/png";
-import { cmdRpgMakerSvActor } from "../src/rpgmaker-tier3";
-import { runRpgMakerEnemiesJob } from "../src/rpgmaker-tier4";
+import { cmdRpgMakerSvActor } from "../src/features/rpgmaker/tier3";
+import { runRpgMakerEnemiesJob } from "../src/features/rpgmaker/tier4";
 
 const REPO_ROOT = resolve(__dirname, "../../..");
 const EXAMPLES = join(REPO_ROOT, "examples");

@@ -1,11 +1,11 @@
 // 開いているグラフファイルの状態と同期管理（SPEC 14.1）。
 //
 // グラフの正はファイルのみ。編集は `text -> text` の純粋操作（@pxgraph/core/edit）を即座に反映し、
-// baseRevision 付きでサーバーへ書き戻す。外部変更時は SSE で自動再読込する。
+// baseRevision（＋対象ファイル名）付きでサーバーへ書き戻す。外部変更時は SSE で自動再読込する。
 
 import { parseJson, type ChangeEvent, type GraphResponse, type ImageEntry } from "@pxgraph/core";
 import { describeChanges } from "./diff";
-import type { Transport } from "./transport";
+import type { PutResult, Transport } from "./transport";
 
 export interface EditOp {
   label: string;
@@ -49,6 +49,11 @@ interface HistoryEntry {
   time: number;
 }
 
+interface SwitchRequest {
+  target: string;
+  resolve: (ok: boolean) => void;
+}
+
 export interface DocumentOptions {
   now?: () => number;
   retryMs?: number;
@@ -81,7 +86,7 @@ export class DocumentStore {
   private readonly now: () => number;
   private readonly retryMs: number;
 
-  private base: { text: string; revision: string } | null = null;
+  private base: { name: string; text: string; revision: string } | null = null;
   private seenRevision: string | null | undefined;
   private imagesRevision: string | undefined;
   private pending: EditOp[] = [];
@@ -91,11 +96,18 @@ export class DocumentStore {
   private writing = false;
   private offline = false;
   private checking = false;
+  private switching = false;
+  private switchQueue: SwitchRequest[] = [];
   private latestEvent: ChangeEvent | null = null;
   private recheck = false;
   private nextNoticeId = 1;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private unsubscribe: (() => void) | undefined;
+  /** SSE 購読・起動停止の世代（進行中 PUT の ACK 調整とは分離する）。 */
+  private sseGen = 0;
+  /** アクティブなドキュメント世代（別ファイル切替時のみ増加し、旧ファイルの PUT/GET を遮断する）。 */
+  private docGen = 0;
+  private stopped = false;
   private readonly writeWaiters: (() => void)[] = [];
   private readonly idleWaiters: (() => void)[] = [];
 
@@ -115,25 +127,57 @@ export class DocumentStore {
   };
 
   async start(): Promise<void> {
-    await this.reload();
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.stopped = false;
+    const gen = ++this.sseGen;
+
+    // 停止前の進行中 PUT があれば完了・ACK 反映を待ってから最新状態を取得する（二重適用防止）
+    while (this.writing) {
+      await new Promise<void>((done) => this.writeWaiters.push(done));
+      if (this.stopped || this.sseGen !== gen) return;
+    }
+
+    const doc = this.docGen;
+    await this.reload(gen, doc);
+    if (this.stopped || this.sseGen !== gen) return;
+
     this.unsubscribe = this.transport.subscribe(
-      (event) => void this.onChange(event),
+      (event) => {
+        if (this.stopped || this.sseGen !== gen) return;
+        void this.onChange(event, gen);
+      },
       (connected) => {
+        if (this.stopped || this.sseGen !== gen) return;
         if (connected === !this.offline) return;
         this.offline = !connected;
         this.publish();
         if (connected) void this.flush();
       },
     );
+
+    // オフライン中に保留された編集があり、リビジョン不変で復帰した場合も必ず再送を再開する
+    if (!this.offline && this.pending.length > 0 && this.base && this.state.editable) {
+      void this.flush();
+    }
   }
 
   stop(): void {
+    this.stopped = true;
+    this.sseGen += 1;
     this.unsubscribe?.();
+    this.unsubscribe = undefined;
     clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    // 進行中スイッチの待機者はキャンセル扱いで解決する
+    for (const req of this.switchQueue.splice(0)) req.resolve(false);
+    // 進行中の flush() は現在の docGen に対して既存キューを最後まで送信・ACK 反映させる
   }
 
   edit(op: EditOp): void {
-    if (!this.state.editable) return;
+    if (!this.state.editable || this.switching) return;
     const before = this.text;
     const after = op.apply(before);
     if (after === before) return;
@@ -159,23 +203,102 @@ export class DocumentStore {
   }
 
   async switchFile(name: string): Promise<boolean> {
-    if (!this.transport.switchFile) return false;
-    if (name === this.state.name) return true;
-    await this.settled();
+    if (!this.transport.switchFile || this.stopped) return false;
+    if (!this.switching && name === this.state.name && this.pending.length === 0) return true;
+
+    const gen = this.sseGen;
+    if (!this.switching) {
+      // 未保存編集（オフライン保留分を含む）がある場合は切替前にフラッシュを必須とする
+      if (this.pending.length > 0) {
+        await this.flush();
+      }
+      if (this.writing || this.checking) {
+        await this.settled();
+      }
+      if (this.stopped || this.sseGen !== gen) return false;
+      if (this.pending.length > 0) {
+        this.publish({
+          notices: this.notice({
+            kind: "error",
+            title: "未保存の変更があるためファイルを切り替えられませんでした",
+            lines: ["保存が完了してから再度ファイルを切り替えてください。"],
+          }),
+        });
+        return false;
+      }
+      if (!this.switching && name === this.state.name) return true;
+    }
+
+    return await new Promise<boolean>((resolve) => {
+      this.switchQueue.push({ target: name, resolve });
+      if (!this.switching) {
+        void this.drainSwitchQueue(gen);
+      }
+    });
+  }
+
+  private async drainSwitchQueue(gen: number): Promise<void> {
+    if (!this.transport.switchFile || this.switching) return;
+    this.switching = true;
+    this.publish();
     try {
-      const next = await this.transport.switchFile(name);
-      this.offline = false;
-      this.accept(next);
-      return true;
-    } catch (error) {
-      this.publish({
-        notices: this.notice({
-          kind: "error",
-          title: "ファイルを切り替えられませんでした",
-          lines: [error instanceof Error ? error.message : String(error)],
-        }),
-      });
-      return false;
+      while (this.switchQueue.length > 0 && !this.stopped && this.sseGen === gen) {
+        // 最新の要求以外（古い切替予約）は即座に superseded (false) として解決し、サーバーへのリクエストを直列化する
+        const latest = this.switchQueue[this.switchQueue.length - 1]!;
+        const superseded = this.switchQueue.slice(0, -1);
+        this.switchQueue = [];
+        for (const old of superseded) old.resolve(false);
+
+        const target = latest.target;
+        try {
+          const next = await this.transport.switchFile(target);
+          if (this.stopped || this.sseGen !== gen) {
+            latest.resolve(false);
+            break;
+          }
+          // サーバー応答待ち中にさらに新しい切替要求が積まれていれば、この応答は破棄して次へ進む
+          if (this.switchQueue.length > 0) {
+            latest.resolve(false);
+            continue;
+          }
+          this.docGen += 1;
+          this.offline = false;
+          this.accept(next, true);
+          latest.resolve(true);
+        } catch (error) {
+          if (this.stopped || this.sseGen !== gen) {
+            latest.resolve(false);
+            break;
+          }
+          if (this.switchQueue.length === 0) {
+            this.publish({
+              notices: this.notice({
+                kind: "error",
+                title: "ファイルを切り替えられませんでした",
+                lines: [error instanceof Error ? error.message : String(error)],
+              }),
+            });
+          }
+          latest.resolve(false);
+        }
+      }
+    } finally {
+      for (const leftover of this.switchQueue.splice(0)) leftover.resolve(false);
+      this.switching = false;
+      if (this.stopped) {
+        wake(this.idleWaiters);
+      } else {
+        this.publish();
+        // 切替先と同じファイルに対する新しい SSE イベントが保留されていれば最新スナップショットへ追随させる
+        if (this.recheck && this.latestEvent) {
+          const ev = this.latestEvent;
+          this.recheck = false;
+          const sameFile = ev.file === undefined || ev.file === this.state.name;
+          if (sameFile && (ev.revision !== this.seenRevision || ev.imagesRevision !== this.imagesRevision)) {
+            void this.onChange(ev, this.sseGen);
+          }
+        }
+      }
     }
   }
 
@@ -185,7 +308,7 @@ export class DocumentStore {
   }
 
   undo(): void {
-    if (!this.state.editable) return;
+    if (!this.state.editable || this.switching) return;
     const entry = this.past.pop();
     if (!entry) return;
     this.future.push(entry);
@@ -193,7 +316,7 @@ export class DocumentStore {
   }
 
   redo(): void {
-    if (!this.state.editable) return;
+    if (!this.state.editable || this.switching) return;
     const entry = this.future.pop();
     if (!entry) return;
     this.past.push({ ...entry, mergeKey: undefined });
@@ -223,7 +346,7 @@ export class DocumentStore {
 
   revertExternal(): void {
     const target = this.state.externalBeforeText;
-    if (target === null || !this.state.editable) return;
+    if (target === null || !this.state.editable || this.switching) return;
     this.state = {
       ...this.state,
       externalBeforeText: null,
@@ -237,7 +360,7 @@ export class DocumentStore {
   }
 
   async settled(): Promise<void> {
-    while (this.writing || this.checking) {
+    while (this.writing || this.checking || this.switching) {
       await new Promise<void>((done) => this.idleWaiters.push(done));
     }
   }
@@ -282,14 +405,14 @@ export class DocumentStore {
       ...patch,
       revision: this.base?.revision ?? null,
       text: this.text,
-      editable: phase === "ready" && broken === null,
+      editable: phase === "ready" && broken === null && !this.switching,
       sync: this.offline ? "offline" : this.writing || this.pending.length > 0 ? "saving" : "synced",
       canUndo: this.past.length > 0,
       canRedo: this.future.length > 0,
     };
     this.emit();
     if (!this.writing) wake(this.writeWaiters);
-    if (!this.writing && !this.checking) wake(this.idleWaiters);
+    if (!this.writing && !this.checking && !this.switching) wake(this.idleWaiters);
   }
 
   private notice(
@@ -302,21 +425,28 @@ export class DocumentStore {
     return [...others, { ...notice, id: this.nextNoticeId++ } as Notice];
   }
 
-  private async reload(): Promise<void> {
+  private async reload(expectedGen = this.sseGen, expectedDoc = this.docGen): Promise<void> {
     let file: GraphResponse | null;
     try {
       file = await this.transport.get();
     } catch {
+      if (this.stopped || this.sseGen !== expectedGen || this.docGen !== expectedDoc || this.switching) return;
       this.offline = true;
       this.publish(this.base ? {} : { phase: "unreachable" });
       return;
     }
+    if (this.stopped || this.sseGen !== expectedGen || this.docGen !== expectedDoc || this.switching) return;
     this.offline = false;
     this.accept(file);
   }
 
-  private async onChange(event: ChangeEvent): Promise<void> {
+  private async onChange(event: ChangeEvent, expectedGen = this.sseGen): Promise<void> {
+    if (this.stopped || this.sseGen !== expectedGen) return;
     this.latestEvent = event;
+    if (this.switching) {
+      this.recheck = true;
+      return;
+    }
     if (this.checking) {
       this.recheck = true;
       return;
@@ -326,32 +456,61 @@ export class DocumentStore {
       do {
         this.recheck = false;
         while (this.writing) await new Promise<void>((done) => this.writeWaiters.push(done));
+        if (this.stopped || this.sseGen !== expectedGen || this.switching) break;
         const latest = this.latestEvent;
+        if (!latest) break;
         const fileChanged = latest.file !== undefined && this.state.name !== "" && latest.file !== this.state.name;
         if (!fileChanged && latest.revision === this.seenRevision && latest.imagesRevision === this.imagesRevision) continue;
-        await this.reload();
+        const doc = this.docGen;
+        await this.reload(expectedGen, doc);
+        if (this.stopped || this.sseGen !== expectedGen || this.docGen !== doc || this.switching) break;
         if (!this.offline) this.imagesRevision = latest.imagesRevision;
-      } while (this.recheck);
+      } while (this.recheck && !this.stopped && this.sseGen === expectedGen && !this.switching);
     } finally {
       this.checking = false;
-      this.publish();
+      if (this.stopped) {
+        wake(this.idleWaiters);
+      } else {
+        this.publish();
+        // 旧世代の checking ループが抜けた直後に現行世代のイベントが保留されていれば取りこぼさず実行する
+        if (!this.switching && this.recheck && this.latestEvent) {
+          const ev = this.latestEvent;
+          this.recheck = false;
+          void this.onChange(ev, this.sseGen);
+        }
+      }
     }
   }
 
-  private accept(file: GraphResponse | null): void {
+  private accept(file: GraphResponse | null, forceSwitch = false): void {
     if (file === null) {
+      const dropped = this.pending;
       this.seenRevision = null;
       this.pending = [];
       this.past = [];
       this.future = [];
       this.text = this.base?.text ?? "";
-      this.publish({ phase: "missing", broken: null });
+      this.publish({
+        phase: "missing",
+        broken: null,
+        ...(dropped.length > 0
+          ? {
+              notices: this.notice({
+                kind: "conflict",
+                lines: [
+                  "ファイルが外部で削除または移動されました。",
+                  `未保存の編集（${dropped.map((op) => op.label).join("、")}）は保存できませんでした。`,
+                ],
+              }),
+            }
+          : {}),
+      });
       return;
     }
     const files = file.files ?? (file.name ? [file.name] : []);
     const styles = file.styles ?? {};
     const extendsGraphs = file.extendsGraphs ?? {};
-    const switched = this.state.path !== "" && file.path !== this.state.path;
+    const switched = forceSwitch || (this.state.path !== "" && file.path !== this.state.path);
     if (!switched && file.revision === this.seenRevision) {
       this.publish({ phase: "ready", name: file.name, path: file.path, images: file.images, styles, extendsGraphs, files });
       return;
@@ -387,7 +546,7 @@ export class DocumentStore {
         extendsGraphs,
         files,
         broken: { line, column },
-        ...(switched ? { notices: [], changedNodes: [], externalBeforeText: null } : {}),
+        ...(switched ? { changedNodes: [], externalBeforeText: null } : {}),
         notices:
           dropped.length > 0
             ? this.notice({
@@ -404,7 +563,7 @@ export class DocumentStore {
       return;
     }
 
-    this.base = { text: file.text, revision: file.revision };
+    this.base = { name: file.name, text: file.text, revision: file.revision };
     let text = file.text;
     const kept: EditOp[] = [];
     const failures: string[] = [];
@@ -447,21 +606,35 @@ export class DocumentStore {
       changedNodes,
       externalBeforeText,
     });
-    void this.flush();
+    if (!this.stopped && !this.switching) {
+      void this.flush();
+    }
   }
 
   private async flush(): Promise<void> {
-    if (this.writing || this.pending.length === 0 || !this.base || !this.state.editable) return;
+    if (this.writing || this.switching || this.pending.length === 0 || !this.base || !this.state.editable) return;
+    const doc = this.docGen;
     clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
     this.writing = true;
     this.publish();
     try {
-      while (this.pending.length > 0 && this.base && this.state.editable) {
+      // 同一ドキュメント世代（docGen）の間は stop() 後も積まれた編集を最後まで送信・ACK 反映する
+      while (this.docGen === doc && !this.switching && this.pending.length > 0 && this.base) {
         const text = this.text;
         const count = this.pending.length;
-        const result = await this.transport.put(text, this.base.revision);
+        const targetBase: { name: string; text: string; revision: string } = this.base;
+        let result: PutResult;
+        try {
+          result = await this.transport.put(text, targetBase.revision, targetBase.name);
+        } catch (error) {
+          result = { kind: "offline", message: error instanceof Error ? error.message : String(error) };
+        }
+        // ファイル切替でドキュメント自体が変わっていれば旧ファイルの応答は一切適用しない
+        if (this.docGen !== doc) break;
+
         if (result.kind === "ok") {
-          this.base = { text, revision: result.revision };
+          this.base = { name: targetBase.name, text, revision: result.revision };
           this.seenRevision = result.revision;
           this.pending.splice(0, count);
           this.offline = false;
@@ -473,7 +646,7 @@ export class DocumentStore {
           this.pending = [];
           this.past = [];
           this.future = [];
-          this.text = this.base.text;
+          this.text = targetBase.text;
           this.publish({
             notices: this.notice({
               kind: "error",
@@ -483,13 +656,26 @@ export class DocumentStore {
           });
         } else {
           this.offline = true;
-          this.retryTimer = setTimeout(() => void this.flush(), this.retryMs);
+          if (!this.stopped) {
+            const retryGen = this.sseGen;
+            this.retryTimer = setTimeout(() => {
+              if (!this.stopped && this.sseGen === retryGen && this.docGen === doc) void this.flush();
+            }, this.retryMs);
+          }
           break;
         }
       }
     } finally {
       this.writing = false;
-      this.publish();
+      if (this.stopped) {
+        wake(this.writeWaiters);
+        wake(this.idleWaiters);
+      } else {
+        this.publish();
+        if (!this.offline && !this.switching && this.pending.length > 0 && this.base && this.state.editable) {
+          void this.flush();
+        }
+      }
     }
   }
 }

@@ -1,7 +1,7 @@
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startEditorServer } from "../src/editor/server";
 
@@ -12,7 +12,6 @@ const CAPTURE_DIR = process.env.CAPTURE_EDITOR_SHOTS ? join(ROOT, "out/editor-sh
 
 describe("pxgraph editor server & GUI E2E", () => {
   let workDir: string;
-  let browser: Browser;
 
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-editor-test-"));
@@ -22,11 +21,9 @@ describe("pxgraph editor server & GUI E2E", () => {
     copyFileSync(join(EXAMPLES, "sprite-hit.px.json"), join(workDir, "sprite-hit.px.json"));
     cpSync(join(EXAMPLES, "assets"), join(workDir, "assets"), { recursive: true });
     if (CAPTURE_DIR) mkdirSync(CAPTURE_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
   });
 
@@ -117,13 +114,15 @@ describe("pxgraph editor server & GUI E2E", () => {
     const swordFile = join(workDir, "sword.px.json");
     const originalSword = readFileSync(swordFile, "utf8");
     const server = await startEditorServer({ file: swordFile, port: 0, bundleDir: DIST });
-
-    const page = await browser.newPage({ viewport: { width: 1360, height: 840 } });
+    let e2e: Awaited<ReturnType<typeof openE2EPage>> | undefined;
+    try {
+      e2e = await openE2EPage({ viewport: { width: 1360, height: 840 } });
+      const page = e2e.page;
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
-    const externalRequests: string[] = [];
+      const externalRequests: string[] = [];
 
-    page.on("console", (msg) => {
+      page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
     page.on("pageerror", (err) => pageErrors.push(err.message));
@@ -134,7 +133,6 @@ describe("pxgraph editor server & GUI E2E", () => {
       }
     });
 
-    try {
       await page.goto(server.url, { waitUntil: "domcontentloaded" });
       await page.waitForSelector('[data-testid="pixel-stage"]');
       await page.locator('[data-testid="sync-status"]', { hasText: "同期済み" }).waitFor();
@@ -241,7 +239,7 @@ describe("pxgraph editor server & GUI E2E", () => {
       expect(consoleErrors).toEqual([]);
       expect(pageErrors).toEqual([]);
     } finally {
-      await page.close();
+      await e2e?.close();
       await server.close();
     }
   });

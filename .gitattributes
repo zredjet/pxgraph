@@ -1,0 +1,6 @@
+# Auto-generated files (regenerate with `pnpm sync`)
+docs/NODES.md text eol=lf linguist-generated=true
+skills/pxgraph/presets/*.px.json text eol=lf linguist-generated=true
+skills/pxgraph/presets/pxgraph.style.json text eol=lf linguist-generated=true
+skills/pxgraph/recipes/*.px.json text eol=lf linguist-generated=true
+skills/pxgraph/recipes/pxgraph.style.json text eol=lf linguist-generated=true

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cmdBuild } from "../src/build";
 import { handleMcpRequest } from "../src/mcp";
 import { decodePng } from "../src/png";
-import { cmdRpgMakerTiles } from "../src/rpgmaker";
+import { cmdRpgMakerTiles } from "../src/features/rpgmaker/tiles";
 import {
   cmdRpgMakerBalloon,
   cmdRpgMakerBattleback,
@@ -13,7 +13,7 @@ import {
   cmdRpgMakerStates,
   cmdRpgMakerWeapons,
   collectBattlebackInputPaths,
-} from "../src/rpgmaker-tier4";
+} from "../src/features/rpgmaker/tier4";
 
 const REPO_ROOT = resolve(__dirname, "../../..");
 const EXAMPLES = join(REPO_ROOT, "examples");

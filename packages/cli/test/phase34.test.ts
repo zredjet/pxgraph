@@ -13,7 +13,7 @@ import { encodeGif } from "../src/gif";
 import { cmdLint } from "../src/lint";
 import { handleMcpRequest } from "../src/mcp";
 import { runPack } from "../src/pack";
-import { cmdPart } from "../src/phase3";
+import { cmdPart } from "../src/commands/part";
 import { decodePng, encodePng } from "../src/png";
 
 const REPO_ROOT = resolve(__dirname, "../../..");

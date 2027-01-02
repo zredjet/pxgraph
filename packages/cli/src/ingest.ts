@@ -268,6 +268,7 @@ export interface RunIngestOutput {
   outFile: string;
   sceneFile?: string;
   previewPath?: string;
+  firstInputPngPath: string;
   graphText: string;
   stats: PixelizeResult["stats"];
   paletteHexes: string[];
@@ -443,13 +444,12 @@ export function runIngest(params: RunIngestParams): RunIngestOutput {
       outFile: targetOut,
       ...(sceneFile ? { sceneFile } : {}),
       ...(previewPath ? { previewPath } : {}),
+      firstInputPngPath: firstPath,
       graphText,
       stats: topRes.stats,
       paletteHexes: topRes.paletteHexes,
       ...(charaPal ? { sourceCharaName: charaPal.name } : {}),
-      score: sheet.score,
-      grade: sheet.grade,
-      layerCount: layerResults.length,
+      score: sheet.score, grade: sheet.grade, layerCount: layerResults.length,
     };
   }
 
@@ -513,13 +513,12 @@ export function runIngest(params: RunIngestParams): RunIngestOutput {
   return {
     outFile: targetOut,
     ...(previewPath ? { previewPath } : {}),
+    firstInputPngPath: firstPath,
     graphText,
     stats: res.stats,
     paletteHexes: res.paletteHexes,
     ...(charaPal ? { sourceCharaName: charaPal.name } : {}),
-    score: sheet.score,
-    grade: sheet.grade,
-    layerCount: 1,
+    score: sheet.score, grade: sheet.grade, layerCount: 1,
   };
 }
 

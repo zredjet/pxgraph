@@ -13,7 +13,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startEditorServer } from "../src/editor/server";
 import { allSettledOrThrow, runCliAsync } from "./helpers/run-cli";
@@ -80,16 +80,12 @@ function startStaticServer(rootDir: string): Promise<{ server: Server; url: stri
 
 describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & Demo Game E2E", () => {
   let workDir: string;
-  let browser: Browser;
-
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-phase4-test-"));
     mkdirSync(SHOT_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
   });
 
@@ -294,7 +290,8 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
     runCli(["preview", SAMPLES, "--out", htmlPath, "--title", "pxgraph Sample Gallery"]);
     expect(existsSync(htmlPath)).toBe(true);
 
-    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+    const e2eGallery = await openE2EPage({ viewport: { width: 1280, height: 860 } });
+    const page = e2eGallery.page;
     const externalRequests: string[] = [];
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
@@ -334,7 +331,7 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
       expect(consoleErrors).toEqual([]);
       expect(pageErrors).toEqual([]);
     } finally {
-      await page.close();
+      await e2eGallery.close();
     }
   });
 
@@ -357,7 +354,10 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
 
       // 2. 静的配信してプレイアブルデモゲームを検証
       const { server: gameServer, url: gameUrl } = await startStaticServer(tempDemo);
-      const gamePage = await browser.newPage({ viewport: { width: 900, height: 700 } });
+      let e2eGame: Awaited<ReturnType<typeof openE2EPage>> | undefined;
+      try {
+        e2eGame = await openE2EPage({ viewport: { width: 900, height: 700 } });
+        const gamePage = e2eGame.page;
       const consoleErrors: string[] = [];
       const pageErrors: string[] = [];
       const externalReqs: string[] = [];
@@ -395,7 +395,6 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
         });
       };
 
-      try {
         await gamePage.goto(gameUrl, { waitUntil: "domcontentloaded" });
         await gamePage.waitForFunction(
           () => Boolean((globalThis as unknown as { __PXGAME_READY__?: boolean }).__PXGAME_READY__),
@@ -430,8 +429,10 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
 
         // 3. pxgraph editor GUI で knight.px.json の鎧の色をエメラルドグリーン (#28d868) に編集 → CST 書き戻し
         const editorServer = await startEditorServer({ file: knightSrc, port: 0, bundleDir: DIST });
-        const editorPage = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+        let e2eEditor: Awaited<ReturnType<typeof openE2EPage>> | undefined;
         try {
+          e2eEditor = await openE2EPage({ viewport: { width: 1280, height: 820 } });
+          const editorPage = e2eEditor.page;
           await editorPage.goto(editorServer.url, { waitUntil: "domcontentloaded" });
           await editorPage.waitForSelector('[data-testid="param-hex-armorColor"]');
           const armorHex = editorPage.locator('[data-testid="param-hex-armorColor"]');
@@ -448,7 +449,7 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
           const nextLines = editedKnightText.split("\n");
           expect(nextLines.filter((l, i) => l !== origLines[i]).length).toBe(1);
         } finally {
-          await editorPage.close();
+          await e2eEditor?.close();
           await editorServer.close();
         }
 
@@ -472,7 +473,7 @@ describe("Phase 4: Engine Exporters, Mega-Atlas Pack, Build, Preview, Presets & 
         expect(pageErrors).toEqual([]);
         expect(externalReqs).toEqual([]);
       } finally {
-        await gamePage.close();
+        await e2eGame?.close();
         await new Promise<void>((res) => gameServer.close(() => res()));
       }
     },

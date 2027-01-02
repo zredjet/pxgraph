@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleMcpRequest } from "../src/mcp";
 
@@ -23,16 +23,12 @@ function runCli(args: string[]): { status: number; stdout: string; stderr: strin
 
 describe("Phase 15 CLI + MCP + PxBitmapFont Browser E2E", () => {
   let workDir: string;
-  let browser: Browser | undefined;
-
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-p15-"));
     if (CAPTURE_DIR) mkdirSync(CAPTURE_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
   });
 
@@ -301,8 +297,10 @@ describe("Phase 15 CLI + MCP + PxBitmapFont Browser E2E", () => {
     const addr = server.address();
     const port = typeof addr === "object" && addr ? addr.port : 0;
 
+    let e2e: Awaited<ReturnType<typeof openE2EPage>> | undefined;
     try {
-      const page = await browser!.newPage({ viewport: { width: 572, height: 300 } });
+      e2e = await openE2EPage({ viewport: { width: 572, height: 300 } });
+      const page = e2e.page;
       await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" });
       await page.waitForFunction(
         () => Boolean((globalThis as unknown as { __FONT_E2E__?: unknown }).__FONT_E2E__),
@@ -322,8 +320,8 @@ describe("Phase 15 CLI + MCP + PxBitmapFont Browser E2E", () => {
       if (CAPTURE_DIR) {
         await page.screenshot({ path: join(CAPTURE_DIR, "runtime-bitmap-font.png") });
       }
-      await page.close();
     } finally {
+      await e2e?.close();
       server.close();
     }
   });

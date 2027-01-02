@@ -6,14 +6,14 @@ import { PixelBuffer, assembleRpgMakerBattleback } from "@pxgraph/core";
 import { cmdBuild } from "../src/build";
 import { cmdPack } from "../src/pack";
 import { decodePng, encodePng } from "../src/png";
-import { cmdRpgMakerTiles } from "../src/rpgmaker";
-import { cmdRpgMakerChars } from "../src/rpgmaker-sheets";
-import { cmdRpgMakerSvActor } from "../src/rpgmaker-tier3";
+import { cmdRpgMakerTiles } from "../src/features/rpgmaker/tiles";
+import { cmdRpgMakerChars } from "../src/features/rpgmaker/sheets";
+import { cmdRpgMakerSvActor } from "../src/features/rpgmaker/tier3";
 import {
   cmdRpgMakerBattleback,
   runRpgMakerBattlebackJob,
   runRpgMakerEnemiesJob,
-} from "../src/rpgmaker-tier4";
+} from "../src/features/rpgmaker/tier4";
 
 const REPO_ROOT = resolve(__dirname, "../../..");
 const EXAMPLES = join(REPO_ROOT, "examples");

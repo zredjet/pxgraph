@@ -13,7 +13,7 @@ import {
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { decodePng } from "../src/png";
 
@@ -78,16 +78,12 @@ function startStaticServer(rootDir: string): Promise<{ server: Server; url: stri
 
 describe("Phase 10: fxgraph Bridge, Unity URP 2D + C#, RPG Maker MZ/MV & Playable demo-game v2", () => {
   let workDir: string;
-  let browser: Browser;
-
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-phase10-test-"));
     mkdirSync(SHOT_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
   });
 
@@ -313,7 +309,10 @@ describe("Phase 10: fxgraph Bridge, Unity URP 2D + C#, RPG Maker MZ/MV & Playabl
 
     // 2. Playwright Chromium で demo-game v2 実機起動・操作・3シーン撮影
     const { server, url } = await startStaticServer(DEMO_GAME);
-    const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+    let e2e: Awaited<ReturnType<typeof openE2EPage>> | undefined;
+    try {
+      e2e = await openE2EPage({ viewport: { width: 900, height: 700 } });
+      const page = e2e.page;
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     const externalReqs: string[] = [];
@@ -345,7 +344,6 @@ describe("Phase 10: fxgraph Bridge, Unity URP 2D + C#, RPG Maker MZ/MV & Playabl
       };
     }
 
-    try {
       await page.goto(url, { waitUntil: "domcontentloaded" });
       await page.waitForFunction(
         () => Boolean((globalThis as unknown as { __PXGAME_READY__?: boolean }).__PXGAME_READY__),
@@ -408,7 +406,7 @@ describe("Phase 10: fxgraph Bridge, Unity URP 2D + C#, RPG Maker MZ/MV & Playabl
       expect(pageErrors).toEqual([]);
       expect(externalReqs).toEqual([]);
     } finally {
-      await page.close();
+      await e2e?.close();
       await new Promise<void>((res) => server.close(() => res()));
     }
   }, 30000);

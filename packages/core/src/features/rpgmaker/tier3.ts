@@ -2,11 +2,11 @@
 // （img/system/Window.png 192×192 ウィンドウスキン & img/sv_actors/ 9×6 サイドビュー戦闘キャラ）。
 // 純粋な TypeScript（Node・ブラウザ両対応、外部依存ゼロ、完全決定的、厳密整数最近傍拡大のみ）。
 
-import type { Rgba } from "../graph/types";
-import { PixelBuffer } from "./buffer";
-import { bakeNormalOverrideIfNeeded, copyPixelMeta } from "./channels";
-import { scalePixelBufferNearest } from "./rpgmaker";
-import { parseRpgMakerHexColor, type RpgMakerCellAlign } from "./rpgmakerTier2";
+import type { Rgba } from "../../graph/types";
+import { PixelBuffer } from "../../render/buffer";
+import { bakeNormalOverrideIfNeeded, copyPixelMeta } from "../../render/channels";
+import { parseRpgMakerHexColor, type RpgMakerCellAlign } from "../../render/imageUtils";
+import { scalePixelBufferNearest } from "./tiles";
 
 // ---------------------------------------------------------------------------
 // 共通ヘルパー

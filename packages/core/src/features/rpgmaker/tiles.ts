@@ -3,9 +3,9 @@
 // RPG ツクール MZ 公式 rmmz_core.js（Tilemap.FLOOR_AUTOTILE_TABLE / WALL_AUTOTILE_TABLE /
 // WATERFALL_AUTOTILE_TABLE）と 1 ピクセル誤差なく一致するハーフタイル配置・シミュレーションを実装する。
 
-import { AUTOTILE_16_MASKS, AUTOTILE_47_MASKS } from "../nodes/pattern/autotile";
-import { PixelBuffer } from "./buffer";
-import { bakeNormalOverrideIfNeeded, copyPixelMeta } from "./channels";
+import { AUTOTILE_16_MASKS, AUTOTILE_47_MASKS } from "../../nodes/pattern/autotile";
+import { PixelBuffer } from "../../render/buffer";
+import { bakeNormalOverrideIfNeeded, copyPixelMeta } from "../../render/channels";
 
 const BIT_N = 1;
 const BIT_NE = 2;

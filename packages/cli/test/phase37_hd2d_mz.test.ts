@@ -4,10 +4,10 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { cmdBuild } from "../src/build";
 import { decodePng } from "../src/png";
-import { cmdRpgMakerTiles } from "../src/rpgmaker";
-import { cmdRpgMakerChars } from "../src/rpgmaker-sheets";
-import { cmdRpgMakerSvActor } from "../src/rpgmaker-tier3";
-import { cmdRpgMakerBattleback, cmdRpgMakerEnemies, cmdRpgMakerWeapons } from "../src/rpgmaker-tier4";
+import { cmdRpgMakerTiles } from "../src/features/rpgmaker/tiles";
+import { cmdRpgMakerChars } from "../src/features/rpgmaker/sheets";
+import { cmdRpgMakerSvActor } from "../src/features/rpgmaker/tier3";
+import { cmdRpgMakerBattleback, cmdRpgMakerEnemies, cmdRpgMakerWeapons } from "../src/features/rpgmaker/tier4";
 
 const REPO_ROOT = resolve(__dirname, "../../..");
 const EXAMPLES = join(REPO_ROOT, "examples");

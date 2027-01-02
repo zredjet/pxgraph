@@ -11,6 +11,7 @@ import {
 } from "@pxgraph/core";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Alert, Badge, Dialog } from "../aizome/components";
+import { AsyncRequestGate } from "../model/async-guard";
 import type { PreviewBg } from "../model/canvas";
 import { buildGraphModel, decodeBase64Rgba, encodeBytesBase64 } from "../model/graph";
 import { DocumentStore } from "../sync/document";
@@ -45,23 +46,39 @@ export function App() {
   const [decodedImages, setDecodedImages] = useState<Map<string, DecodedImage>>(() => new Map());
   const [lineupItems, setLineupItems] = useState<LineupAssetItem[]>([]);
   const [lineupLoading, setLineupLoading] = useState(false);
+  const lineupGate = useMemo(() => new AsyncRequestGate(), []);
 
   const loadLineup = useCallback(async () => {
     if (!transport.lineup) return;
+    const token = lineupGate.begin();
     setLineupLoading(true);
     try {
       const res = await transport.lineup();
+      if (!lineupGate.isCurrent(token)) return;
       setLineupItems(res.items);
     } catch {
       // ignore
     } finally {
-      setLineupLoading(false);
+      if (lineupGate.isCurrent(token)) {
+        setLineupLoading(false);
+      }
     }
-  }, [transport]);
+  }, [transport, lineupGate]);
 
   useEffect(() => {
-    if (mode === "lineup") void loadLineup();
-  }, [mode, doc.name, doc.text, loadLineup]);
+    if (mode !== "lineup") {
+      lineupGate.invalidate();
+      setLineupLoading(false);
+    }
+  }, [mode, lineupGate]);
+
+  useEffect(() => {
+    if (mode === "lineup" && doc.sync === "synced") void loadLineup();
+  }, [mode, doc.name, doc.revision, doc.sync, loadLineup]);
+
+  useEffect(() => {
+    return () => lineupGate.invalidate();
+  }, [lineupGate]);
 
   useEffect(() => {
     void store.start();

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleMcpRequest } from "../src/mcp";
 import { decodePng } from "../src/png";
-import { splitPairSpec } from "../src/rpgmaker";
+import { splitPairSpec } from "../src/features/rpgmaker/tiles";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const CLI = join(ROOT, "packages/cli/dist/pxgraph.js");

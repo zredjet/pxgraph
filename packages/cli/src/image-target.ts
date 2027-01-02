@@ -37,9 +37,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { stageAndCommitFilesAtomic } from "./build-cache";
 import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "./contact";
 import { formatIssues } from "./format";
-import { isAssetGraphFile, makeGraphLoader, makeStyleLoader } from "./loaders";
+import { collectSceneInputPaths, isAssetGraphFile, makeGraphLoader, makeStyleLoader } from "./loaders";
 import { decodePng, encodePng } from "./png";
-import { collectBattlebackInputPaths } from "./rpgmaker-tier4";
 
 const VALID_ALIGNS: readonly RpgMakerCellAlign[] = ["center", "bottom-center", "top-left"];
 
@@ -74,8 +73,8 @@ function makeTrackedImageLoaders(graphPath: string, tracked?: string[]) {
     if (tracked) tracked.push(full);
     return rawStyle(relPath);
   };
-  const loadGraph: typeof rawGraph = (relPath) => {
-    const res = rawGraph(relPath);
+  const loadGraph: typeof rawGraph = (relPath, fromPath) => {
+    const res = rawGraph(relPath, fromPath);
     if ("resolvedPath" in res && tracked) tracked.push(res.resolvedPath);
     return res;
   };
@@ -350,7 +349,7 @@ export function collectImageInputPaths(entries: readonly ImageEntryConfig[]): st
     const files = expandImageInputFileOrDir(e.file);
     for (const f of files) {
       if (f.endsWith(".scene.px.json")) {
-        for (const p of collectBattlebackInputPaths(f)) out.add(p);
+        for (const p of collectSceneInputPaths(f)) out.add(p);
       } else {
         out.add(f);
       }

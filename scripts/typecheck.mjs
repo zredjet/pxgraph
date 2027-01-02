@@ -14,7 +14,9 @@ const projects = [
   "packages/core/tsconfig.json",
   "packages/cli/tsconfig.json",
   "packages/editor/tsconfig.json",
+  "packages/editor/tsconfig.test.json",
   "packages/runtime/tsconfig.json",
+  "packages/runtime/tsconfig.test.json",
 ];
 
 function checkProject(project) {

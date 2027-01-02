@@ -30,8 +30,8 @@ import { SheetCanvas, THEMES, type SheetTheme } from "./contact";
 import { formatIssues } from "./format";
 import { isAssetGraphFile, makeGraphLoader, makeStyleLoader } from "./loaders";
 import { decodePng, encodePng } from "./png";
-import { renderRpgMaker4DirFrames, selectRpgMakerWalkClip } from "./rpgmaker";
-import { buildRpgMakerChar8ContactSheet, renderRpgMakerDirectionalClips } from "./rpgmaker-sheets";
+import { renderRpgMaker4DirFrames, selectRpgMakerWalkClip } from "./features/rpgmaker/tiles";
+import { buildRpgMakerChar8ContactSheet, renderRpgMakerDirectionalClips } from "./features/rpgmaker/sheets";
 
 function makeImageLoader(graphFilePath: string): ImageLoader {
   const baseDir = dirname(resolve(graphFilePath));

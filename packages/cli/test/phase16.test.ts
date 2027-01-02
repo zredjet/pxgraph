@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startDevServer } from "../src/dev";
 import { startEditorServer } from "../src/editor/server";
@@ -25,16 +25,12 @@ function runCli(args: string[]): { status: number; stdout: string; stderr: strin
 
 describe("Phase 16 CLI + MCP + Live HMR + Static Playground + GUI v3 E2E", () => {
   let workDir: string;
-  let browser: Browser | undefined;
-
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-p16-"));
     if (CAPTURE_DIR) mkdirSync(CAPTURE_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
   });
 
@@ -93,8 +89,10 @@ describe("Phase 16 CLI + MCP + Live HMR + Static Playground + GUI v3 E2E", () =>
     cpSync(join(EXAMPLES, "gem.px.json"), gemPath);
 
     const server = await startDevServer({ target: devDir, port: 0 });
+    let e2eDev: Awaited<ReturnType<typeof openE2EPage>> | undefined;
     try {
-      const page = await browser!.newPage({ viewport: { width: 920, height: 520 } });
+      e2eDev = await openE2EPage({ viewport: { width: 920, height: 520 } });
+      const page = e2eDev.page;
       await page.goto(server.url, { waitUntil: "networkidle" });
       await page.waitForSelector('.card[data-asset="sword"]');
       // Wait for SSE LIVE HMR status
@@ -129,8 +127,8 @@ describe("Phase 16 CLI + MCP + Live HMR + Static Playground + GUI v3 E2E", () =>
       if (CAPTURE_DIR) {
         await page.screenshot({ path: join(CAPTURE_DIR, "dev-hmr-live.png") });
       }
-      await page.close();
     } finally {
+      await e2eDev?.close();
       await server.close();
     }
   });
@@ -151,7 +149,9 @@ describe("Phase 16 CLI + MCP + Live HMR + Static Playground + GUI v3 E2E", () =>
     expect(res.status).toBe(0);
     expect(existsSync(htmlPath)).toBe(true);
 
-    const page = await browser!.newPage({ viewport: { width: 1120, height: 680 } });
+    const e2ePg = await openE2EPage({ viewport: { width: 1120, height: 680 } });
+    const page = e2ePg.page;
+    try {
     // Open directly via file:// with ZERO server and block any external network requests
     await page.route("**/*", (route) => {
       const url = route.request().url();
@@ -185,7 +185,9 @@ describe("Phase 16 CLI + MCP + Live HMR + Static Playground + GUI v3 E2E", () =>
     if (CAPTURE_DIR) {
       await page.screenshot({ path: join(CAPTURE_DIR, "playground-offline.png") });
     }
-    await page.close();
+    } finally {
+      await e2ePg.close();
+    }
   });
 
   it("verifies GUI Editor v3 in Chromium: Scene Studio entity CST move, A/B Swipe, Dopesheet key edit & Graph thumbnails", async () => {
@@ -247,8 +249,10 @@ describe("Phase 16 CLI + MCP + Live HMR + Static Playground + GUI v3 E2E", () =>
     );
 
     const server = await startEditorServer({ file: animFile, port: 0, bundleDir: BUNDLE_DIR });
+    let e2eStudio: Awaited<ReturnType<typeof openE2EPage>> | undefined;
     try {
-      const page = await browser!.newPage({ viewport: { width: 1280, height: 820 } });
+      e2eStudio = await openE2EPage({ viewport: { width: 1280, height: 820 } });
+      const page = e2eStudio.page;
       await page.goto(server.url, { waitUntil: "networkidle" });
       await page.waitForSelector('[data-testid="pixel-stage"]');
 
@@ -301,9 +305,8 @@ describe("Phase 16 CLI + MCP + Live HMR + Static Playground + GUI v3 E2E", () =>
       if (CAPTURE_DIR) {
         await page.screenshot({ path: join(CAPTURE_DIR, "editor-v3-scene.png") });
       }
-
-      await page.close();
     } finally {
+      await e2eStudio?.close();
       await server.close();
     }
   }, 45000);

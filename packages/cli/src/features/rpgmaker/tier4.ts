@@ -48,12 +48,11 @@ import {
 } from "@pxgraph/core";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "./build-cache";
-import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "./contact";
-import { formatIssues } from "./format";
-import { makeGraphLoader, makeStyleLoader } from "./loaders";
-import { expandGraphPaths } from "./pack";
-import { decodePng, encodePng } from "./png";
+import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "../../build-cache";
+import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "../../contact";
+import { formatIssues } from "../../format";
+import { collectSceneInputPaths, expandGraphPaths, makeGraphLoader, makeStyleLoader } from "../../loaders";
+import { decodePng, encodePng } from "../../png";
 
 const VALID_ALIGNS: readonly RpgMakerCellAlign[] = ["center", "bottom-center", "top-left"];
 const VALID_BATTLEBACK_FITS: readonly RpgMakerBattlebackFit[] = ["cover", "contain", "tile"];
@@ -135,29 +134,7 @@ function makeSceneAssetLoader(scenePath: string, tracked?: string[]): SceneAsset
 }
 
 /** `*.scene.px.json` 内で参照されている全サブグラフパスを収集する（`pxgraph build --watch` 監視用）。 */
-export function collectBattlebackInputPaths(filePath: string): string[] {
-  const abs = resolve(filePath);
-  const out = new Set<string>([abs]);
-  if (!abs.endsWith(".scene.px.json") || !existsSync(abs)) return [...out];
-  try {
-    const baseDir = dirname(abs);
-    const compiled = compileSceneText(readFileSync(abs, "utf8"));
-    const sc = compiled.scene;
-    if (!sc) return [...out];
-    const addRel = (g: string | undefined) => {
-      if (g) out.add(isAbsolute(g) ? g : resolve(baseDir, g));
-    };
-    if (sc.style) addRel(sc.style);
-    if (sc.parallax) addRel(sc.parallax.graph);
-    for (const fg of sc.foreground ?? []) addRel(fg.graph);
-    for (const ts of sc.tilesets.values()) addRel(ts.graph);
-    for (const ent of sc.entities) addRel(ent.graph);
-    for (const h of sc.hud) addRel(h.graph);
-  } catch {
-    // 検証エラーはビルド本体で報告する
-  }
-  return [...out];
-}
+export const collectBattlebackInputPaths = collectSceneInputPaths;
 
 function loadGraphFrames(
   filePath: string,

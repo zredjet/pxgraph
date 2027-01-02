@@ -2,10 +2,11 @@
 // （8 キャラまとめシート 12×8・! / !$ オブジェクト・IconSet.png 16 列・img/faces/ 4×2 顔グラ）。
 // 純粋な TypeScript（Node・ブラウザ両対応、外部依存ゼロ、完全決定的、厳密整数最近傍拡大のみ）。
 
-import type { Direction4, Rgba } from "../graph/types";
-import { PixelBuffer } from "./buffer";
-import { bakeNormalOverrideIfNeeded, clearPixelMeta, copyPixelMeta } from "./channels";
-import { scalePixelBufferNearest, type RpgMakerTileSize } from "./rpgmaker";
+import type { Direction4, Rgba } from "../../graph/types";
+import { PixelBuffer } from "../../render/buffer";
+import { bakeNormalOverrideIfNeeded, clearPixelMeta, copyPixelMeta } from "../../render/channels";
+import type { RpgMakerCellAlign } from "../../render/imageUtils";
+import { scalePixelBufferNearest, type RpgMakerTileSize } from "./tiles";
 
 export const RPGMAKER_CHAR8_COLS = 4;
 export const RPGMAKER_CHAR8_ROWS = 2;
@@ -21,23 +22,9 @@ export const RPGMAKER_FACE_MAX_SLOTS = 8;
 export const RPGMAKER_FACE_DEFAULT_SIZE = 144;
 
 export type RpgMakerObjectAnimation = "loop" | "step4";
-export type RpgMakerCellAlign = "center" | "bottom-center" | "top-left";
 
 export function isRpgMakerIconSize(n: number): n is RpgMakerIconSize {
   return n === 16 || n === 24 || n === 32 || n === 48;
-}
-
-/** `#RRGGBB` / `#RRGGBBAA` を RGBA 配列へパースする。 */
-export function parseRpgMakerHexColor(hex: string): Rgba | null {
-  const s = hex.trim();
-  const m = s.match(/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/);
-  if (!m) return null;
-  const raw = m[1]!;
-  const r = parseInt(raw.slice(0, 2), 16);
-  const g = parseInt(raw.slice(2, 4), 16);
-  const b = parseInt(raw.slice(4, 6), 16);
-  const a = raw.length === 8 ? parseInt(raw.slice(6, 8), 16) : 255;
-  return [r, g, b, a];
 }
 
 /** 任意のフレーム数から RPG ツクール 3 コマ歩行（左足・ニュートラル中央・右足）の 3 インデックスを選ぶ。 */

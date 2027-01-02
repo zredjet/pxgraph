@@ -26,7 +26,7 @@ export type PutResult =
 
 export interface Transport {
   get(): Promise<GraphResponse | null>;
-  put(text: string, baseRevision: string | null): Promise<PutResult>;
+  put(text: string, baseRevision: string | null, expectedFile?: string): Promise<PutResult>;
   image(key: string): Promise<EncodedImage>;
   switchFile?(file: string): Promise<GraphResponse>;
   exportFile?(req: ExportFileRequest): Promise<Blob>;
@@ -60,26 +60,38 @@ export function httpTransport(): Transport {
       return (await response.json()) as GraphResponse;
     },
 
-    async put(text, baseRevision) {
+    async put(text, baseRevision, expectedFile) {
       let response: Response;
       try {
         response = await fetch("/api/graph", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, baseRevision }),
+          body: JSON.stringify({
+            text,
+            baseRevision,
+            ...(expectedFile ? { file: expectedFile } : {}),
+          }),
         });
       } catch (error) {
         return { kind: "offline", message: error instanceof Error ? error.message : String(error) };
       }
-      if (response.ok) {
-        return { kind: "ok", revision: ((await response.json()) as { revision: string }).revision };
+      try {
+        if (response.ok) {
+          const body = (await response.json()) as { revision?: unknown };
+          if (typeof body.revision !== "string") {
+            return { kind: "offline", message: "サーバー応答の形式が不正です。" };
+          }
+          return { kind: "ok", revision: body.revision };
+        }
+        if (response.status === 409) {
+          const body = (await response.json()) as GraphResponse | { error: string };
+          return { kind: "conflict", file: body && typeof body === "object" && "text" in body ? body : null };
+        }
+        if (response.status >= 500) return { kind: "offline", message: await errorMessage(response) };
+        return { kind: "rejected", message: await errorMessage(response) };
+      } catch (error) {
+        return { kind: "offline", message: error instanceof Error ? error.message : String(error) };
       }
-      if (response.status === 409) {
-        const body = (await response.json()) as GraphResponse | { error: string };
-        return { kind: "conflict", file: "text" in body ? body : null };
-      }
-      if (response.status >= 500) return { kind: "offline", message: await errorMessage(response) };
-      return { kind: "rejected", message: await errorMessage(response) };
     },
 
     async image(key) {

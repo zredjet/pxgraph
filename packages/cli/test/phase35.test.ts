@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startEditorServer } from "../src/editor/server";
 
@@ -43,7 +43,6 @@ function readGifFrameDelaysMs(buf: Uint8Array): number[] {
 describe("Phase 35: pxgraph editor Overhaul Part 1", () => {
   let workDir: string;
   let outsideDir: string;
-  let browser: Browser;
 
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-p35-work-"));
@@ -120,11 +119,9 @@ describe("Phase 35: pxgraph editor Overhaul Part 1", () => {
     symlinkSync(join(workDir, "crawl-dur.px.json"), join(workDir, "out-sym-input", "crawl-dur.sheet.png"));
 
     if (CAPTURE_DIR) mkdirSync(CAPTURE_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
     rmSync(outsideDir, { recursive: true, force: true });
   });
@@ -401,23 +398,25 @@ describe("Phase 35: pxgraph editor Overhaul Part 1", () => {
     const swordFile = join(workDir, "sword.px.json");
     const originalSword = readFileSync(swordFile, "utf8");
     const server = await startEditorServer({ file: heroFile, port: 0, bundleDir: DIST });
-
-    const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+    let e2e: Awaited<ReturnType<typeof openE2EPage>> | null = null;
     const externalRequests: string[] = [];
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
-    page.on("request", (req) => {
-      const u = req.url();
-      if (!u.startsWith("http://127.0.0.1:") && !u.startsWith("data:") && !u.startsWith("blob:")) {
-        externalRequests.push(u);
-      }
-    });
-    page.on("console", (msg) => {
-      if (msg.type() === "error") consoleErrors.push(msg.text());
-    });
-    page.on("pageerror", (err) => pageErrors.push(err.message));
 
     try {
+      e2e = await openE2EPage({ viewport: { width: 1280, height: 820 } });
+      const page = e2e.page;
+      page.on("request", (req) => {
+        const u = req.url();
+        if (!u.startsWith("http://127.0.0.1:") && !u.startsWith("data:") && !u.startsWith("blob:")) {
+          externalRequests.push(u);
+        }
+      });
+      page.on("console", (msg) => {
+        if (msg.type() === "error") consoleErrors.push(msg.text());
+      });
+      page.on("pageerror", (err) => pageErrors.push(err.message));
+
       await page.goto(server.url, { waitUntil: "networkidle" });
       await page.waitForSelector('[data-testid="pixel-stage"]');
 
@@ -651,7 +650,7 @@ describe("Phase 35: pxgraph editor Overhaul Part 1", () => {
       expect(consoleErrors).toEqual([]);
       expect(pageErrors).toEqual([]);
     } finally {
-      await page.close();
+      await e2e?.close();
       await server.close();
     }
   }, 60_000);

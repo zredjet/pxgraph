@@ -6,21 +6,18 @@
 // - img/enemies/・img/sv_enemies/: 可変サイズ敵キャラ（余白トリム・厳密整数拡大・1x 整数グリッド接地影・SV 右向き反転）
 // - img/battlebacks1/・battlebacks2/: 戦闘背景（既定 1000x740、直接境界サンプリング厳密整数拡大、Front/SV 視点別安全領域）
 
-import { FLAG_SHADOW, PixelBuffer } from "./buffer";
-import { bakeNormalOverrideIfNeeded, clearPixelMeta, copyPixelMeta } from "./channels";
-import type { Rgba } from "../graph/types";
+import { FLAG_SHADOW, PixelBuffer } from "../../render/buffer";
+import { bakeNormalOverrideIfNeeded, clearPixelMeta, copyPixelMeta } from "../../render/channels";
+import { parseRpgMakerHexColor, type RpgMakerCellAlign } from "../../render/imageUtils";
+import type { Rgba } from "../../graph/types";
 import {
   scalePixelBufferNearest,
   type RpgMakerSheetKind,
   type RpgMakerSheetResult,
   type RpgMakerSlotPlacement,
-} from "./rpgmaker";
-import {
-  parseRpgMakerHexColor,
-  validateRpgMakerFileStem,
-  type RpgMakerCellAlign,
-} from "./rpgmakerTier2";
-import { pickRpgMakerSvThreeFrames } from "./rpgmakerTier3";
+} from "./tiles";
+import { validateRpgMakerFileStem } from "./sheets";
+import { pickRpgMakerSvThreeFrames } from "./tier3";
 
 // ============================================================
 // 1. data/Tilesets.json 通行フラグ・タイル ID 規格（rmmz_core.js / rmmz_objects.js）

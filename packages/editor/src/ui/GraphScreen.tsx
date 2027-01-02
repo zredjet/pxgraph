@@ -24,7 +24,6 @@ import {
   setNodeDisabled,
   type DecodedImage,
   type JsonObject,
-  type NodeDef,
   type PixelBuffer,
 } from "@pxgraph/core";
 import {
@@ -46,6 +45,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button } from "../aizome/components";
 import { blitBufferToCanvas, type PreviewBg } from "../model/canvas";
 import { nodeCategory, renderNodeThumbnails, type GraphModel, type RawGroupInfo } from "../model/graph";
+import {
+  buildToggleBypassEditOp,
+  buildToggleGroupCollapseEditOp,
+  canInsertOnEdge,
+  computeSelectedLiveIds,
+  groupPaletteNodes,
+  pointToSegmentDist,
+} from "../model/graph-state";
 import type { EditOp } from "../sync/document";
 import { Inspector } from "./Inspector";
 import { ChevronDownIcon, ChevronRightIcon, LayoutIcon, PlusIcon, TrashIcon } from "./icons";
@@ -319,21 +326,6 @@ const NODE_TYPES = {
   pxGroupCollapsed: PxGroupCollapsedNode,
 };
 
-function pointToSegmentDist(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq < 1e-6) return Math.hypot(px - x1, py - y1);
-  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
-  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
-}
-
-function canInsertOnEdge(type: string): boolean {
-  if (type.startsWith("output.")) return false;
-  const def = NODE_MAP.get(type);
-  return def !== undefined && Object.keys(def.inputs).length > 0;
-}
-
 function GraphCanvasInner({
   model,
   text,
@@ -362,12 +354,12 @@ function GraphCanvasInner({
     return map;
   }, [model.groups]);
   const selectedIds = useMemo(
-    () => rawSelectedIds.filter((id) => liveNodeIds.has(id) && !collapsedMemberMap.has(id)),
+    () => computeSelectedLiveIds(rawSelectedIds, liveNodeIds, collapsedMemberMap),
     [rawSelectedIds, liveNodeIds, collapsedMemberMap],
   );
   useEffect(() => {
     setSelectedIds((prev) => {
-      const next = prev.filter((id) => liveNodeIds.has(id) && !collapsedMemberMap.has(id));
+      const next = computeSelectedLiveIds(prev, liveNodeIds, collapsedMemberMap);
       return next.length === prev.length ? prev : next;
     });
   }, [liveNodeIds, collapsedMemberMap]);
@@ -407,13 +399,11 @@ function GraphCanvasInner({
   const toggleBypass = useCallback(
     (id: string, next: boolean) => {
       if (!editable) return;
-      onEdit({
-        label: `ノード "${id}" を${next ? "バイパス" : "有効化"}`,
-        node: id,
-        apply: (src) => setNodeDisabled(src, id, next),
-      });
+      const raw = model.rawNodes.find((n) => n.id === id);
+      const op = buildToggleBypassEditOp({ id, type: raw?.type ?? "", disabled: !next });
+      if (op) onEdit(op);
     },
-    [editable, onEdit],
+    [editable, model.rawNodes, onEdit],
   );
 
   const toggleGroupCollapse = useCallback(
@@ -421,21 +411,11 @@ function GraphCanvasInner({
       if (!editable) return;
       const grp = model.groups.find((g) => g.id === gid);
       if (!grp) return;
-      const willCollapse = !grp.collapsed;
-      if (willCollapse) {
+      if (!grp.collapsed) {
         const hiddenSet = new Set(grp.nodes);
         setSelectedIds((prev) => prev.filter((id) => !hiddenSet.has(id)));
       }
-      onEdit({
-        label: `グループ "${grp.label}" を${grp.collapsed ? "展開" : "折りたたみ"}`,
-        apply: (src) =>
-          setGroup(src, gid, {
-            label: grp.label,
-            ...(grp.color ? { color: grp.color } : {}),
-            nodes: grp.nodes,
-            collapsed: willCollapse,
-          }),
-      });
+      onEdit(buildToggleGroupCollapseEditOp(grp));
     },
     [editable, model.groups, onEdit],
   );
@@ -934,21 +914,7 @@ function GraphCanvasInner({
   };
 
   // 検索フィルタ付きノードパレット一覧
-  const groupedNodes = useMemo(() => {
-    const q = paletteQuery.trim().toLowerCase();
-    const groups = new Map<string, NodeDef[]>();
-    for (const def of ALL_NODES) {
-      if (q) {
-        const hay = `${def.type} ${def.summary}`.toLowerCase();
-        if (!hay.includes(q)) continue;
-      }
-      const cat = nodeCategory(def.type);
-      const list = groups.get(cat) ?? [];
-      list.push(def);
-      groups.set(cat, list);
-    }
-    return [...groups.entries()];
-  }, [paletteQuery]);
+  const groupedNodes = useMemo(() => groupPaletteNodes(ALL_NODES, paletteQuery), [paletteQuery]);
 
   // extends 継承後の全ノード ID・部品名・ピン留め参照を予約集合として構築（CLI `part extract` 同一基準）
   const partExtractOpts = useMemo(() => {

@@ -5,7 +5,7 @@
 import type { Rgba } from "../graph/types";
 import { PixelBuffer } from "./buffer";
 import { bakeNormalOverrideIfNeeded, copyPixelMeta } from "./channels";
-import { parseRpgMakerHexColor, type RpgMakerCellAlign } from "./rpgmakerTier2";
+import { parseRpgMakerHexColor, type RpgMakerCellAlign } from "./imageUtils";
 
 export type GenericImageFit = "none" | "cover" | "contain" | "tile";
 

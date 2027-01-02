@@ -33,7 +33,8 @@ Phase 0〜37 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `
 | `packages/core/src/render` | CPU 整数グリッドレンダラ（`PixelBuffer`）、ドット絵診断 | 純粋な TypeScript。Node でもブラウザでも動く |
 | `packages/core/src/edit` | CST 最小差分書き戻し、編集操作、1px タッチアップ、自動配置 | 純粋な TypeScript。Node でもブラウザでも動く |
 | `packages/core/src/nodes` | ノード定義（1 ノード 1 ファイル） | 定義の形式は SPEC 7 章 |
-| `packages/cli` | `pxgraph` コマンド、PNG/GIF エンコーダ、確認シート生成、エディタサーバー | Node の API を使う。`render` にブラウザは不要 |
+| `packages/core/src/features` | ドメイン拡張（RPG ツクール MZ タイル・キャラ・Tier3/4 アセンブラ） | 純粋な TypeScript。`graph`/`render` 層から参照不可 |
+| `packages/cli` | `pxgraph` コマンド（`commands/`・`operations/`・`features/`）、PNG/GIF、確認シート、MCP、エディタサーバー | Node の API を使う。`render` にブラウザは不要 |
 | `packages/editor` | GUI エディタ（React 19 + React Flow + Aizome デザインシステム） | ブラウザ向け。`packages/cli/dist/editor.js` にバンドル |
 | `packages/runtime` | `@pxgraph/runtime` ゼロ依存 HD-2D ブラウザランタイム（WebGL2 + Canvas2D） | ブラウザ向け。ESM + IIFE（`packages/runtime/dist/`） |
 | `examples/` | サンプルのグラフと基準画像 | ノードごとに最低 1 つ |
@@ -44,13 +45,18 @@ Phase 0〜37 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `
 
 ```sh
 pnpm install
-pnpm build                                       # バンドル（esbuild）と 4 プロジェクト型検査を並列実行
+pnpm build                                       # バンドル（esbuild）と 6 プロジェクト型検査を並列実行
 pnpm build:watch                                 # esbuild 増分ウォッチビルド（CLI / GUI エディタ開発用）
-pnpm typecheck                                   # 4 プロジェクト並列型検査だけ
-pnpm test                                        # 差分ビルド、並列型検査、全テスト（決定性テスト＋E2E 含む）
-pnpm test:core                                   # コア純粋ユニットテストのみ（最速）
-pnpm test:fast                                   # Chromium E2E を除くコア＋CLI テスト（開発ループ用）
-pnpm test:e2e                                    # Playwright Chromium E2E テストのみ
+pnpm typecheck                                   # 6 プロジェクト並列型検査（core/cli/editor/runtime + test）
+pnpm arch:check                                  # 循環依存・層境界・決定性・ファイルサイズ・ラチェット静的検査
+pnpm sync                                        # docs/NODES.md と skills/pxgraph/{recipes,presets} を一括同期
+pnpm sync --check                                # 生成物および README.md / SKILL.md のドリフト検査（読み取り専用）
+pnpm refactor:verify --base <commit>             # base コミット対作業ツリーの 0 バイト差分オラクル検証
+pnpm test                                        # 静的検査、差分ビルド、並列型検査、全テスト（決定性＋E2E 含む）
+pnpm test:core                                   # コア・エディタ・ランタイム純粋ユニットテストのみ（最速）
+pnpm test:cli                                    # ブラウザ不要の CLI テストのみ
+pnpm test:fast                                   # Chromium E2E を除くコア＋CLI 全テスト（開発ループ用）
+pnpm test:e2e                                    # 共有 Chromium による Playwright E2E テストのみ
 pnpm test:watch                                  # コア純粋ユニットテストの Vitest ウォッチモード
 UPDATE_EXPECTED=1 pnpm test                      # 基準画像（examples/expected/）を作り直す
 pnpm docs:nodes                                  # docs/NODES.md を作り直す

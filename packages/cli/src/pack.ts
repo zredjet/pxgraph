@@ -16,7 +16,7 @@ import {
   type RpgMakerTileSize,
 } from "@pxgraph/core";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   CODEGEN_TARGETS,
@@ -47,9 +47,10 @@ import {
 } from "./export";
 import { formatIssues } from "./format";
 import { normalizePathKey } from "./build-cache";
-import { isAssetGraphFile, makeGraphLoader, makeStyleLoader } from "./loaders";
+import { expandGraphPaths, makeGraphLoader, makeStyleLoader } from "./loaders";
+export { expandGraphPaths } from "./loaders";
 import { decodePng, encodePng } from "./png";
-import { buildRpgMakerSimContactSheet, runRpgMakerSheetSimulations } from "./rpgmaker";
+import { buildRpgMakerSimContactSheet, runRpgMakerSheetSimulations } from "./features/rpgmaker/tiles";
 
 export interface PackRunOptions {
   inputs: string[];
@@ -95,45 +96,6 @@ export interface PackAssetEntry {
   clips?: ExportClipSpec[];
   autotile?: ExportAutotileSpec;
   nineSlice?: ExportNineSliceSpec;
-}
-
-export function expandGraphPaths(inputs: readonly string[]): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const addFile = (p: string) => {
-    const abs = resolve(p);
-    if (!seen.has(abs)) {
-      seen.add(abs);
-      out.push(abs);
-    }
-  };
-  const walkDir = (dir: string) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name === "node_modules" || entry.name === "out" || entry.name.startsWith(".")) continue;
-        walkDir(full);
-      } else if (isAssetGraphFile(entry.name)) {
-        addFile(full);
-      }
-    }
-  };
-  for (const input of inputs) {
-    const abs = resolve(input);
-    if (!existsSync(abs)) {
-      throw new Error(`入力パス "${input}" が見つかりません。`);
-    }
-    if (statSync(abs).isDirectory()) {
-      walkDir(abs);
-    } else {
-      const base = basename(abs);
-      if (base.endsWith(".scene.px.json") || base.endsWith(".wardrobe.px.json")) {
-        throw new Error(`"${input}" はシーン／着せ替え定義ファイルです。単体アセットグラフ（*.px.json）を指定してください。`);
-      }
-      addFile(abs);
-    }
-  }
-  return out;
 }
 
 function makeImageLoader(graphPath: string): ImageLoader {

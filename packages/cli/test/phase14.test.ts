@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleMcpRequest } from "../src/mcp";
 import { allSettledOrThrow, runCliAsync } from "./helpers/run-cli";
@@ -31,16 +31,12 @@ function runCli(args: string[], cwd = ROOT): { status: number; stdout: string; s
 
 describe("Phase 14 CLI & Runtime E2E: Voxel, Sprite Stack, 4-Dir RPG, Events & PxSpriteStack", () => {
   let workDir: string;
-  let browser: Browser;
-
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-phase14-"));
     if (CAPTURE_DIR) mkdirSync(CAPTURE_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
   });
 
@@ -315,13 +311,15 @@ describe("Phase 14 CLI & Runtime E2E: Voxel, Sprite Stack, 4-Dir RPG, Events & P
     await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", () => ok()));
     const port = (srv.address() as { port: number }).port;
 
-    const page = await browser.newPage({ viewport: { width: 840, height: 355 } });
-    const consoleErrors: string[] = [];
-    page.on("pageerror", (e) => consoleErrors.push(e.message));
-    page.on("console", (m) => {
-      if (m.type() === "error") consoleErrors.push(m.text());
-    });
+    let e2e: Awaited<ReturnType<typeof openE2EPage>> | null = null;
     try {
+      e2e = await openE2EPage({ viewport: { width: 840, height: 355 } });
+      const page = e2e.page;
+      const consoleErrors: string[] = [];
+      page.on("pageerror", (e) => consoleErrors.push(e.message));
+      page.on("console", (m) => {
+        if (m.type() === "error") consoleErrors.push(m.text());
+      });
       await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" });
       const res = (await page.evaluate(() => (globalThis as unknown as { __runP14: () => Promise<unknown> }).__runP14())) as {
         nonBg: number;
@@ -336,7 +334,7 @@ describe("Phase 14 CLI & Runtime E2E: Voxel, Sprite Stack, 4-Dir RPG, Events & P
         await page.screenshot({ path: join(CAPTURE_DIR, "runtime-stack-events.png") });
       }
     } finally {
-      await page.close();
+      await e2e?.close();
       await new Promise<void>((ok) => srv.close(() => ok()));
     }
   });

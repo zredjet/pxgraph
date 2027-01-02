@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startEditorServer } from "../src/editor/server";
 import { parseAsepriteBinary } from "../src/import";
@@ -33,16 +33,12 @@ function runCli(args: string[], cwd = ROOT): { status: number; stdout: string; s
 
 describe("Phase 13: Studio Full Round-Trip, CI Diff, Retro VRAM, MCP v2, Runtime SDK & Editor v2", () => {
   let workDir: string;
-  let browser: Browser;
-
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-phase13-"));
     if (CAPTURE_DIR) mkdirSync(CAPTURE_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
   });
 
@@ -235,6 +231,9 @@ describe("Phase 13: Studio Full Round-Trip, CI Diff, Retro VRAM, MCP v2, Runtime
     expect(recRes.result.isError).toBeUndefined();
     expect(existsSync(recolorOut)).toBe(true);
     expect(recRes.result.content.some((c) => c.type === "image")).toBe(true);
+    const recJson = JSON.parse(recRes.result.content.find((c) => c.type === "text")?.text ?? "{}") as { changedCount?: number };
+    expect(recJson.changedCount).toBeGreaterThan(0);
+    expect(readFileSync(recolorOut, "utf8")).not.toBe(readFileSync(join(EXAMPLES, "rpg-cottage.px.json"), "utf8"));
 
     // 3. px_export (aseprite-bin + ts codegen)
     const expDir = join(workDir, "mcp-export");
@@ -496,13 +495,15 @@ describe("Phase 13: Studio Full Round-Trip, CI Diff, Retro VRAM, MCP v2, Runtime
     await new Promise<void>((ok) => srv.listen(0, "127.0.0.1", () => ok()));
     const port = (srv.address() as { port: number }).port;
 
-    const page = await browser.newPage({ viewport: { width: 860, height: 420 } });
-    const consoleErrors: string[] = [];
-    page.on("pageerror", (e) => consoleErrors.push(e.message));
-    page.on("console", (m) => {
-      if (m.type() === "error") consoleErrors.push(m.text());
-    });
+    let e2eRuntime: Awaited<ReturnType<typeof openE2EPage>> | null = null;
     try {
+      e2eRuntime = await openE2EPage({ viewport: { width: 860, height: 420 } });
+      const page = e2eRuntime.page;
+      const consoleErrors: string[] = [];
+      page.on("pageerror", (e) => consoleErrors.push(e.message));
+      page.on("console", (m) => {
+        if (m.type() === "error") consoleErrors.push(m.text());
+      });
       await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "networkidle" });
       const res = (await page.evaluate(() => (globalThis as unknown as { __runShowcase: () => Promise<unknown> }).__runShowcase())) as {
         backend: string;
@@ -520,7 +521,7 @@ describe("Phase 13: Studio Full Round-Trip, CI Diff, Retro VRAM, MCP v2, Runtime
         await page.screenshot({ path: join(CAPTURE_DIR, "runtime-demo.png") });
       }
     } finally {
-      await page.close();
+      await e2eRuntime?.close();
       await new Promise<void>((ok) => srv.close(() => ok()));
     }
   });
@@ -541,11 +542,13 @@ describe("Phase 13: Studio Full Round-Trip, CI Diff, Retro VRAM, MCP v2, Runtime
 
     const heroFile = join(edDir, "hero-base.px.json");
     const server = await startEditorServer({ file: heroFile, port: 0, bundleDir: DIST });
-    const page = await browser.newPage({ viewport: { width: 1360, height: 860 } });
+    let e2eEditor: Awaited<ReturnType<typeof openE2EPage>> | null = null;
     const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(e.message));
 
     try {
+      e2eEditor = await openE2EPage({ viewport: { width: 1360, height: 860 } });
+      const page = e2eEditor.page;
+      page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(server.url, { waitUntil: "networkidle" });
       await page.waitForSelector('[data-testid="btn-gizmos"]');
 
@@ -608,7 +611,7 @@ describe("Phase 13: Studio Full Round-Trip, CI Diff, Retro VRAM, MCP v2, Runtime
       expect(badgeText).toContain("問題なし");
       expect(errors).toEqual([]);
     } finally {
-      await page.close();
+      await e2eEditor?.close();
       await server.close();
     }
   });

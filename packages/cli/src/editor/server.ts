@@ -74,8 +74,8 @@ import { detectPixelMetadata, writeEngineExport, type ExportAssetSheet, type Exp
 import { encodeGif } from "../gif";
 import { isAssetGraphFile, makeGraphLoader, makeStyleLoader } from "../loaders";
 import { decodePng, encodePng } from "../png";
-import { renderRpgMaker4DirFrames } from "../rpgmaker";
-import { runRpgMakerSvActorJob, runRpgMakerWindowJob } from "../rpgmaker-tier3";
+import { renderRpgMaker4DirFrames } from "../features/rpgmaker/tiles";
+import { runRpgMakerSvActorJob, runRpgMakerWindowJob } from "../features/rpgmaker/tier3";
 import { EDITOR_HTML } from "./page";
 
 const MAX_GRAPH_BYTES = 4 * 1024 * 1024;
@@ -1656,33 +1656,26 @@ export async function startEditorServer(options: EditorServerOptions): Promise<E
         return json(response, 415, { error: "Content-Type は application/json にしてください。" });
       }
       const body = await readBody(request, MAX_GRAPH_BYTES * 2);
-      let payload: { text?: unknown; baseRevision?: unknown } | null = null;
+      let payload: { text?: unknown; baseRevision?: unknown; file?: unknown } | null = null;
       try {
-        payload = body === null ? null : (JSON.parse(body) as { text?: unknown; baseRevision?: unknown });
+        payload = body === null ? null : (JSON.parse(body) as { text?: unknown; baseRevision?: unknown; file?: unknown });
       } catch {
         payload = null;
       }
       if (
         payload === null ||
         typeof payload.text !== "string" ||
-        !(typeof payload.baseRevision === "string" || payload.baseRevision === null)
+        !(typeof payload.baseRevision === "string" || payload.baseRevision === null) ||
+        (payload.file !== undefined && typeof payload.file !== "string")
       ) {
         return json(response, 400, { error: "本文は { text, baseRevision } の形にしてください。" });
       }
-      if (Buffer.byteLength(payload.text) > MAX_GRAPH_BYTES) {
-        return json(response, 413, { error: "グラフファイルが大きすぎます。" });
-      }
-      if (parseJson(payload.text).value === undefined) {
-        return json(response, 422, { error: "JSON として読めない内容は書き込めません。" });
-      }
+      if (Buffer.byteLength(payload.text) > MAX_GRAPH_BYTES) return json(response, 413, { error: "グラフファイルが大きすぎます。" });
+      if (parseJson(payload.text).value === undefined) return json(response, 422, { error: "JSON として読めない内容は書き込めません。" });
 
       refresh();
-      if ((snapshot?.revision ?? null) !== payload.baseRevision) {
-        return json(
-          response,
-          409,
-          snapshot ? graphResponse(snapshot) : { error: `${basename(file)} がありません。`, path: file },
-        );
+      if ((payload.file !== undefined && payload.file !== basename(file)) || (snapshot?.revision ?? null) !== payload.baseRevision) {
+        return json(response, 409, snapshot ? graphResponse(snapshot) : { error: `${basename(file)} がありません。`, path: file });
       }
       try {
         writeAtomic(file, payload.text);

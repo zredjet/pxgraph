@@ -44,13 +44,12 @@ import {
 } from "@pxgraph/core";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "./build-cache";
-import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "./contact";
-import { formatIssues } from "./format";
-import { makeGraphLoader, makeStyleLoader } from "./loaders";
-import { expandGraphPaths } from "./pack";
-import { decodePng, encodePng } from "./png";
-import { renderRpgMaker4DirFrames, selectRpgMakerWalkClip } from "./rpgmaker";
+import { intersectLintIgnore, normalizePathKey, stageAndCommitFilesAtomic } from "../../build-cache";
+import { SheetCanvas, THEMES, buildHd2dChannelsContactSheet, type SheetTheme } from "../../contact";
+import { formatIssues } from "../../format";
+import { expandGraphPaths, makeGraphLoader, makeStyleLoader } from "../../loaders";
+import { decodePng, encodePng } from "../../png";
+import { renderRpgMaker4DirFrames, selectRpgMakerWalkClip } from "./tiles";
 
 const VALID_ALIGNS: readonly RpgMakerCellAlign[] = ["center", "bottom-center", "top-left"];
 const VALID_OBJ_ANIMS: readonly RpgMakerObjectAnimation[] = ["loop", "step4"];

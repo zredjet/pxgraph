@@ -1,16 +1,10 @@
 // examples/ のレシピ原本を skills/pxgraph/recipes/ へ、
 // samples/ のプリセット原本を skills/pxgraph/presets/ へ同期する。
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
-const examplesDir = join(root, "examples");
-const recipesOut = join(root, "skills/pxgraph/recipes");
-const samplesDir = join(root, "samples");
-const presetsOut = join(root, "skills/pxgraph/presets");
-
-const RECIPE_MAP = [
+export const RECIPE_MAP = [
   ["sword.px.json", "sword.px.json"],
   ["potion.px.json", "potion.px.json"],
   ["recipe-chest.px.json", "chest.px.json"],
@@ -75,31 +69,176 @@ const RECIPE_MAP = [
   ["arcade-pixel-explosion.px.json", "arcade-pixel-explosion.px.json"],
 ];
 
-mkdirSync(recipesOut, { recursive: true });
-for (const existing of readdirSync(recipesOut)) {
-  if (existing.endsWith(".px.json") || existing === "pxgraph.style.json") rmSync(join(recipesOut, existing));
+function isManagedSkillAsset(name) {
+  return name.endsWith(".px.json") || name === "pxgraph.style.json";
 }
-for (const [src, dst] of RECIPE_MAP) {
-  copyFileSync(join(examplesDir, src), join(recipesOut, dst));
-}
-if (existsSync(join(examplesDir, "pxgraph.style.json"))) {
-  copyFileSync(join(examplesDir, "pxgraph.style.json"), join(recipesOut, "pxgraph.style.json"));
-}
-console.log(`Synced ${RECIPE_MAP.length} recipes to skills/pxgraph/recipes/`);
 
-if (existsSync(samplesDir)) {
-  mkdirSync(presetsOut, { recursive: true });
-  for (const existing of readdirSync(presetsOut)) {
-    if (existing.endsWith(".px.json") || existing === "pxgraph.style.json") rmSync(join(presetsOut, existing));
+function normalizeEntryPath(p) {
+  let abs = resolve(p);
+  try {
+    abs = realpathSync.native(abs);
+  } catch {
+    try {
+      abs = realpathSync(abs);
+    } catch {
+      // ignore
+    }
   }
-  const sampleFiles = readdirSync(samplesDir)
-    .filter((f) => f.endsWith(".px.json"))
-    .sort((a, b) => (a < b ? -1 : 1));
-  for (const f of sampleFiles) {
-    copyFileSync(join(samplesDir, f), join(presetsOut, f));
+  return process.platform === "win32" || process.platform === "darwin" ? abs.toLowerCase() : abs;
+}
+
+/**
+ * 同期対象のスキル資産（recipes / presets）の期待ファイルマップをメモリ上で構築する（純粋・読み取り専用）。
+ * @param {string} root
+ */
+export function computeExpectedSkillAssets(root) {
+  const examplesDir = join(root, "examples");
+  const samplesDir = join(root, "samples");
+  const recipes = new Map();
+  const presets = new Map();
+
+  for (const [src, dst] of RECIPE_MAP) {
+    recipes.set(dst, readFileSync(join(examplesDir, src)));
   }
-  if (existsSync(join(samplesDir, "pxgraph.style.json"))) {
-    copyFileSync(join(samplesDir, "pxgraph.style.json"), join(presetsOut, "pxgraph.style.json"));
+  const exampleStyle = join(examplesDir, "pxgraph.style.json");
+  if (existsSync(exampleStyle)) {
+    recipes.set("pxgraph.style.json", readFileSync(exampleStyle));
   }
-  console.log(`Synced ${sampleFiles.length} presets to skills/pxgraph/presets/`);
+
+  let presetCount = 0;
+  if (existsSync(samplesDir)) {
+    const sampleFiles = readdirSync(samplesDir)
+      .filter((f) => f.endsWith(".px.json"))
+      .sort((a, b) => (a < b ? -1 : 1));
+    presetCount = sampleFiles.length;
+    for (const f of sampleFiles) {
+      presets.set(f, readFileSync(join(samplesDir, f)));
+    }
+    const sampleStyle = join(samplesDir, "pxgraph.style.json");
+    if (existsSync(sampleStyle)) {
+      presets.set("pxgraph.style.json", readFileSync(sampleStyle));
+    }
+  }
+
+  return {
+    recipeCount: RECIPE_MAP.length,
+    presetCount,
+    hasSamplesDir: existsSync(samplesDir),
+    recipes,
+    presets,
+  };
+}
+
+function diffDirAssets(dirPath, relPrefix, expectedMap) {
+  const diffs = [];
+  const existing = existsSync(dirPath) ? readdirSync(dirPath).filter(isManagedSkillAsset) : [];
+  const existingSet = new Set(existing);
+
+  for (const [name, expectedBuf] of expectedMap) {
+    const full = join(dirPath, name);
+    if (!existingSet.has(name)) {
+      diffs.push(`MISSING ${relPrefix}/${name}`);
+      continue;
+    }
+    let lst;
+    try {
+      lst = lstatSync(full);
+    } catch {
+      diffs.push(`MISSING ${relPrefix}/${name}`);
+      continue;
+    }
+    if (lst.isSymbolicLink() || !lst.isFile()) {
+      diffs.push(`SYMLINK_OR_NONFILE ${relPrefix}/${name}`);
+      continue;
+    }
+    const actualBuf = readFileSync(full);
+    if (!actualBuf.equals(expectedBuf)) {
+      diffs.push(`MODIFIED ${relPrefix}/${name}`);
+    }
+  }
+  for (const name of existing.sort()) {
+    if (!expectedMap.has(name)) {
+      diffs.push(`STALE ${relPrefix}/${name}`);
+    }
+  }
+  return diffs;
+}
+
+function writeDirAssets(dirPath, expectedMap) {
+  mkdirSync(dirPath, { recursive: true });
+  for (const existing of readdirSync(dirPath)) {
+    if (isManagedSkillAsset(existing) && !expectedMap.has(existing)) {
+      rmSync(join(dirPath, existing), { force: true });
+    }
+  }
+  let tmpSeq = 0;
+  for (const [name, buf] of expectedMap) {
+    const full = join(dirPath, name);
+    let needsWrite = true;
+    try {
+      const lst = lstatSync(full);
+      if (lst.isSymbolicLink()) {
+        // シンボリックリンク越しにリンク先を上書きしないようリンク自体を除去して差し替える
+        rmSync(full, { force: true });
+      } else if (lst.isFile() && readFileSync(full).equals(buf)) {
+        needsWrite = false;
+      }
+    } catch {
+      // 未存在
+    }
+    if (!needsWrite) continue;
+    const tmpFile = join(dirPath, `.tmp-sync-${process.pid}-${++tmpSeq}-${name}`);
+    writeFileSync(tmpFile, buf, { flag: "wx" });
+    try {
+      renameSync(tmpFile, full);
+    } catch (err) {
+      rmSync(tmpFile, { force: true });
+      throw err;
+    }
+  }
+}
+
+/**
+ * スキル資産（skills/pxgraph/recipes・presets）を同期または読み取り専用チェックする。
+ * @param {string} root
+ * @param {{ check?: boolean; quiet?: boolean }} [options]
+ */
+export function syncSkillAssets(root, options = {}) {
+  const check = options.check ?? false;
+  const quiet = options.quiet ?? false;
+  const expected = computeExpectedSkillAssets(root);
+  const recipesOut = join(root, "skills/pxgraph/recipes");
+  const presetsOut = join(root, "skills/pxgraph/presets");
+  const checkPresets = expected.hasSamplesDir || existsSync(presetsOut);
+
+  if (check) {
+    const diffs = [
+      ...diffDirAssets(recipesOut, "skills/pxgraph/recipes", expected.recipes),
+      ...(checkPresets ? diffDirAssets(presetsOut, "skills/pxgraph/presets", expected.presets) : []),
+    ];
+    return { ok: diffs.length === 0, diffs, recipeCount: expected.recipeCount, presetCount: expected.presetCount };
+  }
+
+  writeDirAssets(recipesOut, expected.recipes);
+  if (!quiet) console.log(`Synced ${expected.recipeCount} recipes to skills/pxgraph/recipes/`);
+  if (checkPresets) {
+    writeDirAssets(presetsOut, expected.presets);
+    if (!quiet) console.log(`Synced ${expected.presetCount} presets to skills/pxgraph/presets/`);
+  }
+  return { ok: true, diffs: [], recipeCount: expected.recipeCount, presetCount: expected.presetCount };
+}
+
+const isMain = Boolean(
+  process.argv[1] && normalizeEntryPath(process.argv[1]) === normalizeEntryPath(fileURLToPath(import.meta.url)),
+);
+
+if (isMain) {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const check = process.argv.includes("--check");
+  const res = syncSkillAssets(root, { check });
+  if (check && !res.ok) {
+    for (const d of res.diffs) console.error(`  ${d}`);
+    console.error("sync-skill: drift detected. Run `pnpm skill:sync` or `pnpm sync`.");
+    process.exitCode = 1;
+  }
 }

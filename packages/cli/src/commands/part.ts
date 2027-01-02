@@ -1,25 +1,26 @@
-// Phase 34: `pxgraph part extract` — 既存グラフのノード群をトップレベル `parts` へ CST 抽出し、
-// 継承ノード・予約部品名・描画ピクセル等価性を検証した上で原子的に書き戻す。
+// `pxgraph part` — 再利用部品の一覧表示・CST 取り込み・ノード群からの部品抽出。
 
 import {
   EditError,
   compileGraphText,
   extractPartCst,
+  importPart,
   parseJson,
   partPlan,
   renderGraph,
+  suggest,
   suggestPartClusters,
   type ImageLoader,
   type JsonObject,
   type JsonValue,
   type PixelBuffer,
 } from "@pxgraph/core";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
-import { writeFileAtomic } from "./build-cache";
-import { formatIssues } from "./format";
-import { makeGraphLoader, makeStyleLoader } from "./loaders";
-import { decodePng } from "./png";
+import { writeFileAtomic } from "../build-cache";
+import { formatIssues } from "../format";
+import { findRepoAsset, makeGraphLoader, makeStyleLoader } from "../loaders";
+import { decodePng } from "../png";
 
 function isObj(v: JsonValue | undefined): v is JsonObject {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -49,6 +50,19 @@ function framesByteEqual(a: readonly PixelBuffer[], b: readonly PixelBuffer[]): 
     }
   }
   return true;
+}
+
+function loadPartsMap(filePath: string): Record<string, JsonObject> | null {
+  if (!existsSync(filePath)) return null;
+  const parsed = parseJson(readFileSync(filePath, "utf8"));
+  if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) return null;
+  const rawParts = (parsed.value as JsonObject).parts;
+  if (!rawParts || typeof rawParts !== "object" || Array.isArray(rawParts)) return {};
+  const out: Record<string, JsonObject> = {};
+  for (const [k, v] of Object.entries(rawParts)) {
+    if (v && typeof v === "object" && !Array.isArray(v)) out[k] = v as JsonObject;
+  }
+  return out;
 }
 
 export function runPartExtract(args: string[]): number {
@@ -122,7 +136,6 @@ export function runPartExtract(args: string[]): number {
       return 1;
     }
 
-    // extends 継承後の全ノード ID・部品名・ピン留め参照を予約集合として収集し、暗黙衝突を防ぐ
     const reservedIds = new Set<string>([...pre.graph.nodes.keys(), ...pre.graph.partInstances.keys()]);
     const reservedPartNames = new Set<string>(pre.graph.parts.keys());
     const pinnedNodeIds = new Set<string>();
@@ -173,7 +186,6 @@ export function runPartExtract(args: string[]): number {
       return 1;
     }
 
-    // 抽出前後の描画ピクセルが 1 バイトも変わらないことを厳密検証
     const beforeRender = renderGraph(pre.graph);
     const afterRender = renderGraph(after.graph);
     if (!framesByteEqual(beforeRender.frames, afterRender.frames)) {
@@ -189,9 +201,7 @@ export function runPartExtract(args: string[]): number {
         ? Object.keys(afterParsed.value.nodes).length
         : Object.keys(rawNodes).length - selectedIds.length + 1;
 
-    if (doWrite) {
-      writeFileAtomic(absFile, extracted.text);
-    }
+    if (doWrite) writeFileAtomic(absFile, extracted.text);
 
     const report = {
       file,
@@ -229,4 +239,120 @@ export function runPartExtract(args: string[]): number {
     );
     return 1;
   }
+}
+
+export function cmdPart(args: string[]): number {
+  const sub = args[0];
+  if (sub === "list") {
+    const asJson = args.includes("--json");
+    const file =
+      args.slice(1).find((a) => !a.startsWith("-")) ??
+      findRepoAsset("skills/pxgraph/parts/common.px.json", import.meta.url);
+    if (!file) {
+      process.stderr.write(
+        "ERROR [E_IO] part list: 部品ライブラリが見つかりません。\n  修正方法: グラフファイルを指定する（例: pxgraph part list examples/knight-clips.px.json）。\n",
+      );
+      return 1;
+    }
+    const parts = loadPartsMap(file);
+    if (parts === null) {
+      process.stderr.write(`ERROR [E_IO] ${file}: ファイルを JSON として読めません。\n  修正方法: パスと JSON 構文を確認する。\n`);
+      return 1;
+    }
+    const names = Object.keys(parts);
+    if (asJson) {
+      const jsonList = names.map((name) => {
+        const p = parts[name]!;
+        return {
+          name,
+          type: `part.${name}`,
+          label: typeof p.label === "string" ? p.label : name,
+          comment: typeof p.comment === "string" ? p.comment : "",
+          inputs: Array.isArray(p.inputs) ? p.inputs.filter((x): x is string => typeof x === "string") : [],
+          params: p.params && typeof p.params === "object" && !Array.isArray(p.params) ? Object.keys(p.params) : [],
+          nodes: p.nodes && typeof p.nodes === "object" && !Array.isArray(p.nodes) ? Object.keys(p.nodes).length : 0,
+        };
+      });
+      process.stdout.write(JSON.stringify(jsonList, null, 2) + "\n");
+      return 0;
+    }
+    process.stdout.write(`部品一覧 (${file}) — ${names.length} 件\n`);
+    for (const name of names) {
+      const p = parts[name]!;
+      const label = typeof p.label === "string" ? ` (${p.label})` : "";
+      const inputs = Array.isArray(p.inputs) ? p.inputs.join(", ") : "";
+      const params =
+        p.params && typeof p.params === "object" && !Array.isArray(p.params) ? Object.keys(p.params).join(", ") : "";
+      const comment = typeof p.comment === "string" ? ` — ${p.comment}` : "";
+      process.stdout.write(`  part.${name}${label}${comment}\n`);
+      if (inputs || params) {
+        process.stdout.write(`    inputs: [${inputs}]  params: [${params}]\n`);
+      }
+    }
+    return 0;
+  }
+
+  if (sub === "import") {
+    let targetFile: string | undefined;
+    let partName: string | undefined;
+    let fromFile: string | undefined;
+    for (let i = 1; i < args.length; i++) {
+      const a = args[i]!;
+      if (a === "--from") {
+        fromFile = args[++i];
+      } else if (!a.startsWith("-")) {
+        if (!targetFile) targetFile = a;
+        else if (!partName) partName = a;
+      }
+    }
+    if (!targetFile || !partName) {
+      process.stderr.write(
+        "ERROR [E_CLI] part import: 取り込み先ファイルと部品名を指定してください。\n  修正方法: pxgraph part import my.px.json blingSparkle [--from common.px.json]\n",
+      );
+      return 1;
+    }
+    const sourcePath = fromFile ?? findRepoAsset("skills/pxgraph/parts/common.px.json", import.meta.url);
+    if (!sourcePath || !existsSync(sourcePath)) {
+      process.stderr.write(
+        "ERROR [E_IO] part import: 取り込み元の部品ライブラリが見つかりません。\n  修正方法: --from <source.px.json> を指定する。\n",
+      );
+      return 1;
+    }
+    const srcParts = loadPartsMap(sourcePath);
+    if (!srcParts || !srcParts[partName]) {
+      const cand = srcParts ? suggest(partName, Object.keys(srcParts)) : null;
+      process.stderr.write(
+        `ERROR [E_PART] part import: "${sourcePath}" に部品 "${partName}" が見つかりません。\n  修正方法: ${cand ? `"${cand}" の打ち間違いですか？` : "pxgraph part list で利用可能な部品名を確認する。"}\n`,
+      );
+      return 1;
+    }
+    if (!existsSync(targetFile)) {
+      process.stderr.write(`ERROR [E_IO] ${targetFile}: 取り込み先ファイルがありません。\n  修正方法: パスを確認する。\n`);
+      return 1;
+    }
+    const before = readFileSync(targetFile, "utf8");
+    const after = importPart(before, partName, srcParts[partName]!);
+    const recheck = compileGraphText(after, {
+      loadImage: makeImageLoader(targetFile),
+      loadStyle: makeStyleLoader(targetFile),
+      loadGraph: makeGraphLoader(targetFile),
+      basePath: resolve(targetFile),
+    });
+    if (!recheck.graph) {
+      process.stderr.write(formatIssues(recheck.issues) + "\n");
+      return 1;
+    }
+    writeFileSync(targetFile, after, "utf8");
+    process.stdout.write(`部品 "part.${partName}" を ${targetFile} へ取り込みました（元: ${sourcePath}）。\n`);
+    return 0;
+  }
+
+  if (sub === "extract") {
+    return runPartExtract(args.slice(1));
+  }
+
+  process.stderr.write(
+    "ERROR [E_CLI] part: サブコマンド list / import / extract を指定してください。\n  修正方法: pxgraph part list | part import <file> <partName> | part extract <file> --auto --write\n",
+  );
+  return 1;
 }

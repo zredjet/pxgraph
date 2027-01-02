@@ -26,7 +26,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startEditorServer } from "../src/editor/server";
 import { decodePng, encodePng } from "../src/png";
@@ -40,7 +40,6 @@ describe("Phase 36: pxgraph editor Overhaul Part 2 (Ingest Studio & Scene Studio
   let workDir: string;
   let outsideDir: string;
   let samplePngPath: string;
-  let browser: Browser;
 
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-p36-work-"));
@@ -79,11 +78,9 @@ describe("Phase 36: pxgraph editor Overhaul Part 2 (Ingest Studio & Scene Studio
     symlinkSync(join(workDir, "scenes", "sanctuary-village.scene.px.json"), join(workDir, "scenes", "sym-link.scene.px.json"));
 
     if (CAPTURE_DIR) mkdirSync(CAPTURE_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
     rmSync(outsideDir, { recursive: true, force: true });
   });
@@ -548,23 +545,25 @@ describe("Phase 36: pxgraph editor Overhaul Part 2 (Ingest Studio & Scene Studio
     const sceneFile = join(workDir, "scenes", "sanctuary-village.scene.px.json");
     const origSword = readFileSync(swordFile, "utf8");
     const server = await startEditorServer({ file: swordFile, port: 0, bundleDir: DIST });
-
-    const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+    let e2e: Awaited<ReturnType<typeof openE2EPage>> | null = null;
     const externalRequests: string[] = [];
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
-    page.on("request", (req) => {
-      const u = req.url();
-      if (!u.startsWith("http://127.0.0.1:") && !u.startsWith("data:") && !u.startsWith("blob:")) {
-        externalRequests.push(u);
-      }
-    });
-    page.on("console", (msg) => {
-      if (msg.type() === "error") consoleErrors.push(msg.text());
-    });
-    page.on("pageerror", (err) => pageErrors.push(err.message));
 
     try {
+      e2e = await openE2EPage({ viewport: { width: 1280, height: 820 } });
+      const page = e2e.page;
+      page.on("request", (req) => {
+        const u = req.url();
+        if (!u.startsWith("http://127.0.0.1:") && !u.startsWith("data:") && !u.startsWith("blob:")) {
+          externalRequests.push(u);
+        }
+      });
+      page.on("console", (msg) => {
+        if (msg.type() === "error") consoleErrors.push(msg.text());
+      });
+      page.on("pageerror", (err) => pageErrors.push(err.message));
+
       await page.goto(server.url, { waitUntil: "networkidle" });
       await page.waitForSelector('[data-testid="tab-ingest"]');
 
@@ -760,7 +759,7 @@ describe("Phase 36: pxgraph editor Overhaul Part 2 (Ingest Studio & Scene Studio
       expect(consoleErrors).toEqual([]);
       expect(pageErrors).toEqual([]);
     } finally {
-      await page.close();
+      await e2e?.close();
       await server.close();
     }
   }, 60_000);

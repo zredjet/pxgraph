@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { openE2EPage } from "./helpers/shared-browser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = join(__dirname, "../../..");
@@ -17,16 +17,12 @@ function runCli(args: string[]): string {
 
 describe("Phase 7 CLI & Preview E2E: Era Looks, Parallax Layers, Shared Style Presets, 2D Light & Parallax Stage", () => {
   let workDir: string;
-  let browser: Browser;
-
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), "pxgraph-phase7-test-"));
     mkdirSync(SHOT_DIR, { recursive: true });
-    browser = await chromium.launch({ headless: true });
   });
 
   afterAll(async () => {
-    await browser?.close();
     rmSync(workDir, { recursive: true, force: true });
   });
 
@@ -69,8 +65,10 @@ describe("Phase 7 CLI & Preview E2E: Era Looks, Parallax Layers, Shared Style Pr
     runCli(["preview", SAMPLES, "--out", htmlPath, "--title", "pxgraph Phase 7 Preview"]);
     expect(existsSync(htmlPath)).toBe(true);
 
-    const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+    const e2e = await openE2EPage({ viewport: { width: 1280, height: 860 } });
+    const page = e2e.page;
     const errors: string[] = [];
+    try {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(`file://${htmlPath}`);
     await page.waitForTimeout(400);
@@ -111,8 +109,9 @@ describe("Phase 7 CLI & Preview E2E: Era Looks, Parallax Layers, Shared Style Pr
     await page.selectOption("#tile-select", cliffIdx);
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(SHOT_DIR, "preview-cliff-autotile.png") });
-
-    await page.close();
+    } finally {
+      await e2e.close();
+    }
     expect(errors).toEqual([]);
   });
 });

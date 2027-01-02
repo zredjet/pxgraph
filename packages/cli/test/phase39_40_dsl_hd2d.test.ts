@@ -15,7 +15,7 @@ import { cmdCritique } from "../src/critique";
 import { runLintJob } from "../src/lint";
 import { makeGraphLoader, makeStyleLoader } from "../src/loaders";
 import { decodePng } from "../src/png";
-import { cmdRpgMakerSvActor } from "../src/rpgmaker-tier3";
+import { cmdRpgMakerSvActor } from "../src/features/rpgmaker/tier3";
 
 const REPO_ROOT = resolve(__dirname, "../../..");
 const EXAMPLES = join(REPO_ROOT, "examples");
