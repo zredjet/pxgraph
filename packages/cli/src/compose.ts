@@ -23,6 +23,7 @@ import {
 } from "@pxgraph/core";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { emitComposeDirectorAudits } from "./compose-director";
 import { emitComposeExpressiveOutputs } from "./compose-expressive";
 import { buildSceneContactSheet, buildTimeOfDaySheet } from "./compose-sheets";
 import { formatIssues } from "./format";
@@ -747,12 +748,24 @@ export function cmdCompose(args: string[]): number {
   let fromLdtk: string | undefined;
   let ldtkLevel: string | undefined;
   const tilesetMap = new Map<string, string>();
+  let auditValue = false;
+  let auditMacro = false;
   let asJson = false;
+
+  const takeVal = (idx: number, flag: string): string | null => {
+    const v = args[idx];
+    if (v === undefined || v.startsWith("-")) {
+      process.stderr.write(`ERROR [E_CLI] compose: ${flag} には値を指定してください。\n`);
+      return null;
+    }
+    return v;
+  };
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
     if (a === "--out") {
-      const val = args[++i];
+      const val = takeVal(++i, a);
+      if (val === null) return 1;
       outDir = val;
       outFile = val;
     } else if (a === "--preset") {
@@ -770,30 +783,53 @@ export function cmdCompose(args: string[]): number {
       }
       lookOverride = val;
     } else if (a === "--palette-lock") {
-      paletteLockOverride = args[++i];
+      const val = takeVal(++i, a);
+      if (val === null) return 1;
+      paletteLockOverride = val;
     } else if (a === "--time-of-day") {
       timeOfDay = true;
     } else if (a === "--no-light") {
       noLight = true;
     } else if (a === "--scale") {
-      const n = Number(args[++i]);
-      if (Number.isInteger(n) && n >= 1 && n <= 4) gifScale = n;
+      const raw = takeVal(++i, a);
+      if (raw === null) return 1;
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 1 || n > 4) {
+        process.stderr.write(`ERROR [E_CLI] --scale: 1〜4 の整数を指定してください（受信: "${raw}"）。\n`);
+        return 1;
+      }
+      gifScale = n;
     } else if (a === "--export-tiled") {
-      exportTiledDir = args[++i];
+      const val = takeVal(++i, a);
+      if (val === null) return 1;
+      exportTiledDir = val;
     } else if (a === "--export-ldtk") {
-      exportLdtkDir = args[++i];
+      const val = takeVal(++i, a);
+      if (val === null) return 1;
+      exportLdtkDir = val;
     } else if (a === "--from-tiled") {
-      fromTiled = args[++i];
+      const val = takeVal(++i, a);
+      if (val === null) return 1;
+      fromTiled = val;
     } else if (a === "--from-ldtk") {
-      fromLdtk = args[++i];
+      const val = takeVal(++i, a);
+      if (val === null) return 1;
+      fromLdtk = val;
     } else if (a === "--level") {
-      ldtkLevel = args[++i];
+      const val = takeVal(++i, a);
+      if (val === null) return 1;
+      ldtkLevel = val;
     } else if (a === "--tileset-map") {
-      const raw = args[++i] ?? "";
+      const raw = takeVal(++i, a);
+      if (raw === null) return 1;
       for (const pair of raw.split(",")) {
         const eq = pair.indexOf("=");
         if (eq > 0) tilesetMap.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
       }
+    } else if (a === "--audit-value") {
+      auditValue = true;
+    } else if (a === "--audit-macro") {
+      auditMacro = true;
     } else if (a === "--json") {
       asJson = true;
     } else if (!a.startsWith("-")) {
@@ -849,6 +885,8 @@ export function cmdCompose(args: string[]): number {
     ...(paletteLockOverride ? { paletteLockOverride } : {}),
     ...(noLight ? { lightingEnabledOverride: false } : {}),
     captureCouplingAudits: Boolean(scene.couplings && scene.couplings.length > 0),
+    captureValueAudit: auditValue,
+    captureMacroAudit: auditMacro,
     channelCache,
   });
 
@@ -908,6 +946,15 @@ export function cmdCompose(args: string[]): number {
   }
 
   const expressive = emitComposeExpressiveOutputs(result, resolvedOut, sceneName);
+  const directorAudits = emitComposeDirectorAudits(result, resolvedOut, sceneName);
+  if (!asJson) {
+    if (auditValue && !directorAudits.valueContact) {
+      process.stderr.write("NOTE: --audit-value が指定されましたが、シーンに有効な valueDirector が定義されていません。\n");
+    }
+    if (auditMacro && !directorAudits.macroContact) {
+      process.stderr.write("NOTE: --audit-macro が指定されましたが、シーンに macroBrush / arrivalWaves が定義されていません。\n");
+    }
+  }
 
   const statsPath = join(resolvedOut, `${sceneName}.scene.stats.json`);
   writeFileSync(statsPath, JSON.stringify({ ...result.stats, preset: activePreset }, null, 2) + "\n", "utf8");
@@ -926,6 +973,7 @@ export function cmdCompose(args: string[]): number {
             contact: contactPath,
             ...(todPath ? { timeOfDayContact: todPath } : {}),
             ...expressive,
+            ...directorAudits,
             ...(tiledRes ? { tiled: tiledRes.tmjPath } : {}),
             ...(ldtkRes ? { ldtk: ldtkRes.ldtkPath } : {}),
             stats: statsPath,
@@ -945,6 +993,8 @@ export function cmdCompose(args: string[]): number {
         (todPath ? `4 時間帯比較シート: ${todPath}\n` : "") +
         (expressive.lutContact ? `LUT マトリクス: ${expressive.lutContact}\n` : "") +
         (expressive.couplingsContact ? `接点監査シート: ${expressive.couplingsContact}\n` : "") +
+        (directorAudits.valueContact ? `バリュー監査シート: ${directorAudits.valueContact}\n` : "") +
+        (directorAudits.macroContact ? `大筆・到達ウェーブ監査シート: ${directorAudits.macroContact}\n` : "") +
         (tiledRes ? `Tiled マップ: ${tiledRes.tmjPath}\n` : "") +
         (ldtkRes ? `LDtk ワールド: ${ldtkRes.ldtkPath}\n` : "") +
         `所要時間: ${Date.now() - startedAt}ms\n`,

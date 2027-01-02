@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "description": "E1 出自逆追跡・多層赤入れコンパイラ（redlines + goldenPins + pixel.patch）＆ E4 時間再構成・特別作画つきハーモニー決め絵（harmony.presets.finisher）の商業レベル見本。",
+  "canvas": { "size": [40, 40], "frames": 6, "fps": 10, "loop": true, "anchor": [20, 36] },
+  "palette": {
+    "steel": ["#22283d", "#4b5878", "#8395b2", "#c3d0e2", "#ffffff"],
+    "crimson": ["#3b1626", "#7e2236", "#c8384a", "#f47868"],
+    "gold": ["#5a3614", "#b06c1e", "#f0ae34", "#fff078"],
+    "skin": ["#7a4438", "#c27d60", "#f0b494", "#ffe0c8"],
+    "eye": "#63e8ff"
+  },
+  "drawings": {
+    "blade": {
+      "windup": { "node": "blade_windup", "pivot": [28, 18], "basePivot": [28, 18] },
+      "cleave": { "node": "blade_cleave", "pivot": [28, 18], "basePivot": [28, 18] },
+      "harmony_glint": { "node": "blade_harmony", "pivot": [28, 18], "basePivot": [28, 18] }
+    }
+  },
+  "clips": {
+    "idle": {
+      "frames": 6,
+      "fps": 8,
+      "loop": true
+    },
+    "finisher": {
+      "frames": 6,
+      "fps": 10,
+      "loop": true,
+      "poses": [
+        { "id": "stance", "frames": 1 },
+        { "id": "windup", "frames": 2, "use": { "blade": "windup" } },
+        { "id": "impact_cleave", "frames": 1, "use": { "blade": "cleave" }, "impact": "bw" },
+        { "id": "followthrough", "frames": 2, "use": { "blade": "cleave" } }
+      ]
+    }
+  },
+  "redlines": {
+    "maxRules": 40,
+    "corrections": [
+      {
+        "id": "helm_crest_lift",
+        "scope": "asset-part",
+        "match": {
+          "part": "helm",
+          "normalDir": "top",
+          "rampStep": [1, 4]
+        },
+        "action": { "kind": "rampShift", "delta": 1 }
+      }
+    ]
+  },
+  "harmony": {
+    "presets": {
+      "finisher": {
+        "anchor": 3,
+        "criticalParts": ["eye", "blade"],
+        "exposures": [
+          { "part": "cape", "range": [-2, 1], "priority": 2 },
+          { "part": "blade", "offset": 0, "priority": 3 }
+        ],
+        "specialDrawings": {
+          "blade": { "drawing": "blade.harmony_glint" }
+        },
+        "style": "woodblock",
+        "palette": ["#181425", "@crimson[2]", "@gold[2]", "@steel[4]"],
+        "strokeAngleDeg": "auto",
+        "enterFrames": 2,
+        "holdFrames": 4,
+        "exitFrames": 3,
+        "dabrashi": "scanline",
+        "exitDeconstruct": true,
+        "seed": 7
+      }
+    }
+  },
+  "nodes": {
+    "cape_base": {
+      "type": "draw.polygon",
+      "points": [
+        [10, 15],
+        [24, 15],
+        ["round(27 + sin(t * TAU) * 3)", 34],
+        ["round(6 - cos(t * TAU) * 3)", 34]
+      ],
+      "ramp": "@crimson",
+      "height": 115
+    },
+    "legs": {
+      "type": "draw.rect",
+      "x": 15,
+      "y": 26,
+      "w": 10,
+      "h": 9,
+      "ramp": "@steel",
+      "height": 150
+    },
+    "torso": {
+      "type": "draw.rect",
+      "x": 14,
+      "y": 15,
+      "w": 12,
+      "h": 12,
+      "ramp": "@steel",
+      "height": 195
+    },
+    "sash": {
+      "type": "draw.rect",
+      "x": 14,
+      "y": 22,
+      "w": 12,
+      "h": 3,
+      "ramp": "@gold",
+      "height": 215
+    },
+    "armor_base": {
+      "type": "composite.layers",
+      "layers": ["legs", "torso", "sash"]
+    },
+    "head": {
+      "type": "draw.ellipse",
+      "x": 15,
+      "y": 7,
+      "w": 10,
+      "h": 9,
+      "ramp": "@skin",
+      "height": 210
+    },
+    "helm": {
+      "type": "draw.polygon",
+      "points": [[14, 10], [20, 4], [26, 10], [25, 13], [15, 13]],
+      "ramp": "@gold",
+      "height": 235
+    },
+    "eye_base": {
+      "type": "draw.rect",
+      "x": 18,
+      "y": 12,
+      "w": 5,
+      "h": 1,
+      "color": "@eye",
+      "height": 248
+    },
+    "blade_base": {
+      "type": "draw.polygon",
+      "points": [
+        ["round(28 + sin(t * TAU) * 2)", 6],
+        ["round(31 + sin(t * TAU) * 2)", 6],
+        [30, 27],
+        [27, 27]
+      ],
+      "ramp": "@steel",
+      "height": 230
+    },
+    "blade_windup": {
+      "type": "draw.polygon",
+      "points": [[24, 3], [28, 3], [30, 22], [26, 22]],
+      "ramp": "@gold",
+      "height": 235
+    },
+    "blade_cleave": {
+      "type": "draw.polygon",
+      "points": [[25, 14], [38, 17], [37, 22], [24, 19]],
+      "ramp": "@gold",
+      "height": 240
+    },
+    "blade_harmony": {
+      "type": "draw.polygon",
+      "points": [[23, 12], [39, 10], [38, 17], [28, 22], [22, 18]],
+      "ramp": "@gold",
+      "height": 250
+    },
+    "assembly": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "cape_base", "part": "cape" },
+        { "in": "armor_base", "part": "armor" },
+        { "in": "head", "part": "head" },
+        { "in": "helm", "part": "helm" },
+        { "in": "eye_base", "part": "eye" },
+        { "in": "blade_base", "part": "blade" }
+      ]
+    },
+    "shaded": {
+      "type": "pixel.shade",
+      "in": "assembly",
+      "light": [-1, -1],
+      "material": "metal",
+      "specular": 0.5,
+      "rimStrength": 0.25
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "shaded",
+      "mode": "selective",
+      "connectivity": 4
+    },
+    "hand_touchup": {
+      "type": "pixel.patch",
+      "in": "outlined",
+      "pixels": [
+        [20, 6, "@gold[3]"],
+        [19, 7, "@gold[3]"],
+        [21, 7, "@gold[3]"]
+      ]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "hand_touchup",
+      "normal": true
+    }
+  }
+}

@@ -108,7 +108,7 @@ function inferCategory(name: string, graph: CompiledGraph, isAutotile: boolean):
   }
   if (graph.parallax.length > 0) return "bg";
   if (isAutotile || graph.canvas.tile) return "tile";
-  if ([...graph.nodes.values()].some((n) => n.type === "draw.nineSlice" || n.type === "draw.text")) return "ui";
+  if ([...graph.nodes.values()].some((n) => n.type === "draw.nineSlice" || n.type === "draw.text" || n.type === "draw.dialogue")) return "ui";
   if ([...graph.nodes.values()].some((n) => n.type.startsWith("vfx."))) return "vfx";
   if (graph.canvas.frames > 1) return "char";
   return "prop";

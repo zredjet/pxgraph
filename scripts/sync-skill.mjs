@@ -70,6 +70,8 @@ export const RECIPE_MAP = [
   ["valkyrie-surface-resolve.px.json", "valkyrie-surface-resolve.px.json"],
   ["sentinel-proxy-turnaround.px.json", "sentinel-proxy-turnaround.px.json"],
   ["relic-fracture-shatter.px.json", "relic-fracture-shatter.px.json"],
+  ["dialogue-acting-blade.px.json", "dialogue-acting-blade.px.json"],
+  ["redline-harmony-duelist.px.json", "redline-harmony-duelist.px.json"],
 ];
 
 function isManagedSkillAsset(name) {

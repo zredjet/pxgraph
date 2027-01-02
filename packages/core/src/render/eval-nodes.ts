@@ -2,6 +2,7 @@
 // engine.ts の肥大化を防ぎつつ、executeSequence・temporal 判定・R1 表面記録・R3 アクションリグの
 // 実行オーケストレーションを単一実装で共有する（renderGraph / renderFrameAllNodes 両対応）。
 
+import type { CompiledDialogueBeat } from "../graph/dialogue-types";
 import type {
   CompiledGraph,
   CompiledNode,
@@ -27,6 +28,7 @@ import { PixelBuffer } from "./buffer";
 export interface NodeAuditCollector {
   proxyAudits: unknown[];
   fractureAudits: unknown[];
+  dialogueAudits: unknown[];
 }
 
 export function makeNodeExecContext(
@@ -52,13 +54,23 @@ export function makeNodeExecContext(
     palette: graph.palette,
     recordSurface: Boolean(graph.recordSurface),
     ...(graph.styleResolveGrammar ? { styleResolveGrammar: graph.styleResolveGrammar } : {}),
+    ...(graph.styleTypography ? { styleTypography: graph.styleTypography } : {}),
+    ...(graph.partIdTable ? { partIdTable: graph.partIdTable } : {}),
     ...(graph.surface ? { graphSurface: graph.surface } : {}),
     ...(graph.activeClip ? { activeClip: graph.activeClip } : {}),
     ...(audits
       ? {
           onAudit: (kind, data) => {
             if (kind === "proxy") audits.proxyAudits.push(data);
-            else audits.fractureAudits.push(data);
+            else if (kind === "fracture") audits.fractureAudits.push(data);
+            else if (kind === "dialogue") audits.dialogueAudits.push(data);
+          },
+        }
+      : {}),
+    ...(warnings
+      ? {
+          onWarning: (issue) => {
+            warnings.push(issue);
           },
         }
       : {}),
@@ -119,6 +131,7 @@ export function makeNodeExecContext(
     voxelShapes: (name) => evalParam<readonly ResolvedVoxelShape[]>(name),
     sdfShapes: (name) => evalParam<readonly ResolvedSdfShape[]>(name),
     rampEnumMap: (name) => evalParam<ReadonlyMap<number, string>>(name),
+    dialogueBeats: (name) => evalParam<readonly CompiledDialogueBeat[]>(name),
   };
 }
 

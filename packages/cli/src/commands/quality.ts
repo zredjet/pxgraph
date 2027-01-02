@@ -4,6 +4,7 @@
 import {
   PALETTE_PRESETS,
   analyzeImage,
+  attachRedlineCritique,
   compileGraphText,
   critiqueRender,
   insertCleanupBeforeOutput,
@@ -58,6 +59,7 @@ export function cmdScore(args: string[]): number {
     loadStyle: makeStyleLoader(file),
     loadGraph: makeGraphLoader(file),
     basePath: resolve(file),
+    assetId: basename(file).replace(/\.px\.json$|\.json$/, ""),
     ...(clip ? { clip } : {}),
     ...(variant ? { variant } : {}),
   });
@@ -67,7 +69,9 @@ export function cmdScore(args: string[]): number {
   }
   const res = renderGraph(compiled.graph);
   const score = scoreRender(compiled.graph, res, compiled.issues);
-  const critique = withCritique ? critiqueRender(compiled.graph, res, compiled.issues) : undefined;
+  const critique = withCritique
+    ? attachRedlineCritique(critiqueRender(compiled.graph, res, compiled.issues), compiled.graph, res)
+    : undefined;
 
   if (asJson) {
     process.stdout.write(

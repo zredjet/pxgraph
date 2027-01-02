@@ -244,6 +244,7 @@ export function compileSceneEffects(
         ...(wCol ? { color: wCol } : {}),
         opacity: typeof rw.opacity === "number" ? Math.max(0.05, Math.min(1, rw.opacity)) : 0.72,
         waterRipples: typeof rw.waterRipples === "boolean" ? rw.waterRipples : true,
+        ...(rw.interactWithDialogue === true ? { interactWithDialogue: true } : {}),
         seed: typeof rw.seed === "number" ? Math.round(rw.seed) : 7,
         ...(lightning ? { lightning } : {}),
       };

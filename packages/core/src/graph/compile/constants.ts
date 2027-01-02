@@ -48,6 +48,8 @@ export const TOP_KEYS = new Set([
   "clips",
   "transitions",
   "surface",
+  "redlines",
+  "harmony",
   "parts",
   "groups",
   "nodes",
@@ -81,6 +83,13 @@ export const SUPPRESSIBLE_LINT_CODES: ReadonlySet<string> = new Set([
   // R1 / R3 表面・接触診断警告
   "W_SURFACE_GAP_UNSATISFIED",
   "W_CONTACT_ANCHOR_DRIFT",
+  // Phase 42 (E1-E5) 診断警告
+  "W_REDLINE_RULE_CAP",
+  "W_REDLINE_UNUSED",
+  "W_VALUE_BUDGET_UNSATISFIED",
+  "W_MACRO_FROZEN_CHUNK_DIRTY",
+  "W_LOCALE_BEAT_MISMATCH",
+  "W_DIALOGUE_MISSING_GLYPH",
   // HD-2D 4ch 監査警告
   "W_HD2D_EMISSIVE_FLOOD",
   "W_HD2D_EMISSIVE_LEAK",
@@ -182,6 +191,19 @@ export function parseOverrideValue(type: ParamType, raw: string): number | boole
     return null;
   }
   return null;
+}
+
+export function checkKeys(
+  obj: JsonObject,
+  allowed: ReadonlySet<string>,
+  path: string,
+  error: CompileIssueFn,
+): void {
+  for (const k of Object.keys(obj)) {
+    if (!allowed.has(k)) {
+      error("E_UNKNOWN_KEY", path ? `${path}.${k}` : k, `未知のキー "${k}" です。`, `許可されたキー: ${[...allowed].join(", ")}`);
+    }
+  }
 }
 
 export function parseParamLiteral(

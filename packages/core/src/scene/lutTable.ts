@@ -134,6 +134,16 @@ export function resolveMasterLutPalette(
   return sorted;
 }
 
+export const DEFAULT_SCENE_LUT_FAMILIES: readonly CompiledSceneLutFamily[] = [
+  { name: "day", tint: [255, 246, 229, 255], shadowColor: [32, 36, 64, 255], highlightColor: [255, 248, 214, 255], maxShift: 2 },
+  { name: "torch", tint: [255, 164, 72, 255], shadowColor: [36, 24, 44, 255], highlightColor: [255, 242, 184, 255], terminatorTint: [217, 87, 99, 255], maxShift: 3 },
+  { name: "moon", tint: [115, 148, 255, 255], shadowColor: [20, 24, 46, 255], highlightColor: [192, 203, 220, 255], maxShift: 2 },
+];
+
+export function resolveEffectiveLutFamilies(lutCfg: CompiledSceneLutConfig): readonly CompiledSceneLutFamily[] {
+  return lutCfg.families.length > 0 ? lutCfg.families : DEFAULT_SCENE_LUT_FAMILIES;
+}
+
 /** 共有マスターパレットとファミリ定義から完全整数 LUT と RGBA8888 LUT テクスチャを構築する。 */
 export function buildCompiledLutTable(
   lutCfg: CompiledSceneLutConfig,
@@ -143,14 +153,7 @@ export function buildCompiledLutTable(
   const paletteHex = palette.map(rgbToHex);
   const paletteOklch = palette.map((c) => rgbToOklch(c[0], c[1], c[2]));
 
-  const families: readonly CompiledSceneLutFamily[] =
-    lutCfg.families.length > 0
-      ? lutCfg.families
-      : [
-          { name: "day", tint: [255, 246, 229, 255], shadowColor: [32, 36, 64, 255], highlightColor: [255, 248, 214, 255], maxShift: 2 },
-          { name: "torch", tint: [255, 164, 72, 255], shadowColor: [36, 24, 44, 255], highlightColor: [255, 242, 184, 255], terminatorTint: [217, 87, 99, 255], maxShift: 3 },
-          { name: "moon", tint: [115, 148, 255, 255], shadowColor: [20, 24, 46, 255], highlightColor: [192, 203, 220, 255], maxShift: 2 },
-        ];
+  const families = resolveEffectiveLutFamilies(lutCfg);
   const familyNames = families.map((f) => f.name);
   const familyIndexMap = new Map<string, number>();
   familyNames.forEach((n, idx) => familyIndexMap.set(n, idx));

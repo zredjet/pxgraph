@@ -88,6 +88,23 @@ export function collectSectionPinnedNodesFromRoot(text: string, root: CstObject)
       }
     }
   }
+  const hmM = sectionOf(root, "harmony");
+  if (hmM) {
+    const presets = sectionOf(hmM, "presets");
+    if (presets) {
+      for (const pm of presets.members) {
+        if (pm.value.kind !== "object") continue;
+        const sds = sectionOf(pm.value, "specialDrawings");
+        if (!sds) continue;
+        for (const sdm of sds.members) {
+          if (sdm.value.kind === "object") {
+            const n = stringAt(text, findMember(sdm.value, "node")?.value);
+            if (n) pinned.add(n);
+          }
+        }
+      }
+    }
+  }
   return pinned;
 }
 
@@ -163,6 +180,20 @@ export function collectRenameSectionEdits(
     if (hubs) {
       for (const hm of hubs.members) {
         if (hm.value.kind === "object") pushIfMatch(findMember(hm.value, "node")?.value);
+      }
+    }
+  }
+  const harmony = sectionOf(root, "harmony");
+  if (harmony) {
+    const presets = sectionOf(harmony, "presets");
+    if (presets) {
+      for (const pm of presets.members) {
+        if (pm.value.kind !== "object") continue;
+        const sds = sectionOf(pm.value, "specialDrawings");
+        if (!sds) continue;
+        for (const sdm of sds.members) {
+          if (sdm.value.kind === "object") pushIfMatch(findMember(sdm.value, "node")?.value);
+        }
       }
     }
   }

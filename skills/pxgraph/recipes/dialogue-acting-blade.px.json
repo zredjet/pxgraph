@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "description": "E5 世界内タイポグラフィ＆台詞・文字芝居（draw.dialogue + 意味ビートタグ + 1x 誤読ガード + 石碑材質チャンネル + vfx.fractureEngrave 擬音切断 + 日英 i18n）の商業レベル見本。",
+  "canvas": { "size": [112, 64], "frames": 6, "fps": 8, "loop": false },
+  "palette": {
+    "obsidian": ["#14101e", "#262b44", "#3a4466", "#5a6988"],
+    "ivory": ["#8b9bb4", "#c0cbdc", "#e8eef5", "#ffffff"],
+    "gold": ["#7a4814", "#c88424", "#feae34", "#fee761"],
+    "ember": ["#5a1828", "#b82838", "#f05848", "#fee761"],
+    "crimson": ["#3e1e2e", "#7a2c3b", "#c0404c", "#f0786c"]
+  },
+  "locales": {
+    "ja": {
+      "line": "[hesitation]……[/][command]かえれ。[/]",
+      "sfx": "ザッ!"
+    },
+    "en": {
+      "line": "[hesitation]...[/][command]LEAVE.[/]",
+      "sfx": "SLASH!"
+    }
+  },
+  "nodes": {
+    "bust_cloak": {
+      "type": "draw.polygon",
+      "points": [[8, 42], [28, 42], [32, 62], [4, 62]],
+      "ramp": "@crimson",
+      "height": 140
+    },
+    "bust_head": {
+      "type": "draw.ellipse",
+      "x": 12,
+      "y": 32,
+      "w": 12,
+      "h": 12,
+      "ramp": "@obsidian",
+      "height": 195
+    },
+    "bust_crest": {
+      "type": "draw.polygon",
+      "points": [[12, 34], [18, 28], [24, 34], [22, 37], [14, 37]],
+      "ramp": "@gold",
+      "height": 225
+    },
+    "bust_eye": {
+      "type": "draw.rect",
+      "x": 16,
+      "y": 38,
+      "w": 5,
+      "h": 1,
+      "color": "@ember[3]",
+      "height": 240
+    },
+    "speaker_raw": {
+      "type": "composite.layers",
+      "layers": [
+        { "in": "bust_cloak", "part": "cloak" },
+        { "in": "bust_head", "part": "head" },
+        { "in": "bust_crest", "part": "crest" },
+        { "in": "bust_eye", "part": "eye" }
+      ]
+    },
+    "speaker_shaded": {
+      "type": "pixel.shade",
+      "in": "speaker_raw",
+      "light": [-1, -1],
+      "material": "metal",
+      "specular": 0.45
+    },
+    "speech_bubble": {
+      "type": "draw.dialogue",
+      "text": "@i18n.line",
+      "x": 62,
+      "y": 14,
+      "font": "jp7",
+      "mode": "bubble",
+      "voice": "neutral",
+      "force": 0.72,
+      "tremble": 0.15,
+      "breath": 0.3,
+      "reveal": "min(1, t * 1.15 + 0.25)",
+      "scale": 1,
+      "align": "center",
+      "surfaceStyle": "stone",
+      "ramp": "@ivory",
+      "bubbleColor": "@obsidian[0]",
+      "outlineColor": "@gold[2]",
+      "speakerPos": [22, 34],
+      "avoidPos": [8, 28],
+      "avoidSize": [22, 32],
+      "misreadGuard": true,
+      "beats": [
+        { "id": "hesitation", "startFrame": 0, "durationFrames": 3, "voice": "tremble", "tremble": 0.65, "force": 0.35 },
+        { "id": "command", "startFrame": 3, "durationFrames": 3, "voice": "shout", "force": 0.88, "tremble": 0.2 }
+      ]
+    },
+    "sfx_word": {
+      "type": "draw.dialogue",
+      "text": "@i18n.sfx",
+      "x": 74,
+      "y": 46,
+      "font": "jp7",
+      "mode": "onomatopoeia",
+      "voice": "shout",
+      "force": 0.85,
+      "reveal": 1,
+      "scale": 2,
+      "align": "center",
+      "surfaceStyle": "metal",
+      "ramp": "@ember",
+      "outlineColor": "@obsidian[0]",
+      "emissive": 0.75,
+      "misreadGuard": true
+    },
+    "sfx_fractured": {
+      "type": "vfx.fractureEngrave",
+      "in": "sfx_word",
+      "style": "crystal",
+      "progress": "max(0, (t - 0.3) * 1.4)",
+      "pieces": 4,
+      "engraveDepth": 0.7,
+      "crackColor": "@gold[3]",
+      "crackGlow": 0.75,
+      "spread": 3,
+      "seed": 17
+    },
+    "merged": {
+      "type": "composite.layers",
+      "layers": ["speaker_shaded", "speech_bubble", "sfx_fractured"]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "merged",
+      "normal": true,
+      "emissive": true
+    }
+  }
+}

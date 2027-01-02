@@ -57,6 +57,7 @@ export interface PostNodeInput {
   clips: ReadonlyMap<string, CompiledClipDef>;
   contacts: ReadonlyMap<string, CompiledContactDef>;
   actionRigNodes: ReadonlySet<string>;
+  harmonyNodes?: ReadonlySet<string>;
   canvas: CompiledCanvas;
   params: ReadonlyMap<string, CompiledParamDef>;
   paramValues: ReadonlyMap<string, number | boolean | Vec2 | Rgba>;
@@ -105,6 +106,7 @@ export function compilePostNodeSections(input: PostNodeInput): PostNodeResult {
     clips,
     contacts,
     actionRigNodes,
+    harmonyNodes,
     canvas,
     params,
     paramValues,
@@ -384,6 +386,9 @@ export function compilePostNodeSections(input: PostNodeInput): PostNodeResult {
     }
     for (const nid of actionRigNodes) markReach(nid);
     for (const nid of hubNodes) markReach(nid);
+    if (harmonyNodes) {
+      for (const nid of harmonyNodes) markReach(nid);
+    }
     for (const id of compiledNodes.keys()) {
       if (!reachable.has(id)) {
         warn("W_UNREACHABLE", `nodes.${id}`, `ノード "${id}" は出力ノードにつながっていません。`, "不要なら消すか、合成ノード・出力ノードへつなぐ。");

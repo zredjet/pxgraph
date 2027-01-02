@@ -34,7 +34,7 @@ export class EditError extends Error {
 
 const IDENT = /^[a-z][a-zA-Z0-9_]*$/;
 const VARIANT_IDENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
-const TOP_ORDER = ["version", "description", "extends", "style", "look", "motion", "directions", "events", "locales", "parallax", "canvas", "palette", "params", "vars", "rig", "drawings", "contacts", "slots", "sockets", "hitboxes", "variants", "clips", "transitions", "surface", "parts", "groups", "nodes", "layout"];
+const TOP_ORDER = ["version", "description", "extends", "style", "look", "motion", "directions", "events", "locales", "parallax", "canvas", "palette", "params", "vars", "rig", "drawings", "contacts", "slots", "sockets", "hitboxes", "variants", "clips", "transitions", "surface", "redlines", "harmony", "parts", "groups", "nodes", "layout"];
 const CANVAS_ORDER = ["size", "frames", "fps", "frameDurations", "loop", "tile", "anchor", "allowSemiAlpha"];
 const PARAM_ORDER = ["type", "value", "min", "max", "label"];
 const LAYER_ORDER = ["in", "part", "mode", "offset", "visible"];
@@ -707,9 +707,43 @@ export function renamePaletteEntry(text: string, oldName: string, newName: strin
   const edits: TextEdit[] = [{ start: target.keyStart, end: target.keyEnd, insert: JSON.stringify(newName) }];
   const ref = new RegExp(`@${oldName}(?![a-zA-Z0-9_])`, "g");
   const strings: CstNode[] = [];
-  const surf = section(text, "surface");
-  if (surf) collectStrings(surf, strings, new Set(["type", "comment"]));
-  collectStrings(nodesObject(text), strings, new Set(["type", "comment"]));
+  const surfSec = section(text, "surface");
+  if (surfSec) collectStrings(surfSec, strings, new Set(["type", "comment"]));
+  const collectRedlineColorNodes = (arrNode: CstNode | undefined) => {
+    if (arrNode?.kind !== "array") return;
+    for (const item of arrNode.items) {
+      if (item.kind !== "object") continue;
+      const act = findMember(item, "action")?.value;
+      if (act?.kind === "object") {
+        const col = findMember(act, "color")?.value;
+        if (col?.kind === "string") strings.push(col);
+      }
+      const pins = findMember(item, "goldenPins")?.value;
+      if (pins?.kind === "array") {
+        for (const pin of pins.items) {
+          if (pin.kind !== "object") continue;
+          const exp = findMember(pin, "expected")?.value;
+          if (exp?.kind === "string") strings.push(exp);
+        }
+      }
+    }
+  };
+  const redSec = section(text, "redlines");
+  if (redSec) collectRedlineColorNodes(findMember(redSec, "corrections")?.value);
+  collectRedlineColorNodes(findMember(rootObject(text), "corrections")?.value);
+  const harmSec = section(text, "harmony");
+  const harmPresets = harmSec ? findMember(harmSec, "presets")?.value : undefined;
+  if (harmPresets?.kind === "object") {
+    for (const pm of harmPresets.members) {
+      if (pm.value.kind !== "object") continue;
+      const palNode = findMember(pm.value, "palette")?.value;
+      if (palNode?.kind === "array") {
+        for (const it of palNode.items) if (it.kind === "string") strings.push(it);
+      }
+    }
+  }
+  const nodesSec = section(text, "nodes");
+  if (nodesSec) collectStrings(nodesSec, strings, new Set(["type", "comment"]));
   for (const node of strings) {
     const before = valueOf(text, node) as string;
     const after = before.replace(ref, `@${newName}`);

@@ -1,8 +1,10 @@
 // グラフのフレーム別評価・複数出力生成エンジン（SPEC 6, 9 章）。
 
+import type { RedlineApplyReport } from "../graph/redline-types";
 import { buildAllFrameContexts } from "../graph/rig";
 import type {
   CompiledGraph,
+  EvalContext,
   HitboxKind,
   JsonPrimitive,
   Rgba,
@@ -25,6 +27,7 @@ import {
   type NodeAuditCollector,
 } from "./eval-nodes";
 import { generateNormalMap } from "./normal";
+import { applyRedlineCorrections } from "./redlineApply";
 import { renderProvenanceVisual, resolveSurfaceFrames } from "./surfaceResolve";
 
 export interface RenderedSheet {
@@ -128,17 +131,36 @@ export interface RenderResult {
   sequence?: RenderedSequenceSpec;
   /** R1: トップレベル surface 解決時の決定由来マップ列（オプトイン）。 */
   provenanceFrames?: PixelBuffer[];
-  /** D1/D2: --show-proxy / --show-fracture 要求時に収集する診断データ。 */
+  /** D1/D2/E5: --show-proxy / --show-fracture / --show-dialogue 要求時に収集する診断データ。 */
   proxyAudits?: unknown[];
   fractureAudits?: unknown[];
+  dialogueAudits?: unknown[];
+  /** E1: redlines / style.corrections 有効時の単一パス適用・競合・回帰レポート。 */
+  redlineReport?: RedlineApplyReport;
+  /** E4: captureAllNodeFrames 有効時の中間ノードフレーム列（合成前レイヤー再構成用）。 */
+  capturedNodeFrames?: ReadonlyMap<string, readonly PixelBuffer[]>;
+  capturedEvalCtxs?: readonly EvalContext[];
   diagnostics: RenderDiagnostics;
 }
 
 export interface RenderGraphOptions {
-  /** D1/D2 診断データ収集を有効にする（既定 false）。 */
+  /** D1/D2/E5 診断データ収集を有効にする（既定 false）。 */
   captureAudits?: boolean;
   /** targetNodeId 指定時も look / surface / sockets を適用する（transitions ノードハブ評価用）。 */
   applyPostForTargetNode?: boolean;
+  /** E1: 反事実解析時にバイパスするノード ID 集合（pixel.patch 等）。 */
+  bypassNodeIds?: ReadonlySet<string>;
+  /** E1: surface 未定義グラフでも強制的に表面チャンネルを記録する。 */
+  forceRecordSurface?: boolean;
+  /** E4: ポーズ impact フラッシュ適用前の生フレームを保持する。 */
+  skipPoseImpact?: boolean;
+  /** E4: 全ノードの中間フレーム列と EvalContext を結果に含める。 */
+  captureAllNodeFrames?: boolean;
+  /** E1: 反事実解析で look / 既存 redlines を一時スキップする。 */
+  skipLook?: boolean;
+  skipRedlines?: boolean;
+  /** E4: 指定ノードの出力フレーム列を差し替えて下流（shade/outline/xform/surface/redlines）を再評価する。 */
+  overrideNodeFrames?: ReadonlyMap<string, readonly PixelBuffer[]>;
 }
 
 function computeOpaqueBbox(buf: PixelBuffer, pad: number): [number, number, number, number] | null {
@@ -192,23 +214,48 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string, options
     graph.activeDirection,
   );
 
+  let effGraph = graph;
+  if (options?.forceRecordSurface && !graph.recordSurface) {
+    const partIdTable = graph.partIdTable ?? (() => {
+      const tbl = new Map<string, number>();
+      let nid = 1;
+      for (const id of graph.order) {
+        const n = graph.nodes.get(id);
+        if (!n?.layers) continue;
+        for (const sp of n.layers) {
+          const pn = sp.part ?? sp.in;
+          if (!tbl.has(pn)) tbl.set(pn, nid++);
+        }
+      }
+      return tbl;
+    })();
+    effGraph = { ...graph, recordSurface: true, partIdTable };
+  }
+
   // トポロジカル順でノード単位×全フレーム評価（vfx.afterimage / pixel.resolve 等が前後フレームを参照できる）
   const allNodeFrames = new Map<string, PixelBuffer[]>();
   const audits: NodeAuditCollector | undefined = options?.captureAudits
-    ? { proxyAudits: [], fractureAudits: [] }
+    ? { proxyAudits: [], fractureAudits: [], dialogueAudits: [] }
     : undefined;
   const extraWarnings: import("../graph/types").Issue[] = [];
   const applyPost = !targetNodeId || Boolean(options?.applyPostForTargetNode);
   const needExtraNodes =
+    Boolean(options?.captureAllNodeFrames) ||
     (!targetNodeId &&
-      (graph.parallax.length > 0 ||
-        graph.slots.length > 0 ||
-        graph.hitboxes.some((hb) => Boolean(hb.node)) ||
-        Boolean(graph.transitions && graph.transitions.hubs.size > 0))) ||
-    (applyPost && graph.hitboxes.some((hb) => Boolean(hb.node)));
-  for (const id of graph.order) {
-    const node = graph.nodes.get(id)!;
-    const framesOut = executeCompiledNode(node, graph, evalCtxs, allNodeFrames, audits, extraWarnings);
+      (effGraph.parallax.length > 0 ||
+        effGraph.slots.length > 0 ||
+        effGraph.hitboxes.some((hb) => Boolean(hb.node)) ||
+        Boolean(effGraph.transitions && effGraph.transitions.hubs.size > 0) ||
+        Boolean(effGraph.harmony && effGraph.harmony.presets.size > 0))) ||
+    (applyPost && effGraph.hitboxes.some((hb) => Boolean(hb.node)));
+  for (const id of effGraph.order) {
+    const node = effGraph.nodes.get(id)!;
+    const overridden = options?.overrideNodeFrames?.get(id);
+    const framesOut = overridden
+      ? overridden.map((f) => f.clone())
+      : options?.bypassNodeIds?.has(id)
+        ? resolveDisabledBypassFrames(node, effGraph, allNodeFrames, frameCount)
+        : executeCompiledNode(node, effGraph, evalCtxs, allNodeFrames, audits, extraWarnings);
     allNodeFrames.set(id, framesOut);
     if (id === outNodeId && !needExtraNodes) break;
   }
@@ -222,7 +269,7 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string, options
       const cur = stack.pop()!;
       if (seen.has(cur)) continue;
       seen.add(cur);
-      const n = graph.nodes.get(cur);
+      const n = effGraph.nodes.get(cur);
       if (!n) continue;
       if (!n.disabled && n.type === "pixel.resolve") return true;
       for (const src of n.inputs.values()) stack.push(src);
@@ -232,25 +279,35 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string, options
   })();
 
   let provenanceFrames: PixelBuffer[] | undefined;
-  if (applyPost && graph.surface?.enabled && !hasUpstreamResolve) {
-    const sRes = resolveSurfaceFrames(rawRenderedFrames, graph.surface, graph.palette, graph.activeClip);
+  if (applyPost && effGraph.surface?.enabled && !hasUpstreamResolve) {
+    const sRes = resolveSurfaceFrames(rawRenderedFrames, effGraph.surface, effGraph.palette, effGraph.activeClip);
     rawRenderedFrames = sRes.frames;
     provenanceFrames = sRes.provenanceFrames;
     extraWarnings.push(...sRes.warnings);
-  } else if (rawRenderedFrames.some((f) => f.provenance !== null)) {
+  }
+  let redlineReport: RedlineApplyReport | undefined;
+  if (applyPost && !options?.skipRedlines && effGraph.redlines && effGraph.redlines.corrections.length > 0) {
+    const rRes = applyRedlineCorrections(rawRenderedFrames, effGraph);
+    rawRenderedFrames = rRes.frames;
+    redlineReport = rRes.report;
+    extraWarnings.push(...rRes.report.warnings);
+    if (provenanceFrames || rawRenderedFrames.some((f) => f.provenance !== null)) {
+      provenanceFrames = rawRenderedFrames.map((f) => renderProvenanceVisual(f));
+    }
+  } else if (!provenanceFrames && rawRenderedFrames.some((f) => f.provenance !== null)) {
     // pixel.resolve 単体または --node 指定でも --show-provenance を確実に機能させる
     provenanceFrames = rawRenderedFrames.map((f) => renderProvenanceVisual(f));
   }
-  if (applyPost && graph.activeClip) {
-    const hasImpact = graph.clips.get(graph.activeClip)?.poses?.some((p) => p.impact !== "none");
+  if (applyPost && !options?.skipPoseImpact && effGraph.activeClip) {
+    const hasImpact = effGraph.clips.get(effGraph.activeClip)?.poses?.some((p) => p.impact !== "none");
     if (hasImpact) {
       rawRenderedFrames = rawRenderedFrames.map((buf, f) => {
-        const pose = findActivePose(graph, f);
+        const pose = findActivePose(effGraph, f);
         return pose && pose.impact !== "none" ? applyPoseImpactToFrame(buf, pose.impact) : buf;
       });
     }
   }
-  const activeLook = applyPost && graph.look && graph.look !== "none" ? graph.look : undefined;
+  const activeLook = applyPost && !options?.skipLook && graph.look && graph.look !== "none" ? graph.look : undefined;
   const renderedFrames = activeLook
     ? rawRenderedFrames.map((buf) => applyLookToBuffer(buf, activeLook))
     : rawRenderedFrames;
@@ -477,6 +534,9 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string, options
     ...(provenanceFrames ? { provenanceFrames } : {}),
     ...(audits && audits.proxyAudits.length > 0 ? { proxyAudits: audits.proxyAudits } : {}),
     ...(audits && audits.fractureAudits.length > 0 ? { fractureAudits: audits.fractureAudits } : {}),
+    ...(audits && audits.dialogueAudits.length > 0 ? { dialogueAudits: audits.dialogueAudits } : {}),
+    ...(redlineReport ? { redlineReport } : {}),
+    ...(options?.captureAllNodeFrames ? { capturedNodeFrames: allNodeFrames, capturedEvalCtxs: evalCtxs } : {}),
     diagnostics,
   };
 }

@@ -7,6 +7,7 @@ import {
   VALID_LIGHTING_PRESETS,
   VALID_RETRO_HARDWARES,
   VALID_ROM_TARGETS,
+  attachRedlineCritique,
   compileGraphText,
   compileSceneText,
   composeScene,
@@ -32,6 +33,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { CODEGEN_TARGETS, defaultCodegenFileName, generateCatalogCode, type CodegenTarget } from "../../codegen";
 import { makeSceneAssetLoader } from "../../compose";
+import { buildMacroAuditSheet, buildValueAuditSheet, emitComposeDirectorAudits } from "../../compose-director";
 import { emitComposeExpressiveOutputs } from "../../compose-expressive";
 import { buildContactSheet } from "../../contact";
 import { buildCouplingsAuditSheet, buildLutMatrixSheet } from "../../contact-expressive";
@@ -468,6 +470,8 @@ export const EXPORT_IMPORT_MCP_TOOLS: readonly McpToolSpec[] = [
         look: { type: "string", enum: [...LOOK_PRESETS] },
         outDir: { type: "string" },
         captureCouplings: { type: "boolean", description: "D3 couplings 接点監査クロップを収集するか" },
+        auditValue: { type: "boolean", description: "E2 valueDirector バリュー監査シート＆JSON を生成するか" },
+        auditMacro: { type: "boolean", description: "E3 macroBrush / arrivalWaves 大筆監査シート＆JSON を生成するか" },
       },
     },
     run(args) {
@@ -484,22 +488,33 @@ export const EXPORT_IMPORT_MCP_TOOLS: readonly McpToolSpec[] = [
       if (args.captureCouplings !== undefined && typeof args.captureCouplings !== "boolean") {
         return errResult("ERROR [E_CLI] px_compose: captureCouplings は boolean で指定してください。");
       }
+      if (args.auditValue !== undefined && typeof args.auditValue !== "boolean") {
+        return errResult("ERROR [E_CLI] px_compose: auditValue は boolean で指定してください。");
+      }
+      if (args.auditMacro !== undefined && typeof args.auditMacro !== "boolean") {
+        return errResult("ERROR [E_CLI] px_compose: auditMacro は boolean で指定してください。");
+      }
       const presetOverride: SceneLightingPreset | undefined = typeof args.preset === "string" ? args.preset : undefined;
       const lookOverride: LookPreset | undefined = typeof args.look === "string" ? args.look : undefined;
       const captureCouplings =
         args.captureCouplings !== undefined
           ? args.captureCouplings
           : Boolean(compiled.scene.couplings && compiled.scene.couplings.length > 0);
+      const auditValue = Boolean(args.auditValue);
+      const auditMacro = Boolean(args.auditMacro);
 
       const loader = makeSceneAssetLoader(file);
       const res = composeScene(compiled.scene, loader, {
         ...(presetOverride ? { lightingPresetOverride: presetOverride } : {}),
         ...(lookOverride ? { lookOverride } : {}),
         captureCouplingAudits: captureCouplings,
+        captureValueAudit: auditValue,
+        captureMacroAudit: auditMacro,
       });
       if (res.issues.some((i) => i.severity === "error")) return errResult(JSON.stringify({ ok: false, issues: res.issues }, null, 2));
       const png = encodePng(res.width, res.height, res.frames[0]!.rgba);
       let expressiveOut: ReturnType<typeof emitComposeExpressiveOutputs> | undefined;
+      let directorOut: ReturnType<typeof emitComposeDirectorAudits> | undefined;
       const content: McpContent[] = [{ type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") }];
       if (typeof args.outDir === "string" && args.outDir.length > 0) {
         const od = resolve(args.outDir);
@@ -507,6 +522,7 @@ export const EXPORT_IMPORT_MCP_TOOLS: readonly McpToolSpec[] = [
         const sName = stripExt(file).replace(/\.scene$/, "");
         writeFileSync(join(od, `${sName}.png`), png);
         expressiveOut = emitComposeExpressiveOutputs(res, od, sName);
+        directorOut = emitComposeDirectorAudits(res, od, sName);
       } else {
         if (res.lutData) {
           const mat = buildLutMatrixSheet(res.lutData);
@@ -516,6 +532,10 @@ export const EXPORT_IMPORT_MCP_TOOLS: readonly McpToolSpec[] = [
           const cs = buildCouplingsAuditSheet(res.couplingAudits);
           content.push({ type: "image", mimeType: "image/png", data: Buffer.from(encodePng(cs.width, cs.height, cs.rgba)).toString("base64") });
         }
+        const vs = auditValue ? buildValueAuditSheet(res) : null;
+        if (vs) content.push({ type: "image", mimeType: "image/png", data: Buffer.from(encodePng(vs.width, vs.height, vs.rgba)).toString("base64") });
+        const ms = auditMacro ? buildMacroAuditSheet(res) : null;
+        if (ms) content.push({ type: "image", mimeType: "image/png", data: Buffer.from(encodePng(ms.width, ms.height, ms.rgba)).toString("base64") });
       }
       const effectivePreset = compiled.scene.lighting.enabled
         ? (presetOverride ?? compiled.scene.lighting.preset)
@@ -530,7 +550,10 @@ export const EXPORT_IMPORT_MCP_TOOLS: readonly McpToolSpec[] = [
             stats: res.stats,
             ...(res.lutData ? { lut: { paletteSize: res.lutData.palette.length, families: res.lutData.families, bands: res.lutData.bands } } : {}),
             ...(res.couplingAudits ? { couplingAuditsCount: res.couplingAudits.length } : {}),
+            ...(res.valueAudit ? { valueAuditSummary: { violations: res.valueAudit.violations.length, lodModifiedPixels: res.valueAudit.lodModifiedPixels, walkShimmer: res.valueAudit.walkShimmer ?? null } } : {}),
+            ...(res.macroAudit ? { macroAuditSummary: { sparseChangedPixels: res.macroAudit.sparseChangedPixels, dirtyChunks: res.macroAudit.dirtyChunks.length, waveCount: res.macroAudit.waveSchedules.length } } : {}),
             ...(expressiveOut && Object.keys(expressiveOut).length > 0 ? { expressiveOutputs: expressiveOut } : {}),
+            ...(directorOut && Object.keys(directorOut).length > 0 ? { directorOutputs: directorOut } : {}),
           },
           null,
           2,
@@ -620,13 +643,14 @@ export const EXPORT_IMPORT_MCP_TOOLS: readonly McpToolSpec[] = [
         loadStyle: makeStyleLoader(absFile),
         loadGraph: makeGraphLoader(absFile),
         basePath: absFile,
+        assetId: stripExt(absFile),
         ...(clip ? { clip } : {}),
         ...(variant ? { variant } : {}),
         ...(direction ? { direction } : {}),
       });
       if (!compiled.graph) return errResult(JSON.stringify({ ok: false, file, issues: compiled.issues }, null, 2));
       const res = renderGraph(compiled.graph);
-      const report = critiqueRender(compiled.graph, res, compiled.issues);
+      const report = attachRedlineCritique(critiqueRender(compiled.graph, res, compiled.issues), compiled.graph, res);
       const stem = [stripExt(absFile), clip, variant, direction].filter(Boolean).join("-");
       const sheet = buildCritiqueContactSheet(compiled.graph, res.frames, report, stem);
       const png = encodePng(sheet.width, sheet.height, sheet.rgba);

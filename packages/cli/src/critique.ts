@@ -2,6 +2,7 @@
 
 import {
   VALID_DIRECTIONS,
+  attachRedlineCritique,
   compileGraphText,
   critiqueRender,
   extractEmissiveMap,
@@ -370,6 +371,7 @@ export function cmdCritique(args: string[]): number {
     loadStyle: makeStyleLoader(absFile),
     loadGraph: makeGraphLoader(absFile),
     basePath: absFile,
+    assetId: stripExt(absFile),
     clip,
     variant,
     direction,
@@ -392,7 +394,7 @@ export function cmdCritique(args: string[]): number {
           specularFrames: rawRendered.specularFrames ?? rawRendered.frames.map((f) => extractSpecularMap(f)),
         }
       : rawRendered;
-  const report = critiqueRender(compiled.graph, rendered, compiled.issues);
+  const report = attachRedlineCritique(critiqueRender(compiled.graph, rendered, compiled.issues), compiled.graph, rendered);
   const baseName = stripExt(absFile);
 
   let sheetPath: string | undefined;
@@ -451,6 +453,11 @@ export function cmdCritique(args: string[]): number {
     if (report.hd2d) {
       process.stdout.write(
         `  HD-2D 4ch: 発光 ${Math.round(report.hd2d.emissiveRatio * 100)}% (${report.hd2d.emissivePixels}px, 漏れ ${report.hd2d.emissiveAlphaLeakPixels}px) / 法線変化 ${Math.round(report.hd2d.normalVarianceRatio * 100)}% / スペキュラ ${Math.round(report.hd2d.specularBoostedRatio * 100)}%\n`,
+      );
+    }
+    if (report.redline) {
+      process.stdout.write(
+        `  赤入れ監査: 規則 ${report.redline.ruleCount}/${report.redline.maxRules} / 適用 ${report.redline.appliedPixels}px / 競合 ${report.redline.conflictCount} / 回帰失敗 ${report.redline.pinFailureCount} / 未使用 ${report.redline.unusedRuleCount} (${report.redline.status})\n`,
       );
     }
     if (report.findings.length === 0) {

@@ -3,13 +3,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.12-brightgreen.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6.svg)](https://www.typescriptlang.org/)
-[![Nodes](https://img.shields.io/badge/Nodes-109-7c5cff.svg)](docs/NODES.md)
+[![Nodes](https://img.shields.io/badge/Nodes-110-7c5cff.svg)](docs/NODES.md)
 
 **AI（CLI / MCP）と人間（GUI エディタ）が同じ JSON ノードグラフ（`*.px.json`）を編集して、2D ゲーム用のピクセルアート素材を作るツール。**
 
 > *A deterministic, integer-grid pixel-art node-graph tool for 2D games, designed for seamless collaboration between AI agents (CLI + MCP server + multi-panel visual inspection sheets + self-contained skill) and humans (local GUI editor with CST minimal-diff writeback, live 2D scene studio, and 1px touch-up) on a single `*.px.json` file.*
 
-[作成例](#作成例) · [2D シーン合成 & HD-2D](#宣言的-2d-シーン合成--hd-2d-4-チャンネル) · [RPG ツクール MZ](#rpg-ツクール-mz-専用パイプライン48px-規格) · [主な特徴](#主な特徴) · [GUI エディタ & デモ](#gui-エディタ--静的プレイグラウンド--rpg-デモ) · [クイックスタート](#クイックスタート) · [AI 協業 & MCP](#ai-エージェントとの協業--mcp-サーバー) · [CLI リファレンス](#cli-リファレンス) · [ノード一覧](#ノードカテゴリ全-109-ノード) · [ライセンス](#ライセンス)
+[作成例](#作成例) · [2D シーン合成 & HD-2D](#宣言的-2d-シーン合成--hd-2d-4-チャンネル) · [RPG ツクール MZ](#rpg-ツクール-mz-専用パイプライン48px-規格) · [主な特徴](#主な特徴) · [GUI エディタ & デモ](#gui-エディタ--静的プレイグラウンド--rpg-デモ) · [クイックスタート](#クイックスタート) · [AI 協業 & MCP](#ai-エージェントとの協業--mcp-サーバー) · [CLI リファレンス](#cli-リファレンス) · [ノード一覧](#ノードカテゴリ全-110-ノード) · [ライセンス](#ライセンス)
 
 ![pxgraph GUI エディタ（調整画面：1px タッチアップ・リアルタイム 2D ライト・4 方向切替・ライブ職人批評 v3・フレーム別時間編集・OKLCH パレット・問題なし診断バッジ）](docs/images/editor-tune.png)
 
@@ -39,7 +39,7 @@
 | ![ホログラムポータル](docs/images/px-cyber-portal.gif) | ![日本語 RPG HUD](docs/images/px-rpg-hud-jp.gif) | ![AI 画像ハイブリッド聖騎士](docs/images/px-hybrid-knight.gif) |
 | [`cyber-holo-portal.px.json`](examples/cyber-holo-portal.px.json)<br>`xform.displace` 屈折・`pixel.chromatic` | [`rpg-hud-jp.px.json`](examples/rpg-hud-jp.px.json)<br>内蔵 `jp7` 日本語かな・RPG ゲージ・カーソル | [`hybrid-ai-knight-aura.px.json`](examples/hybrid-ai-knight-aura.px.json)<br>`image.load` v2 整数スナップ・`pixel.autoNormal` |
 
-このほか、[`samples/`](samples/) に **67 種** のプリセット、[`examples/`](examples/) に **78 種** のサンプルグラフと **5 種** の 2D シーン（[`examples/scenes/`](examples/scenes/)）、[`skills/pxgraph/recipes/`](skills/pxgraph/recipes/) に **65 種** のレシピを収録しています。
+このほか、[`samples/`](samples/) に **67 種** のプリセット、[`examples/`](examples/) に **80 種** のサンプルグラフと **6 種** の 2D シーン（[`examples/scenes/`](examples/scenes/)）、[`skills/pxgraph/recipes/`](skills/pxgraph/recipes/) に **67 種** のレシピを収録しています。
 
 ---
 
@@ -69,7 +69,7 @@
 ## 主な特徴
 
 - **単一 JSON ファイルが唯一の正（Single Source of Truth）**: グラフ・パレット・`params`・再利用部品（`parts`）・グラフ継承（`extends`）・4 方向 RPG 向き宣言（`directions`）・共通モーションライブラリ（`motion` 9 種）・フレームイベント（`events`）・親子ボーンリグ＆2 ボーン IK／バネ遅延（`rig`）・視差多層（`parallax`）・マルチクリップ（`clips`）・バリアント（`variants`）・多言語辞書（`locales`）・1px 微修正（`pixel.patch`）を 1 つの `*.px.json` に収めます。
-- **純粋 TypeScript CPU 整数グリッドレンダラ（全 109 ノード・実行時外部依存ゼロ）**: ヘッドレスブラウザ不要で数十ミリ秒で描画でき、OS・CPU を問わず出力がバイト単位で完全に再現されます。既定では半透明・ミクセルを発生させないピクセル規律を保ちつつ、部位ローカル表面解決（`surface` / `pixel.resolve`）・多視点プロキシ＆2D チート逆算（`draw.proxyRig`）・伏線破壊（`vfx.fractureEngrave`）・アクション作画リグ＆操作中断遷移（`drawings` / `contacts` / `clips.poses` / `transitions`）・3D ボクセル投影（`draw.voxel`）・Sprite Stacking（`pixel.stack`）・2D ブーリアン SDF（`draw.sdf`）・Verlet 物理布＆鎖（`vfx.cloth`）・4 段階立体爆発（`vfx.explosion`）・オーラ＆前後 Z ラップ軌道リボン（`vfx.aura` / `vfx.trail`）・日本語かな＋RPG アイコン内蔵ドットフォント（`draw.text` `jp7`）まで 1 本のパイプラインで扱えます。
+- **純粋 TypeScript CPU 整数グリッドレンダラ（全 110 ノード・実行時外部依存ゼロ）**: ヘッドレスブラウザ不要で数十ミリ秒で描画でき、OS・CPU を問わず出力がバイト単位で完全に再現されます。既定では半透明・ミクセルを発生させないピクセル規律を保ちつつ、出自逆追跡・多層赤入れコンパイラ（`redlines` / `pxgraph redline`）・空間バリュー予算＆大筆到達ウェーブ（`valueDirector` / `macroBrush` / `arrivalWaves`）・ハーモニー静止融解決め絵（`harmony.presets` / `pxgraph harmony`）・世界内タイポグラフィ＆台詞文字芝居（`draw.dialogue`）・部位ローカル表面解決（`surface` / `pixel.resolve`）・多視点プロキシ＆2D チート逆算（`draw.proxyRig`）・伏線破壊（`vfx.fractureEngrave`）・アクション作画リグ＆操作中断遷移（`drawings` / `contacts` / `clips.poses` / `transitions`）・3D ボクセル投影（`draw.voxel`）・Sprite Stacking（`pixel.stack`）・2D ブーリアン SDF（`draw.sdf`）・Verlet 物理布＆鎖（`vfx.cloth`）・4 段階立体爆発（`vfx.explosion`）・オーラ＆前後 Z ラップ軌道リボン（`vfx.aura` / `vfx.trail`）・日本語かな＋RPG アイコン内蔵ドットフォント（`draw.text` `jp7`）まで 1 本のパイプラインで扱えます。
 - **パレット＆OKLCH ランプ第一主義＋職人シェーディング**: OKLCH 知覚均等ランプ（`oklchRamp(...)`）・色相ブリッジ調和パレット（`bridgeRamp(...)`）・8 ムードカラーグレーディング（`pixel.grade`）・色覚多様性チェック（`--check-a11y`）・部位別 8 材質シェーディング（`pixel.shade` v2）・曲率／AO 駆動ウェザリング（`pixel.weather`）・1px 内部セルアウト線画（`pixel.crease`）・9 種芸術ディザ（`pixel.dither` v2）・時代別ルック変換（`--look fc|gb|snes|hd2d|pico8|sweetie16`）を内蔵します。
 - **高解像度 AI 画像ハイブリッド取り込み & 構造化リバースエンジニアリング**: `pxgraph ingest` / `import-ref` / `prompt` により、高解像度 AI 生成画像（Nano Banana 3 等）・スプライトシート・分解レイヤー群を自動グリッド検出（ミクセル除去）・スマート背景除去・足元アンカー安定化・OKLCH パレットロック（`--from-chara` 姉妹ツール連携含む）・`pixel.autoNormal` 3D 自動法線付きの決定的 `*.px.json` へコンパイルできます。さらに `pxgraph decompose` で既存ドット絵 PNG を輪郭／影分離＋パラメトリック `oklchRamp` グラフへ逆コンパイル可能です。
 - **ゲームエンジン即投入・RPG ツクール MZ 48px フル対応・実機 ROM バイナリ・Live HMR・`@pxgraph/runtime`**: Unity URP 2D（`.meta`＋`SpriteLibraryAsset`＋C# `PxCatalog.cs`）、Godot 4（`.tres` / `.tileset.tres`＋`px_catalog.gd`）、ネイティブ `.aseprite` バイナリ往復（`--format aseprite-bin` / `import-aseprite`）、Tiled / LDtk 双方向連携、**RPG ツクール MZ 48px 全規格＆4ch HD-2D サイドカー**（A1〜A5/B〜E タイルセット＆実機オートタイル検証・`$`/`!$`/`!` オブジェクト＆8 キャラシート・`IconSet.png` 非破壊追記・`img/faces/`・192×192 `Window.png`・9×6 `img/sv_actors/`・汎用静止画 `kind: "image"`・`reportDir`/`noContact` 分離出力・統合 `hd2dManifest`）、TexturePacker、メガアトラス（`pack --dedupe`）、レトロ実機 ROM バイナリ（`export-rom`：NES `.chr`・GB `.2bpp`・SNES/GBA `.4bpp`/BGR555 `.pal`・PICO-8 `.p8`・Playdate 1-bit）、BMFont 等フォント書き出し（`pxgraph font`）、Live HMR 開発サーバー（`pxgraph dev`）、ゼロ依存 HD-2D ブラウザランタイム `@pxgraph/runtime` を完備します。
@@ -163,7 +163,7 @@ pnpm test
 ### よく使うワークフロー
 
 ```sh
-# 1. ノード一覧（全 109 ノード）・プリセット一覧（67 種）を確認
+# 1. ノード一覧（全 110 ノード）・プリセット一覧（67 種）を確認
 pnpm pxgraph nodes
 pnpm pxgraph presets list
 pnpm pxgraph presets copy char-hybrid-ai-knight-aura out/my-knight.px.json
@@ -199,7 +199,7 @@ pnpm pxgraph pack samples/ --out out/mega --format texturepacker --dedupe --all-
 pnpm pxgraph export-rom examples/hero-base.px.json --target all --out out/rom-hero
 pnpm pxgraph playground examples/supernova-aura-paladin.px.json examples/voxel-tank.px.json --out out/playground.html
 
-# 8. AI エージェント向けネイティブ MCP サーバー v5（全 31 ツール）を起動
+# 8. AI エージェント向けネイティブ MCP サーバー v5（全 33 ツール）を起動
 pnpm pxgraph mcp
 ```
 
@@ -241,7 +241,7 @@ pnpm pxgraph mcp
 
 ## AI エージェントとの協業 & MCP サーバー
 
-[`skills/pxgraph/`](skills/pxgraph/) には、手順書・形式リファレンス・67 種のプリセット・65 種のレシピが自己完結で収められています。また、`pnpm pxgraph mcp` は外部依存ゼロの Stdio JSON-RPC 2.0 **MCP サーバー v5（全 31 ツール＋3 リソース）** として動作し、確認シート・職人批評・静的リント・並列比較・進化探索・分解・シーン合成・RPG ツクール MZ フル規格・VRAM 最適化・実機 ROM 書き出し結果を base64 PNG 付きで AI エージェントへ直接インライン返却します。
+[`skills/pxgraph/`](skills/pxgraph/) には、手順書・形式リファレンス・67 種のプリセット・67 種のレシピが自己完結で収められています。また、`pnpm pxgraph mcp` は外部依存ゼロの Stdio JSON-RPC 2.0 **MCP サーバー v5（全 33 ツール＋3 リソース）** として動作し、確認シート・赤入れ解析・ハーモニー決め絵・職人批評・静的リント・並列比較・進化探索・分解・シーン合成・RPG ツクール MZ フル規格・VRAM 最適化・実機 ROM 書き出し結果を base64 PNG 付きで AI エージェントへ直接インライン返却します。
 
 1. `pxgraph presets` / `pxgraph nodes` でプリセット・ノード仕様を確認（既存画像や AI 生成画像から始める場合は `pxgraph ingest` / `decompose` / `trace`）
 2. `*.px.json` を編集し、`pxgraph validate` で高速検証
@@ -262,15 +262,17 @@ pnpm pxgraph mcp
 ### 作成・編集・描画・シーン合成
 | コマンド | 概要 |
 | --- | --- |
-| `pxgraph nodes [type...]` | 全 109 ノードの一覧・パラメータ詳細・Markdown 仕様を表示 |
+| `pxgraph nodes [type...]` | 全 110 ノードの一覧・パラメータ詳細・Markdown 仕様を表示 |
 | `pxgraph new <file>` | テンプレートグラフ（`item` / `char` / `tile` / `sprite`）を作成 |
 | `pxgraph presets [list\|copy]` | カテゴリ別プリセット（67 種）の一覧表示・コピー |
 | `pxgraph validate <file>` | 構文・型・範囲・参照・画像読み込みを高速検証 |
 | `pxgraph info <file>` | ノード構造・`params` / `palette` / `clips` / `variants`・Mermaid 図を表示 |
 | `pxgraph set <file> <k>=<v>...` | `params` や `canvas.*` を CST 最小差分で安全に書き換え |
-| `pxgraph render <file>` | 描画・確認シート（暗／明）・HD-2D 4ch・`--all-clips`・`--all-variants`・`--all-directions`・`--all-looks`・`--all-locales`・`--split-slots`・`--show-sockets`・`--show-provenance`・`--show-proxy`・`--show-fracture`・`--check-a11y`・エンジン書き出し（`--rpg-tile-size` / `--rpg-object` / `--rpg-object-anim` / `--rpg-window` 対応） |
+| `pxgraph render <file>` | 描画・確認シート（暗／明）・HD-2D 4ch・`--all-clips`・`--all-variants`・`--all-directions`・`--all-looks`・`--all-locales`・`--split-slots`・`--show-sockets`・`--show-provenance`・`--show-proxy`・`--show-fracture`・`--show-dialogue`・`--check-a11y`・エンジン書き出し（`--rpg-tile-size` / `--rpg-object` / `--rpg-object-anim` / `--rpg-window` 対応） |
+| `pxgraph redline <file>` | `pixel.patch` 手直し差分の 3 層出自逆追跡（`tone`/`silhouette`/`surfaceGrammar`）・上流優先赤入れ提案・6 境界確認シート・`--verify` 回帰ピン検証・`--apply` CST 書戻し |
+| `pxgraph harmony <file>` | `harmony.presets` から合成前レイヤー多時刻再構成・特別作画・5 段階ティア判定（`--stress`）・剥離復帰付き決め絵シート＆GIF＆確認シートを生成 |
 | `pxgraph transitions <file>` | 全クリップ中断遷移のシルエット・重心・ソケット跳躍コスト監査・比較シート・ハブ/スメアアトラス・ランタイム遷移マニフェスト出力 |
-| `pxgraph compose <scene.px.json>` | 宣言的 2D シーン合成（47 枚オートタイル・パララックス・HD-2D RGB / パレット LUT 段照明・`couplings[]` 接点作画・`--time-of-day`・Tiled / LDtk 双方向変換） |
+| `pxgraph compose <scene.px.json>` | 宣言的 2D シーン合成（47 枚オートタイル・パララックス・HD-2D RGB / パレット LUT 段照明・`couplings[]` 接点作画・`valueDirector` バリュー予算＆LOD・`macroBrush`/`arrivalWaves` 大筆到達ウェーブ・`--audit-value`・`--audit-macro`・`--time-of-day`・Tiled / LDtk 双方向変換） |
 | `pxgraph wardrobe <files...>` | 継承ファミリー／4 方向マトリクス着せ替え一括生成（Unity `SpriteLibraryAsset`・RPG ツクール 8 キャラシート自動ページ分割対応） |
 | `pxgraph editor <file\|dir>` | ローカル GUI エディタ v4（調整・グラフ・並置 1:1・ライブ 2D シーン［タイル塗り＆光源移動］・取込スタジオ・全 16 形式マルチエンジン書き出し）を起動 |
 | `pxgraph part list\|import\|extract` | 再利用部品（`parts`）の一覧表示・別ファイルからの取り込み・選択/自動クラスタの CST 部品抽出（0px 等価検証付き） |
@@ -305,7 +307,7 @@ pnpm pxgraph mcp
 | `pxgraph score / diff / ci-diff` | 100 点品質採点・視覚差分シート・Git PR 視覚差分ボード＆Markdown レポート生成 |
 | `pxgraph recolor / fix / analyze` | 組み込みパレット／`--from-chara`／HSL リカラー・孤立ドット／二重線自動修正・PNG 色解析 |
 | `pxgraph audit / check-world` | フォルダ一括検証・採点と、プロジェクト横断の光源・輪郭・スタイル一貫性＋1:1 比較シート生成 |
-| `pxgraph mcp` | AI エージェント向け Stdio JSON-RPC 2.0 MCP サーバー v5（全 31 ツール＋3 リソース）を起動 |
+| `pxgraph mcp` | AI エージェント向け Stdio JSON-RPC 2.0 MCP サーバー v5（全 33 ツール＋3 リソース）を起動 |
 
 ### RPG ツクール MZ（48px 規格・一括パッカー／全コマンド `--hd2d-channels`・`--report-dir`・`--no-contact` 対応）
 | コマンド | 概要 |
@@ -322,11 +324,11 @@ pnpm pxgraph mcp
 
 ---
 
-## ノードカテゴリ（全 109 ノード）
+## ノードカテゴリ（全 110 ノード）
 
 | カテゴリ | 数 | ノード一覧 |
 | --- | :---: | --- |
-| `draw` | 37 | `arc`, `arch`, `bezier`, `capsule`, `cloud`, `crystal`, `cursor`, `drape`, `ellipse`, `eye`, `floodFill`, `flora`, `gradient`, `grid`, `hair`, `iconFrame`, `isoBox`, `line`, `metaball`, `mountain`, `nineSlice`, `path`, `polygon`, `progressBar`, `proxyRig`, `rect`, `ribbon`, `rock`, `roof`, `sdf`, `sky`, `text`, `tree`, `vine`, `voxel`, `water`, `wing` |
+| `draw` | 38 | `arc`, `arch`, `bezier`, `capsule`, `cloud`, `crystal`, `cursor`, `dialogue`, `drape`, `ellipse`, `eye`, `floodFill`, `flora`, `gradient`, `grid`, `hair`, `iconFrame`, `isoBox`, `line`, `metaball`, `mountain`, `nineSlice`, `path`, `polygon`, `progressBar`, `proxyRig`, `rect`, `ribbon`, `rock`, `roof`, `sdf`, `sky`, `text`, `tree`, `vine`, `voxel`, `water`, `wing` |
 | `pixel` | 25 | `aa`, `autoNormal`, `bloom`, `castShadow`, `caustics`, `chromatic`, `cleanup`, `clusterShade`, `crease`, `dither`, `dropShadow`, `glow`, `grade`, `inline`, `look`, `outline`, `paletteSwap`, `patch`, `reflect`, `resolve`, `rimlight`, `shade`, `stack`, `stylize`, `weather` |
 | `vfx` | 21 | `afterimage`, `aura`, `beam`, `cloth`, `dissolve`, `explosion`, `flame`, `fractureEngrave`, `godray`, `impact`, `lightning`, `liquid`, `particles`, `ripple`, `rune`, `slash`, `smear`, `smoke`, `trail`, `waterfall`, `weather` |
 | `xform` | 11 | `deform`, `displace`, `mirror`, `rotsprite`, `shear`, `squash`, `subpixel`, `sway`, `tile`, `transform`, `wave` |
@@ -356,11 +358,11 @@ pnpm skill:sync        # examples/ と samples/ を skills/pxgraph/ へ同期
 
 ```text
 packages/
-  core/       グラフ型・検証・式評価・OKLCH パレット・CST 編集・ノード定義（109 種）・CPU 整数レンダラ・シーン合成・ROM/フォント書き出し
-  cli/        pxgraph コマンド本体・PNG/GIF/Aseprite バイナリ・確認シート・MCP サーバー v5（31 ツール）・Live HMR・エディタ用ローカルサーバー
+  core/       グラフ型・検証・式評価・OKLCH パレット・CST 編集・ノード定義（110 種）・CPU 整数レンダラ・シーン合成・ROM/フォント書き出し
+  cli/        pxgraph コマンド本体・PNG/GIF/Aseprite バイナリ・確認シート・MCP サーバー v5（33 ツール）・Live HMR・エディタ用ローカルサーバー
   editor/     GUI エディタ v4（React 19 + React Flow + Aizome デザインシステム・Ingest Studio・Scene タイル/光源編集・16 形式書き出し）
-  runtime/    @pxgraph/runtime ゼロ依存 HD-2D ブラウザランタイム（WebGL2 4ch + パレット LUT 段照明 + 操作中断遷移プレイヤー + Canvas2D フォールバック・SpriteStack・BitmapFont・HotReload）
-examples/     サンプルグラフ（78 種）・2D シーン（5 種）・回帰テスト用基準画像
+  runtime/    @pxgraph/runtime ゼロ依存 HD-2D ブラウザランタイム（WebGL2 4ch + パレット LUT 段照明 + 操作中断遷移 + 離散輪郭/ハーモニー決め絵/台詞文字芝居プレイヤー + Canvas2D フォールバック・SpriteStack・BitmapFont・HotReload）
+examples/     サンプルグラフ（80 種）・2D シーン（6 種）・回帰テスト用基準画像
 samples/      カテゴリ別プリセット原本（67 種）
 skills/       AI エージェントへそのまま持ち出せる自己完結スキル一式（skills/pxgraph/）
 demo-game/    プレイアブル HD-2D 2D RPG デモ v2（外部通信ゼロ HTML5 Canvas）

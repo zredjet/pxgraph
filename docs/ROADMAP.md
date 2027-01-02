@@ -526,3 +526,13 @@
 - **D1 多視点プロキシ＆2D チート逆算**: 新ノード **`draw.proxyRig`**（108 番目、`front`/`side`/`q34`/`back` 交差ハル＋2D チート残差逆算・逆投影レイマーチ穴ゼロ描画・3D 法線出力・`--show-proxy` 8 方向＆矛盾ヒートマップ診断シート）。
 - **D2 伏線破壊＆フォーメーション再編成**: 新ノード **`vfx.fractureEngrave`**（109 番目、フレーム 0 固定破片グラフ・彫り込み線＆発光亀裂・逆変換サンプリング穴ゼロ回転・1 対 1 フォーメーション配置・`--show-fracture` 5 段階診断シート）。
 - **D3 シーン接点作画＆相互干渉エンジン**: シーン `couplings[]`（`immersion` 浸水屈折＆メニスカス＋`fgMask` 保護、`yielding` 前後 2 コマンド Z 分割押し分け、`interleave` 部位交互合成＆接触影、`scar` タイルマップ/エンティティ 4ch 傷・`*.couplings.contact.png`）。
+
+---
+
+## Phase 42 商業レベル表現力 II 5 大強化（E1〜E5・全 110 ノード・CLI 56 コマンド・MCP 33 ツール・完了）
+
+- **E1 出自逆追跡・多層赤入れコンパイラ**: トップレベル `redlines` & `pxgraph.style.json corrections[]`/`redlineMaxRules`、反事実 3 層責任帰属（`tone`/`silhouette`/`surfaceGrammar`）、上流優先提案＆境界 6 サンプル、単一パス 4 階層スコープ解決・`E_REDLINE_CONFLICT`/`E_REDLINE_REGRESSION`、CST 書戻し＋昇格済み `pixel.patch` 無効化、CLI **`pxgraph redline`**・MCP **`px_redline`**・`critique` 赤入れ監査統合。
+- **E2 空間バリュー予算＆構造省略ディレクター**: シーン `valueDirector`（4 階調ノタン V1..V4、ワールド座標固定 Detail-LOD 0..3・albedo+normal+specular 同期＆自発光保護、LUT `valueZone` 連携、コピーオンライト離散パレット行 `outlinePolicy` ＆ゼロ依存ランタイム `applyPxDiscreteOutlineRgba`、0px 歩行シマー監査、`compose --audit-value`）。
+- **E3 形成履歴を持つ広域大筆背景＆到達時刻ウェーブ**: シーン `macroBrush`（`R_max` 厳密局所化 BFS・`"tilemap:cx,cy"` ハローチャンクハッシュ＆ドリフト検知・疎差分オーバーレイ）＆ `arrivalWaves[]`（静的 t=0 流れ距離逆算・ループ折り返し・`ambient` 手前停止・`compose --audit-macro`）。
+- **E4 時間再構成・特別作画つきハーモニー静止融解決め絵エンジン**: グラフ/シーン共通 `harmony.presets`（合成前 `composite.layers` 多時刻再構成＆`locks[]`、判別共用体 `specialDrawings`、Core↔Runtime 共通 5 段階フォールバック決定表、完全不透明整数版画スタイル＋`buildFracturePlan` 剥離復帰、5 ティアストレス監査）、CLI **`pxgraph harmony`**・MCP **`px_harmony`**・ゼロ依存ランタイム `PxHarmonyPlayer`。
+- **E5 世界内タイポグラフィ＆台詞・文字芝居エンジン**: 新ノード **`draw.dialogue`**（110 番目、`pxgraph.style.json typography`、翻訳耐性 `[beatId]...[/]` 意味タグ＆ロケール間パリティ警告 `W_LOCALE_BEAT_MISMATCH`、1× 誤読ガード、`DIALOGUE_EXTRA_GLYPHS`、`partIdTable` 予約、表面チャンネル出力＆`pixel.weather`/`vfx.fractureEngrave` 直結、シーン `weather.interactWithDialogue` 雨粒飛沫、`render --show-dialogue`、ゼロ依存ランタイム `PxDialogueActor`）。

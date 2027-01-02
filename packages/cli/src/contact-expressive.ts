@@ -9,6 +9,7 @@ import {
   PixelBuffer,
   PROVENANCE_COLORS,
   type ComposedSceneLutData,
+  type DialogueAuditData,
   type FractureAuditData,
   type ProxyRigAuditData,
   type RenderResult,
@@ -17,6 +18,7 @@ import {
 } from "@pxgraph/core";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { buildDialogueAuditSheet, emitDialogueAuditOutputs } from "./contact-dialogue";
 import { encodePng } from "./png";
 
 function fillRect(dst: PixelBuffer, x0: number, y0: number, w: number, h: number, col: Rgba): void {
@@ -237,12 +239,14 @@ export interface ExpressiveRenderOutputs {
   provenanceContactPath?: string;
   proxyContactPath?: string;
   fractureContactPath?: string;
+  dialogueContactPath?: string;
+  dialogueJsonPath?: string;
 }
 
 /** `pxgraph render` / MCP `px_render` 向けの表現力診断シート書き出しヘルパー。 */
 export function emitRenderExpressiveDiagnostics(
   res: RenderResult,
-  flags: { showProvenance?: boolean; showProxy?: boolean; showFracture?: boolean },
+  flags: { showProvenance?: boolean; showProxy?: boolean; showFracture?: boolean; showDialogue?: boolean },
   resolvedOut: string,
   prefix: string,
 ): ExpressiveRenderOutputs {
@@ -265,18 +269,21 @@ export function emitRenderExpressiveDiagnostics(
     writeFileSync(p, encodePng(sheet.width, sheet.height, sheet.rgba));
     out.fractureContactPath = p;
   }
+  if (flags.showDialogue) {
+    Object.assign(out, emitDialogueAuditOutputs(res, resolvedOut, prefix));
+  }
   return out;
 }
 
 /** `pxgraph render` 向け：表現力診断シートを書き出して標準出力へログ表示する。 */
 export function emitAndLogRenderExpressiveDiagnostics(
   res: RenderResult,
-  flags: { showProvenance?: boolean; showProxy?: boolean; showFracture?: boolean },
+  flags: { showProvenance?: boolean; showProxy?: boolean; showFracture?: boolean; showDialogue?: boolean },
   resolvedOut: string,
   prefix: string,
   scopeLabel?: string,
 ): void {
-  if (!flags.showProvenance && !flags.showProxy && !flags.showFracture) return;
+  if (!flags.showProvenance && !flags.showProxy && !flags.showFracture && !flags.showDialogue) return;
   const diagOut = emitRenderExpressiveDiagnostics(res, flags, resolvedOut, prefix);
   const ctx = scopeLabel ? `ノード "${scopeLabel}"` : "このグラフ";
   if (diagOut.provenanceContactPath) process.stdout.write(`由来確認シート: ${diagOut.provenanceContactPath}\n`);
@@ -285,17 +292,23 @@ export function emitAndLogRenderExpressiveDiagnostics(
   else if (flags.showProxy) process.stdout.write(`注記: ${ctx}には draw.proxyRig 診断データがありません。\n`);
   if (diagOut.fractureContactPath) process.stdout.write(`破断進行シート: ${diagOut.fractureContactPath}\n`);
   else if (flags.showFracture) process.stdout.write(`注記: ${ctx}には vfx.fractureEngrave 診断データがありません。\n`);
+  if (diagOut.dialogueContactPath) {
+    process.stdout.write(`台詞確認シート: ${diagOut.dialogueContactPath}\n`);
+    if (diagOut.dialogueJsonPath) process.stdout.write(`台詞監査 JSON: ${diagOut.dialogueJsonPath}\n`);
+  } else if (flags.showDialogue) {
+    process.stdout.write(`注記: ${ctx}には draw.dialogue 診断データがありません。\n`);
+  }
 }
 
 /** MCP `px_render` 向け：要求された表現力診断シート PNG を base64 配列として生成する。 */
 export function buildMcpExpressiveDiagnosticPngs(
   res: RenderResult,
-  flags: { showProvenance?: boolean; showProxy?: boolean; showFracture?: boolean },
+  flags: { showProvenance?: boolean; showProxy?: boolean; showFracture?: boolean; showDialogue?: boolean },
   outDir?: string,
   baseName?: string,
-): Array<{ kind: "provenance" | "proxy" | "fracture"; png: Uint8Array; path?: string }> {
-  const list: Array<{ kind: "provenance" | "proxy" | "fracture"; png: Uint8Array; path?: string }> = [];
-  const pushBuf = (kind: "provenance" | "proxy" | "fracture", buf: PixelBuffer) => {
+): Array<{ kind: "provenance" | "proxy" | "fracture" | "dialogue"; png: Uint8Array; path?: string }> {
+  const list: Array<{ kind: "provenance" | "proxy" | "fracture" | "dialogue"; png: Uint8Array; path?: string }> = [];
+  const pushBuf = (kind: "provenance" | "proxy" | "fracture" | "dialogue", buf: PixelBuffer) => {
     const png = encodePng(buf.width, buf.height, buf.rgba);
     let path: string | undefined;
     if (outDir && baseName) {
@@ -312,6 +325,9 @@ export function buildMcpExpressiveDiagnosticPngs(
   }
   if (flags.showFracture && res.fractureAudits?.length) {
     pushBuf("fracture", buildFractureDiagnosticSheet(res.fractureAudits as readonly FractureAuditData[]));
+  }
+  if (flags.showDialogue && res.dialogueAudits?.length) {
+    pushBuf("dialogue", buildDialogueAuditSheet(res.frames, res.dialogueAudits as readonly DialogueAuditData[]));
   }
   return list;
 }

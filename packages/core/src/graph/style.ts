@@ -1,8 +1,12 @@
 // プロジェクト共通スタイル定義（pxgraph.style.json、Phase 7）。
 // 複数グラフからマスターパレット・共通パラメータ・既定の陰影/輪郭方針・時代別ルックを共有する。
 
+import { parseTypographyStyleObject } from "./compile/dialogue-params";
+import { parseRawRedlineCorrections } from "./compile/redline";
 import { parseResolveGrammarObject } from "./compile/surface";
+import type { CompiledTypographyStyle } from "./dialogue-types";
 import { parseJson } from "./json";
+import type { RawRedlineCorrectionSpec } from "./redline-types";
 import type { CompiledResolveGrammar } from "./surface-types";
 import type { JsonObject, JsonValue, LookPreset } from "./types";
 
@@ -27,6 +31,9 @@ export interface ParsedStyleFile {
   nodeDefaults: ReadonlyMap<string, JsonObject>;
   look?: LookPreset;
   resolveGrammar?: CompiledResolveGrammar;
+  corrections?: readonly RawRedlineCorrectionSpec[];
+  redlineMaxRules?: number;
+  typography?: CompiledTypographyStyle;
 }
 
 function isObj(v: JsonValue | undefined): v is JsonObject {
@@ -111,6 +118,52 @@ export function parseStyleText(text: string): { style?: ParsedStyleFile; error?:
     }
   }
 
+  let redlineMaxRules: number | undefined;
+  if (root.redlineMaxRules !== undefined) {
+    if (
+      typeof root.redlineMaxRules !== "number" ||
+      !Number.isInteger(root.redlineMaxRules) ||
+      root.redlineMaxRules < 1 ||
+      root.redlineMaxRules > 200
+    ) {
+      return {
+        error: "style.redlineMaxRules は 1..200 の整数で書きます。",
+        hint: '"redlineMaxRules": 40 のように指定する。',
+      };
+    }
+    redlineMaxRules = root.redlineMaxRules;
+  }
+
+  let corrections: RawRedlineCorrectionSpec[] | undefined;
+  if (root.corrections !== undefined) {
+    let corrErr: string | undefined;
+    let corrHint: string | undefined;
+    corrections = parseRawRedlineCorrections(root.corrections, "corrections", "style", (_code, _path, msg, hint) => {
+      if (!corrErr) {
+        corrErr = msg;
+        corrHint = hint;
+      }
+    });
+    if (corrErr) {
+      return { error: corrErr, ...(corrHint ? { hint: corrHint } : {}) };
+    }
+  }
+
+  let typography: CompiledTypographyStyle | undefined;
+  if (root.typography !== undefined) {
+    let typoErr: string | undefined;
+    let typoHint: string | undefined;
+    typography = parseTypographyStyleObject(root.typography, "typography", (_code, _path, msg, hint) => {
+      if (!typoErr) {
+        typoErr = msg;
+        typoHint = hint;
+      }
+    });
+    if (typoErr) {
+      return { error: typoErr, ...(typoHint ? { hint: typoHint } : {}) };
+    }
+  }
+
   return {
     style: {
       ...(name ? { name } : {}),
@@ -119,6 +172,9 @@ export function parseStyleText(text: string): { style?: ParsedStyleFile; error?:
       nodeDefaults,
       ...(look ? { look } : {}),
       ...(resolveGrammar ? { resolveGrammar } : {}),
+      ...(corrections && corrections.length > 0 ? { corrections } : {}),
+      ...(redlineMaxRules !== undefined ? { redlineMaxRules } : {}),
+      ...(typography ? { typography } : {}),
     },
   };
 }

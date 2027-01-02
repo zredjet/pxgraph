@@ -1,6 +1,7 @@
 // ノード定義の仕組み（SPEC 7 章）。
 // 検証、`pxgraph nodes`、`docs/NODES.md`、将来の GUI インスペクタはすべてこの定義から生成する。
 
+import type { CompiledDialogueBeat, CompiledTypographyStyle } from "../graph/dialogue-types";
 import type {
   CompiledResolveGrammar,
   CompiledSurfaceConfig,
@@ -160,6 +161,12 @@ export interface RampEnumMapParam<T extends string = string> {
   doc: string;
 }
 
+export interface DialogueBeatsParam {
+  kind: "dialogueBeats";
+  default: readonly JsonValue[];
+  doc: string;
+}
+
 export type ParamDef =
   | IntParam
   | NumberParam
@@ -179,7 +186,8 @@ export type ParamDef =
   | StringParam
   | VoxelShapesParam
   | SdfShapesParam
-  | RampEnumMapParam;
+  | RampEnumMapParam
+  | DialogueBeatsParam;
 
 export const p = {
   int: (options: NumericOptions & { default: number; animatable?: boolean; doc: string }): IntParam => ({
@@ -282,6 +290,11 @@ export const p = {
     options: options.options,
     doc: options.doc,
   }),
+  dialogueBeats: (options: { default?: readonly JsonValue[]; doc: string }): DialogueBeatsParam => ({
+    kind: "dialogueBeats",
+    default: options.default ?? [],
+    doc: options.doc,
+  }),
 };
 
 export interface InputDef {
@@ -359,12 +372,18 @@ export interface NodeExecContext {
   readonly recordSurface: boolean;
   /** R1: 共有スタイルの解決文法（任意）。 */
   readonly styleResolveGrammar?: CompiledResolveGrammar;
+  /** E5: 共有スタイルのタイポグラフィ設定（任意）。 */
+  readonly styleTypography?: CompiledTypographyStyle;
+  /** R1: グラフ内安定部位 ID テーブル（任意）。 */
+  readonly partIdTable?: ReadonlyMap<string, number>;
   /** R1: トップレベル surface 設定（任意）。 */
   readonly graphSurface?: CompiledSurfaceConfig;
   /** 現在のアクティブクリップ名（任意）。 */
   readonly activeClip?: string;
-  /** D1/D2 診断キャプチャ用コールバック（オプトイン、通常描画時は undefined）。 */
-  readonly onAudit?: (kind: "proxy" | "fracture", data: unknown) => void;
+  /** D1/D2/E5 診断キャプチャ用コールバック（オプトイン、通常描画時は undefined）。 */
+  readonly onAudit?: (kind: "proxy" | "fracture" | "dialogue", data: unknown) => void;
+  /** 実行時警告発行コールバック（W_DIALOGUE_MISSING_GLYPH 等）。 */
+  readonly onWarning?: (issue: import("../graph/types").Issue) => void;
   input(name: string): PixelBuffer | undefined;
   /** 指定した相対フレーム差（例: -1 = 1 フレーム前）の入力バッファを返す（vfx.afterimage 用）。 */
   inputAtFrame(name: string, frameOffset: number, wrapLoop?: boolean): PixelBuffer | undefined;
@@ -390,6 +409,7 @@ export interface NodeExecContext {
   voxelShapes(name: string): readonly ResolvedVoxelShape[];
   sdfShapes(name: string): readonly ResolvedSdfShape[];
   rampEnumMap(name: string): ReadonlyMap<number, string>;
+  dialogueBeats(name: string): readonly CompiledDialogueBeat[];
 }
 
 export interface NodeDef {

@@ -14,6 +14,7 @@ import {
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { buildComparisonSheet, type ComparisonRowEntry } from "../contact";
+import { emitDialogueAuditOutputs } from "../contact-dialogue";
 import { detectPixelMetadata, type ExportAssetSheet, type ExportClipSpec } from "../export";
 import { renderRpgMaker4DirFrames } from "../features/rpgmaker/tiles";
 import { formatIssues } from "../format";
@@ -53,6 +54,7 @@ export function runRenderBatchModes(ctx: RenderBatchContext): number | null {
     allLooks,
     locale,
     allLocales,
+    showDialogue,
     strict,
     formats,
     manifest,
@@ -118,7 +120,12 @@ export function runRenderBatchModes(ctx: RenderBatchContext): number | null {
         process.stderr.write(formatIssues(c.issues) + "\n");
         return 1;
       }
-      const r = renderGraph(c.graph);
+      const r = renderGraph(c.graph, undefined, showDialogue ? { captureAudits: true } : undefined);
+      if (r.redlineReport?.errors.length) {
+        process.stderr.write(formatIssues([...r.redlineReport.errors]) + "\n");
+        return 1;
+      }
+      if (showDialogue) emitDialogueAuditOutputs(r, resolvedOut, `${name}.${lang}`);
       writeFileSync(join(resolvedOut, `${name}.${lang}.sheet.png`), encodePng(r.sheet.buffer.width, r.sheet.buffer.height, r.sheet.buffer.rgba));
       rows.push({ label: `LOCALE ${lang.toUpperCase()}`, frames: r.frames });
     }
@@ -153,7 +160,12 @@ export function runRenderBatchModes(ctx: RenderBatchContext): number | null {
         process.stderr.write(formatIssues(c.issues) + "\n");
         return 1;
       }
-      const r = renderGraph(c.graph);
+      const r = renderGraph(c.graph, undefined, showDialogue ? { captureAudits: true } : undefined);
+      if (r.redlineReport?.errors.length) {
+        process.stderr.write(formatIssues([...r.redlineReport.errors]) + "\n");
+        return 1;
+      }
+      if (showDialogue) emitDialogueAuditOutputs(r, resolvedOut, `${name}.${lk}`);
       const label = lk === "none" ? `ORIGINAL (${r.diagnostics.totalColors}C)` : `${lk.toUpperCase()} (${r.diagnostics.totalColors}C)`;
       rows.push({ label, frames: r.frames });
     }
@@ -199,7 +211,11 @@ export function runRenderBatchModes(ctx: RenderBatchContext): number | null {
         process.stderr.write(formatIssues(c.issues) + "\n");
         return 1;
       }
-      const r = renderGraph(c.graph);
+      const r = renderGraph(c.graph, undefined, showDialogue ? { captureAudits: true } : undefined);
+      if (r.redlineReport?.errors.length) {
+        process.stderr.write(formatIssues([...r.redlineReport.errors]) + "\n");
+        return 1;
+      }
       rows.push({ label: `${paramKey}=${v}`, frames: r.frames });
     }
     const dark = buildComparisonSheet(rows, "dark", `SWEEP ${name} (${paramKey})`);
@@ -249,9 +265,14 @@ export function runRenderBatchModes(ctx: RenderBatchContext): number | null {
         process.stderr.write(formatIssues(c.issues) + "\n");
         return 1;
       }
-      const r = renderGraph(c.graph);
+      const r = renderGraph(c.graph, undefined, showDialogue ? { captureAudits: true } : undefined);
+      if (r.redlineReport?.errors.length) {
+        process.stderr.write(formatIssues([...r.redlineReport.errors]) + "\n");
+        return 1;
+      }
       const vDir = join(resolvedOut, "variants", vName);
       mkdirSync(vDir, { recursive: true });
+      if (showDialogue) emitDialogueAuditOutputs(r, vDir, `${name}_${vName}`);
       const vPng = encodePng(r.sheet.buffer.width, r.sheet.buffer.height, r.sheet.buffer.rgba);
       writeFileSync(join(vDir, `${name}_${vName}.sheet.png`), vPng);
       let vNormalPng: Uint8Array | undefined;
@@ -373,12 +394,17 @@ export function runRenderBatchModes(ctx: RenderBatchContext): number | null {
         process.stderr.write(formatIssues(c.issues) + "\n");
         return 1;
       }
-      const r = renderGraph(c.graph);
+      const r = renderGraph(c.graph, undefined, showDialogue ? { captureAudits: true } : undefined);
+      if (r.redlineReport?.errors.length) {
+        process.stderr.write(formatIssues([...r.redlineReport.errors]) + "\n");
+        return 1;
+      }
       allDirWarnings += c.issues.filter((i) => i.severity === "warning").length + r.diagnostics.warnings.length;
       scale = r.sheet.scale;
       padPx = r.sheet.paddingPx;
       const dDir = join(resolvedOut, "directions", dir);
       mkdirSync(dDir, { recursive: true });
+      if (showDialogue) emitDialogueAuditOutputs(r, dDir, `${name}_${dir}`);
       writeFileSync(join(dDir, `${name}_${dir}.sheet.png`), encodePng(r.sheet.buffer.width, r.sheet.buffer.height, r.sheet.buffer.rgba));
       if (r.gif) {
         writeFileSync(
@@ -519,12 +545,17 @@ export function runRenderBatchModes(ctx: RenderBatchContext): number | null {
         process.stderr.write(formatIssues(c.issues) + "\n");
         return 1;
       }
-      const r = renderGraph(c.graph);
+      const r = renderGraph(c.graph, undefined, showDialogue ? { captureAudits: true } : undefined);
+      if (r.redlineReport?.errors.length) {
+        process.stderr.write(formatIssues([...r.redlineReport.errors]) + "\n");
+        return 1;
+      }
       allClipWarnings += c.issues.filter((i) => i.severity === "warning").length + r.diagnostics.warnings.length;
       scale = r.sheet.scale;
       padPx = r.sheet.paddingPx;
       const cDir = join(resolvedOut, "clips", cName);
       mkdirSync(cDir, { recursive: true });
+      if (showDialogue) emitDialogueAuditOutputs(r, cDir, `${name}_${cName}`);
       writeFileSync(join(cDir, `${name}_${cName}.sheet.png`), encodePng(r.sheet.buffer.width, r.sheet.buffer.height, r.sheet.buffer.rgba));
       if (r.gif) {
         writeFileSync(

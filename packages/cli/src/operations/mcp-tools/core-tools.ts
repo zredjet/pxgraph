@@ -153,6 +153,7 @@ export const CORE_MCP_TOOLS: readonly McpToolSpec[] = [
         showProvenance: { type: "boolean", description: "R1 表面解決の決定由来マップを追加返却するか" },
         showProxy: { type: "boolean", description: "D1 draw.proxyRig 診断シートを追加返却するか" },
         showFracture: { type: "boolean", description: "D2 vfx.fractureEngrave 破断進行シートを追加返却するか" },
+        showDialogue: { type: "boolean", description: "E5 draw.dialogue 台詞確認シートを追加返却するか" },
         theme: {
           type: "string",
           enum: ["dark", "light", "both"],
@@ -179,23 +180,15 @@ export const CORE_MCP_TOOLS: readonly McpToolSpec[] = [
         return errResult(`ERROR [E_CLI] px_render: 未対応の look "${String(args.look)}" です（指定可能: ${LOOK_PRESETS.join(", ")}）。`);
       }
       const lookOverride: LookPreset | undefined = typeof args.look === "string" ? args.look : undefined;
-      const showValue = Boolean(args.showValue);
-      const showAnchor = Boolean(args.showAnchor);
+      const showValue = Boolean(args.showValue), showAnchor = Boolean(args.showAnchor);
       const themeOpt = args.theme === "light" || args.theme === "both" ? args.theme : "dark";
       const outDir = typeof args.outDir === "string" && args.outDir.length > 0 ? resolve(args.outDir) : undefined;
-
-      const text = readFileSync(file, "utf8");
-      const compiled = compileGraphText(text, {
-        loadImage: makeImageLoader(file),
-        loadStyle: makeStyleLoader(file),
-        loadGraph: makeGraphLoader(file),
-        basePath: resolve(file),
-        ...(overrides.size > 0 ? { overrides } : {}),
-        ...(clip ? { clip } : {}),
-        ...(direction ? { direction } : {}),
-        ...(variant ? { variant } : {}),
-        ...(locale ? { locale } : {}),
-        ...(lookOverride ? { lookOverride } : {}),
+      const baseName = stripExt(file);
+      const compiled = compileGraphText(readFileSync(file, "utf8"), {
+        loadImage: makeImageLoader(file), loadStyle: makeStyleLoader(file), loadGraph: makeGraphLoader(file),
+        basePath: resolve(file), assetId: baseName,
+        ...(overrides.size > 0 ? { overrides } : {}), ...(clip ? { clip } : {}), ...(direction ? { direction } : {}),
+        ...(variant ? { variant } : {}), ...(locale ? { locale } : {}), ...(lookOverride ? { lookOverride } : {}),
       });
       if (!compiled.graph) {
         return errResult(JSON.stringify({ ok: false, file, issues: compiled.issues }, null, 2));
@@ -207,10 +200,12 @@ export const CORE_MCP_TOOLS: readonly McpToolSpec[] = [
         );
       }
 
-      const showProvenance = Boolean(args.showProvenance), showProxy = Boolean(args.showProxy), showFracture = Boolean(args.showFracture);
-      const res = renderGraph(compiled.graph, nodeId, showProxy || showFracture ? { captureAudits: true } : undefined);
+      if (args.showDialogue !== undefined && typeof args.showDialogue !== "boolean") return errResult("ERROR [E_CLI] px_render: showDialogue は boolean で指定してください。");
+      const showProvenance = Boolean(args.showProvenance), showProxy = Boolean(args.showProxy), showFracture = Boolean(args.showFracture), showDialogue = Boolean(args.showDialogue);
+      const res = renderGraph(compiled.graph, nodeId, showProxy || showFracture || showDialogue ? { captureAudits: true } : undefined);
+      const redlineErrs = res.redlineReport?.errors.length ? res.redlineReport.errors : (nodeId && compiled.graph.redlines?.corrections.length ? renderGraph(compiled.graph).redlineReport?.errors : undefined);
+      if (redlineErrs?.length) return errResult(JSON.stringify({ ok: false, file, redlineErrors: redlineErrs }, null, 2));
       const sc = scoreRender(compiled.graph, res, compiled.issues);
-      const baseName = stripExt(file);
       const themes: SheetTheme[] = themeOpt === "both" ? ["dark", "light"] : [themeOpt];
       const content: McpContent[] = [];
 
@@ -230,7 +225,7 @@ export const CORE_MCP_TOOLS: readonly McpToolSpec[] = [
         }
         content.push({ type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") });
       }
-      for (const d of buildMcpExpressiveDiagnosticPngs(res, { showProvenance, showProxy, showFracture }, outDir, baseName)) {
+      for (const d of buildMcpExpressiveDiagnosticPngs(res, { showProvenance, showProxy, showFracture, showDialogue }, outDir, baseName)) {
         content.push({ type: "image", mimeType: "image/png", data: Buffer.from(d.png).toString("base64") });
       }
       content.push({
@@ -249,6 +244,7 @@ export const CORE_MCP_TOOLS: readonly McpToolSpec[] = [
             score: sc,
             compileIssues: compiled.issues,
             ...(res.events && res.events.length > 0 ? { events: res.events } : {}),
+            ...(res.dialogueAudits && res.dialogueAudits.length > 0 ? { dialogueAudits: res.dialogueAudits } : {}),
             ...(outDir ? { outDir } : {}),
           },
           null,

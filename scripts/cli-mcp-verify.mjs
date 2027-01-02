@@ -695,7 +695,7 @@ async function main() {
         invariants.push(`${tag}: pxgraph://skill failed from unrelated cwd`);
       }
       const toolCount = rep.mcp.toolsList?.result?.tools?.length ?? 0;
-      if (toolCount !== 31) invariants.push(`${tag}: expected 31 MCP tools, got ${toolCount}`);
+      if (toolCount !== 33) invariants.push(`${tag}: expected 33 MCP tools, got ${toolCount}`);
     }
 
     const diffs = [];
@@ -713,7 +713,7 @@ async function main() {
     const mcpCases = Object.keys(headReport.mcp).length;
     const fileCount = Object.keys(headReport.build.coldFiles).length;
     console.log(
-      `cli-mcp-verify: OK (0 diffs vs ${selfMode ? "self" : baseRef}) — cli=${cliCases}, mcp=${mcpCases} (31 tools), buildFiles=${fileCount}, warmCache=14/14, collisionReject=OK`,
+      `cli-mcp-verify: OK (0 diffs vs ${selfMode ? "self" : baseRef}) — cli=${cliCases}, mcp=${mcpCases} (33 tools), buildFiles=${fileCount}, warmCache=14/14, collisionReject=OK`,
     );
   } finally {
     process.removeListener("SIGINT", onSigInt);

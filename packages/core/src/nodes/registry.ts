@@ -9,6 +9,7 @@ import drawCapsule from "./draw/capsule";
 import drawCloud from "./draw/cloud";
 import drawCrystal from "./draw/crystal";
 import drawCursor from "./draw/cursor";
+import drawDialogue from "./draw/dialogue";
 import drawDrape from "./draw/drape";
 import drawEllipse from "./draw/ellipse";
 import drawEye from "./draw/eye";
@@ -138,6 +139,7 @@ export const ALL_NODES: readonly NodeDef[] = [
   drawFlora,
   drawIsoBox,
   drawText,
+  drawDialogue,
   drawRibbon,
   drawCrystal,
   drawRoof,

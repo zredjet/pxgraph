@@ -8,11 +8,16 @@ import type { CompileOptions, CompileResult, CompiledParamDef, Issue, JsonValue 
 import { SUPPRESSIBLE_LINT_CODES, isObj } from "./compile/constants";
 import { evalVarsForFrame, formatPaletteSummary, frameTime } from "./compile/eval-utils";
 import { compileHeaderAndCanvas } from "./compile/header";
+import { compileDialogueBeatsParam, validateDialogueBeatTags, validateLocaleBeatParity } from "./compile/dialogue-params";
+import { compileHarmonySection } from "./compile/harmony";
 import { compileNodesAndOrder } from "./compile/nodes";
 import { compileParamsAndSelection } from "./compile/params-clips";
 import { compilePostNodeSections } from "./compile/post-nodes";
+import { compileRedlinesSection } from "./compile/redline";
 import { compileSurfaceSection } from "./compile/surface";
 import { compileVarsRigAndPalette } from "./compile/vars-rig-palette";
+
+export { compileDialogueBeatsParam };
 
 export { SUPPRESSIBLE_LINT_CODES, evalVarsForFrame, formatPaletteSummary, frameTime };
 export type { NodeDef };
@@ -129,7 +134,7 @@ export function compileGraphValue(
     warn,
   );
 
-  // 5a. R1 トップレベル surface コンパイル（@palette 参照を usedPalette へ登録してから後段未使用チェックへ渡す）
+  // 5a. R1 トップレベル surface & E1 redlines & E4 harmony コンパイル（@palette 参照を usedPalette へ登録してから後段未使用チェックへ渡す）
   const surface = compileSurfaceSection(
     rootVal.surface,
     vrp.palette,
@@ -139,6 +144,67 @@ export function compileGraphValue(
     usedPalette,
     sel.clips,
   );
+  const redlines = compileRedlinesSection(
+    rootVal.redlines,
+    header.parsedStyle?.corrections,
+    header.parsedStyle?.redlineMaxRules,
+    vrp.palette,
+    usedPalette,
+    error,
+    warn,
+  );
+  const harmonyNodes = new Set<string>();
+  const harmonyMaxFrames = Math.max(
+    sel.canvas.frames,
+    ...[...sel.clips.values()].map((c) => c.frames ?? sel.canvas.frames),
+  );
+  const harmonySocketNames = new Set<string>(vrp.rigOrder);
+  if (isObj(rootVal.sockets)) {
+    for (const sk of Object.keys(rootVal.sockets)) harmonySocketNames.add(sk);
+  }
+  const harmony = compileHarmonySection(
+    rootVal.harmony,
+    {
+      mode: "graph",
+      frames: sel.canvas.frames,
+      maxFrames: harmonyMaxFrames,
+      palette: vrp.palette,
+      usedPalette,
+      nodeIds: nodeRes.nodeIds,
+      partInstances: nodeRes.partInstances,
+      drawings: nodeRes.drawings,
+      contacts: nodeRes.contacts,
+      socketNames: harmonySocketNames,
+      referencedNodes: harmonyNodes,
+    },
+    error,
+  );
+  // E5: 有効な draw.dialogue ノードのタグ整合性検証と @i18n キー収集
+  const dialogueLocaleKeys = new Set<string>();
+  if (isObj(rootVal.nodes)) {
+    for (const [nid, n] of nodeRes.compiledNodes) {
+      if (n.disabled || n.type !== "draw.dialogue") continue;
+      const rawNode = rootVal.nodes[nid];
+      if (!isObj(rawNode) || typeof rawNode.text !== "string") continue;
+      const rawText = rawNode.text;
+      if (rawText.startsWith("@i18n.")) {
+        const key = rawText.slice("@i18n.".length);
+        dialogueLocaleKeys.add(key);
+        for (const [lang, dict] of header.locales) {
+          const lv = dict.get(key);
+          if (lv !== undefined) validateDialogueBeatTags(lv, `locales.${lang}.${key}`, error);
+        }
+      } else {
+        const interpRe = /\{\{i18n\.([a-zA-Z0-9_.-]+)\}\}/g;
+        let im: RegExpExecArray | null;
+        while ((im = interpRe.exec(rawText)) !== null) dialogueLocaleKeys.add(im[1]!);
+        validateDialogueBeatTags(rawText, `nodes.${nid}.text`, error);
+      }
+    }
+  }
+  if (header.locales.size > 1 && dialogueLocaleKeys.size > 0) {
+    validateLocaleBeatParity(header.locales, warn, dialogueLocaleKeys);
+  }
 
   // 5b. 後段セクション（parallax / slots / sockets / events.socket / hitboxes / 到達性・未使用警告 / groups / numericChecks）
   const post = compilePostNodeSections({
@@ -151,6 +217,7 @@ export function compileGraphValue(
     clips: sel.clips,
     contacts: nodeRes.contacts,
     actionRigNodes: nodeRes.actionRigNodes,
+    harmonyNodes,
     canvas: sel.canvas,
     params: sel.params,
     paramValues: sel.paramValues,
@@ -179,9 +246,12 @@ export function compileGraphValue(
     warn,
   });
 
-  // 5c. R1 安定 partId テーブル採番
+  // 5c. R1 / E1 / E4 / E5 安定 partId テーブル採番（surface.enabled と赤入れ・ハーモニー・台詞の 3 ゲートを分離）
   const hasResolveNode = [...nodeRes.compiledNodes.values()].some((n) => !n.disabled && n.type === "pixel.resolve");
-  const recordSurface = Boolean((surface && surface.enabled) || hasResolveNode);
+  const hasDialogueNode = [...nodeRes.compiledNodes.values()].some((n) => !n.disabled && n.type === "draw.dialogue");
+  const recordSurface = Boolean(
+    (surface && surface.enabled) || hasResolveNode || redlines || harmony || hasDialogueNode,
+  );
   const partIdTable = recordSurface
     ? (() => {
         const table = new Map<string, number>();
@@ -193,6 +263,10 @@ export function compileGraphValue(
             const pName = spec.part ?? spec.in;
             if (!table.has(pName)) table.set(pName, nextId++);
           }
+        }
+        if (hasDialogueNode) {
+          if (!table.has("dialogue_bubble")) table.set("dialogue_bubble", nextId++);
+          if (!table.has("dialogue_text")) table.set("dialogue_text", nextId++);
         }
         return table;
       })()
@@ -228,7 +302,21 @@ export function compileGraphValue(
       ...(header.activeLocale ? { activeLocale: header.activeLocale } : {}),
       ...(header.lintIgnore ? { lintIgnore: header.lintIgnore } : {}),
       ...(header.parsedStyle?.resolveGrammar ? { styleResolveGrammar: header.parsedStyle.resolveGrammar } : {}),
+      ...(header.parsedStyle?.typography ? { styleTypography: header.parsedStyle.typography } : {}),
       ...(surface ? { surface } : {}),
+      ...(redlines ? { redlines } : {}),
+      ...(harmony ? { harmony } : {}),
+      ...(() => {
+        const derived =
+          options?.assetId ??
+          (options?.basePath
+            ? options.basePath
+                .replace(/^.*[/\\]/, "")
+                .replace(/\.px\.json$/i, "")
+                .replace(/\.json$/i, "")
+            : undefined);
+        return derived ? { assetId: derived } : {};
+      })(),
       ...(recordSurface ? { recordSurface: true } : {}),
       ...(partIdTable && partIdTable.size > 0 ? { partIdTable } : {}),
       ...(nodeRes.drawings.size > 0 ? { drawings: nodeRes.drawings } : {}),

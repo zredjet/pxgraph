@@ -54,6 +54,7 @@ export interface RenderCliOptions {
   showProvenance: boolean;
   showProxy: boolean;
   showFracture: boolean;
+  showDialogue: boolean;
   checkA11y: boolean;
   locale?: string;
   localeFile?: string;
@@ -176,6 +177,7 @@ export function parseRenderCliArgs(
   let showProvenance = false;
   let showProxy = false;
   let showFracture = false;
+  let showDialogue = false;
   let checkA11y = false;
   let locale: string | undefined;
   let localeFile: string | undefined;
@@ -358,6 +360,8 @@ export function parseRenderCliArgs(
       showProxy = true;
     } else if (a === "--show-fracture") {
       showFracture = true;
+    } else if (a === "--show-dialogue") {
+      showDialogue = true;
     } else if (a === "--check-a11y") {
       checkA11y = true;
     } else if (a === "--locale") {
@@ -431,6 +435,7 @@ export function parseRenderCliArgs(
       showProvenance,
       showProxy,
       showFracture,
+      showDialogue,
       checkA11y,
       locale,
       localeFile,

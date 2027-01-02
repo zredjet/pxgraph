@@ -9,8 +9,8 @@ AI（CLI 経由）と人間（GUI エディタ経由）が、同じグラフフ�
 
 ## 現在のフェーズ
 
-**Phase 41（商業レベル表現力 6 大強化：R1 部位ローカル表面解決 `surface`/`pixel.resolve`/`pxgraph.style.json resolveGrammar`/Provenance マップ、R2 色面パレット LUT 段照明 `lighting.mode: "lut"`/`bounceProbe`/`@pxgraph/runtime PxLutLightingRenderer`、R3 接触作画×操作中断遷移リグ `drawings`/`contacts`/`clips.poses`/`cadence`/`impact`/`transitions`/`pxgraph transitions`/`px_transitions`/`PxTransitionPlayer`、D1 多視点プロキシ＆2D チート逆算 `draw.proxyRig`、D2 伏線破壊＆フォーメーション再編成 `vfx.fractureEngrave`、D3 シーン接点作画＆相互干渉 `couplings[]` `immersion`/`yielding`/`interleave`/`scar`）** 実装・検証済み。
-Phase 0〜40 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `docs/SPEC.md` 末尾決定記録参照）。
+**Phase 42（商業レベル表現力 II 5 大強化・全 110 ノード / CLI 56 コマンド / MCP 33 ツール：E1 出自逆追跡・多層赤入れコンパイラ `redlines`/`pxgraph.style.json corrections[]`/`pxgraph redline`/`px_redline`/`critique` 赤入れ監査統合、E2 空間バリュー予算＆構造省略ディレクター `valueDirector`/`Detail-LOD`/`outlinePolicy`/4 階調ノタン＆0px 歩行シマー監査/`compose --audit-value`/`applyPxDiscreteOutlineRgba`、E3 形成履歴を持つ広域大筆背景＆到達時刻ウェーブ `macroBrush`/`arrivalWaves[]`/`R_max` 厳密局所化＆ハローチャンクハッシュ/`compose --audit-macro`、E4 時間再構成・特別作画つきハーモニー静止融解決め絵エンジン `harmony.presets`/合成前レイヤー多時刻再構成/特別作画/5 段階フォールバック＆ストレス監査/`pxgraph harmony`/`px_harmony`/`PxHarmonyPlayer`、E5 世界内タイポグラフィ＆台詞・文字芝居エンジン `draw.dialogue`［110 番目ノード］/意味ビートタグ `[beat]...[/]` 翻訳パリティ検証/1× 誤読ガード/`weather.interactWithDialogue`/`render --show-dialogue`/`PxDialogueActor`）** 実装・検証済み。
+Phase 0〜41 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `docs/SPEC.md` 末尾決定記録参照）。
 
 フェーズが進んだらこの節を書き換える。
 

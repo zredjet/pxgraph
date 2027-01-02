@@ -15,7 +15,7 @@ pxgraph は、単一の JSON ノードグラフ（`*.px.json`）から、純粋 
 |---|---|
 | `SKILL.md` | コマンド、制作手順、ドット絵の組み方、失敗と修正方法（このファイル） |
 | `format.md` | `*.px.json` の完全な書き方（`canvas`, `palette`, `params`, `vars`, 値・式・アニメ、検証コード）。**書く前に読む** |
-| `recipes/*.px.json` | そのまま描画できる 65 種のレシピ（＋共有スタイル `pxgraph.style.json`。部位ローカル表面解決＆アクション中断遷移戦乙女・多視点プロキシ＆2D チート逆算ターンテーブルセンチネル・伏線破壊＆リング再編成レリック盾・アイテム・キャラ・スーパーノヴァ聖炎オーラ聖騎士＆アーケード 2D 級 4 段階ピクセル爆発・オーロラ天空浮遊城砦＆発光キノコ幻想森・バロック金唐草イージス盾＆サイバーホログラムポータル・熾天使エクスプレッシブポートレート＆紅蓮竜王翼展開・回転魔方陣＆極太アルカナビーム・二次追従揺れ＆0.25px サブピクセル呼吸戦乙女・ゴシック薔薇窓大聖堂＆桜池聖域・ピン駆動布ドレープ＆異方性ヘア光沢ポートレート・多層雪山連峰＆花ツタ展望・Aseprite 級ブレンド＆光学ブルーム＆2 方向リムライト・材質ミックス＆ウェザリング・内部線画＆芸術ディザ・2D SDF 彫刻盾＆3D ボクセルメカ・不死鳥斬撃＆燃焼消滅 VFX・天空城＆積乱雲・継承パーティ・4方向RPG冒険者・Sprite Stacking宝箱・Verlet物理旗＆流体フラスコ・タイル・UI・日本語HUD・多言語RPG会話UI・大型ボス・VFX・崖島オートタイル・2:1アイソメ城塔・4層パララックス背景） |
+| `recipes/*.px.json` | そのまま描画できる 67 種のレシピ（＋共有スタイル `pxgraph.style.json`。世界内タイポグラフィ＆台詞文字芝居・出自逆追跡赤入れ＆ハーモニー決め絵決闘士・部位ローカル表面解決＆アクション中断遷移戦乙女・多視点プロキシ＆2D チート逆算ターンテーブルセンチネル・伏線破壊＆リング再編成レリック盾・アイテム・キャラ・スーパーノヴァ聖炎オーラ聖騎士＆アーケード 2D 級 4 段階ピクセル爆発・オーロラ天空浮遊城砦＆発光キノコ幻想森・バロック金唐草イージス盾＆サイバーホログラムポータル・熾天使エクスプレッシブポートレート＆紅蓮竜王翼展開・回転魔方陣＆極太アルカナビーム・二次追従揺れ＆0.25px サブピクセル呼吸戦乙女・ゴシック薔薇窓大聖堂＆桜池聖域・ピン駆動布ドレープ＆異方性ヘア光沢ポートレート・多層雪山連峰＆花ツタ展望・Aseprite 級ブレンド＆光学ブルーム＆2 方向リムライト・材質ミックス＆ウェザリング・内部線画＆芸術ディザ・2D SDF 彫刻盾＆3D ボクセルメカ・不死鳥斬撃＆燃焼消滅 VFX・天空城＆積乱雲・継承パーティ・4方向RPG冒険者・Sprite Stacking宝箱・Verlet物理旗＆流体フラスコ・タイル・UI・日本語HUD・多言語RPG会話UI・大型ボス・VFX・崖島オートタイル・2:1アイソメ城塔・4層パララックス背景） |
 | `presets/*.px.json` | 7 カテゴリ（`item` / `char` / `prop` / `tile` / `ui` / `vfx` / `bg`）67 種のキュレーション済みプリセット集（`pxgraph presets list` / `copy`） |
 | `parts/common.px.json` | 共通再利用部品ライブラリ（`pxgraph part list` / `import`） |
 
@@ -27,7 +27,7 @@ pxgraph は、単一の JSON ノードグラフ（`*.px.json`）から、純粋 
 
 | コマンド | すること |
 |---|---|
-| `pxgraph nodes` | 利用可能な全 109 ノードの一覧。**最初に必ず実行する** |
+| `pxgraph nodes` | 利用可能な全 110 ノードの一覧。**最初に必ず実行する** |
 | `pxgraph nodes <type> [<type>...]` | ノードの入力・パラメータ・使用例を確認（複数並べて 1 回で読める） |
 | `pxgraph nodes --all` | 全ノードの詳細を 1 回で出力 |
 | `pxgraph new <file> [--template item\|char\|tile\|sprite] [--image <png>] [--size WxH] [--frames N]` | そのまま描画できるテンプレートを作成 |
@@ -47,6 +47,9 @@ pxgraph は、単一の JSON ノードグラフ（`*.px.json`）から、純粋 
 | `pxgraph render <file> --show-provenance` | R1 表面解決（`surface` / `pixel.resolve`）の決定由来比較シート（`*.provenance.contact.png`）を出力 |
 | `pxgraph render <file> --show-proxy` | D1 `draw.proxyRig` の 8 方向ターンテーブル＆矛盾ヒートマップ診断シート（`*.proxy.contact.png`）を出力 |
 | `pxgraph render <file> --show-fracture` | D2 `vfx.fractureEngrave` の破片 ID マップ＆5 段階進行シート（`*.fracture.contact.png`）を出力 |
+| `pxgraph render <file> --show-dialogue` | E5 `draw.dialogue` の台詞・誤読ガード・多言語確認シート（`*.dialogue.contact.png` / `*.dialogue.json`）を出力 |
+| `pxgraph redline <file> [--verify] [--apply <id>] [--reject 1,3] [--out <dir>]` | E1 `pixel.patch` 差分の 3 層出自逆追跡・上流優先赤入れ提案・6 境界確認シート・回帰ピン検証・CST 書戻しを実行 |
+| `pxgraph harmony <file> [--preset <name>] [--clip <name>] [--stress] [--out <dir>]` | E4 `harmony.presets` から合成前レイヤー多時刻再構成・特別作画・5 段階ティア判定・剥離復帰付き決め絵を書き出し |
 | `pxgraph transitions <file> [--out <dir>] [--top 12] [--strict] [--json]` | R3 全クリップ中断遷移の跳躍コスト監査・比較シート・ハブ/スメアアトラス・ランタイム遷移マニフェストを出力 |
 | `pxgraph render <file> --strict` | 警告が 1 件でもあれば終了コード 1 |
 | `pxgraph render <file> --format aseprite-bin [--all-clips]` | 実レイヤー・タグ・パレット・クリップ別 FPS を保持したネイティブ `.aseprite` バイナリを書き出す（`import-aseprite` と 0px 往復） |
@@ -64,7 +67,7 @@ pxgraph は、単一の JSON ノードグラフ（`*.px.json`）から、純粋 
 | `pxgraph playground <files...> --out <file.html>` | CPU レンダラ内蔵・外部通信ゼロの単一 HTML オフライン静的プレイグラウンドを生成 |
 | `pxgraph motions` | 共通モーションライブラリ 9 種（`idle_breathe` / `walk_rpg4` / `run_dash` / `slash_combo3` / `cast_spell` / `hurt` / `death` / `walk_4dir` / `attack_4dir`）を一覧 |
 | `pxgraph wardrobe <files...> --out <dir> [--directions] [--format unity]` | 継承キャラ職種×クリップ・4 方向マトリクス確認シート＆Unity `SpriteLibraryAsset` を一括生成 |
-| `pxgraph compose <scene.px.json> [--out <dir>] [--time-of-day] [--palette-lock <name>] [--export-tiled\|--export-ldtk]` | 宣言的 2D シーン v4（47 枚オートタイル自動解決＋HD-2D 4ch 照明＋前景パララックス・フレーミング層 `foreground`＋シーン横断ボリューメトリックゴッドレイ `atmosphere.godrays`＋天空稲妻＆雷鳴フラッシュ `weather.lightning`＋足元コンタクト AO 影 `lighting.contactShadows`＋カメラ振動 `camera.shake`＋シーン色収差 `chromatic`＋指向性スポットライト＆ボリュームコーン光条＋太陽連動投影影＋水面自動反転映り込み＋内蔵 6 種シームレス天候＆雨天水面自動波紋＋パララックス深度別フォグ＆雲影ゴボ＋OKLCH シーン全体グレーディング＆四隅ビネット＋パレットロック＋Tiled/LDtk 往復）を合成 |
+| `pxgraph compose <scene.px.json> [--out <dir>] [--time-of-day] [--audit-value] [--audit-macro] [--palette-lock <name>] [--export-tiled\|--export-ldtk]` | 宣言的 2D シーン v4（47 枚オートタイル自動解決＋HD-2D 4ch/LUT 照明＋`valueDirector` バリュー予算＆Detail-LOD＋`macroBrush`/`arrivalWaves` 大筆到達ウェーブ＋`couplings[]` 接点作画＋前景パララックス・フレーミング層 `foreground`＋ゴッドレイ＋天空稲妻＋足元コンタクト AO 影＋カメラ振動＋色収差＋水面反射＋天候＆`weather.interactWithDialogue` 台詞雨粒飛沫＋パレットロック＋Tiled/LDtk 往復）を合成 |
 | `pxgraph optimize-tiles <file> [--hardware gb\|nes\|snes\|gba] [--out <dir>] [--strict]` | 実機レトロ制約チェック＋4 方向反転不変 VRAM タイル圧縮（最小 VRAM PNG・タイルマップ JSON・C ヘッダ `.vram.h`・違反ヒートマップ） |
 | `pxgraph ci-diff <beforeDir> <afterDir> \| --base <git-ref> [--out <dir>] [--md <file>] [--strict]` | Git PR 向け複数アセット視覚差分ボード PNG・PR コメント Markdown・リグレッション検出 |
 | `pxgraph check-world <dir> [--out <dir>] [--style <file>]` | フォルダ横断で光源・輪郭・共有スタイル一貫性を検査し、1:1 実寸比並べ比較シートを生成 |
@@ -85,7 +88,7 @@ pxgraph は、単一の JSON ノードグラフ（`*.px.json`）から、純粋 
 | `pxgraph compare <files...>` / `evolve <file>` | 複数グラフ/バリアントの並列比較シート生成・シード決定的パラメータ変異探索 |
 | `pxgraph build [--no-cache\|--clean-cache]` | `pxgraph.config.json` の一括ビルド（SHA-256 増分キャッシュ `.pxgraph-cache.json` 付き） |
 | `pxgraph editor <file\|dir>` | ローカル GUI エディタ v4（調整・グラフ・並置 1:1・シーン［エンティティ/オートタイル塗り/光源ドラッグ］・取込スタジオ・全 16 形式マルチエンジン書き出し） |
-| `pxgraph mcp` | ネイティブ Stdio MCP サーバー v5（全 31 ツール: 既存 20 ツール＋RPG ツクール MZ 7 ツール＋`px_compare` / `px_lint` / `px_evolve` / `px_transitions`＋3 リソース） |
+| `pxgraph mcp` | ネイティブ Stdio MCP サーバー v5（全 33 ツール: 既存 20 ツール＋RPG ツクール MZ 7 ツール＋`px_compare` / `px_lint` / `px_evolve` / `px_transitions` / `px_redline` / `px_harmony`＋3 リソース） |
 
 `render` が出す確認画像（**必ず両方 Read で開いて見る**）:
 - `<名前>.contact.png`（暗背景）

@@ -47,12 +47,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
     showValue,
     styleOverride,
     lookOverride,
-    splitSlots,
-    showSockets,
-    showProvenance,
-    showProxy,
-    showFracture,
-    checkA11y,
+    splitSlots, showSockets, showProvenance, showProxy, showFracture, showDialogue, checkA11y,
     locale,
     localeFile,
     strict,
@@ -148,6 +143,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
     loadStyle: baseStyleLoad,
     loadGraph: baseGraphLoad,
     basePath: absFile,
+    assetId: name,
     ...(resolvedStyleOverride ? { styleOverride: resolvedStyleOverride } : {}),
     ...(lookOverride ? { lookOverride } : {}),
     ...(overrides.size > 0 ? { overrides } : {}),
@@ -168,6 +164,13 @@ function runRenderOnce(opts: RenderCliOptions): number {
   const graph = compiled.graph;
 
   if (targetNodes.length > 0) {
+    if (graph.redlines && graph.redlines.corrections.length > 0) {
+      const fullCheck = renderGraph(graph);
+      if (fullCheck.redlineReport?.errors.length) {
+        process.stderr.write(formatIssues([...fullCheck.redlineReport.errors]) + "\n");
+        return 1;
+      }
+    }
     for (const nodeId of targetNodes) {
       if (!graph.nodes.has(nodeId) && !graph.partInstances.has(nodeId)) {
         const cand = suggest(nodeId, [...graph.nodes.keys(), ...graph.partInstances.keys()]);
@@ -176,7 +179,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
         );
         return 1;
       }
-      const res = renderGraph(graph, nodeId, showProxy || showFracture ? { captureAudits: true } : undefined);
+      const res = renderGraph(graph, nodeId, showProxy || showFracture || showDialogue ? { captureAudits: true } : undefined);
       const dark = buildContactSheet(res.frames, graph.canvas, {
         theme: "dark",
         gridFrame,
@@ -197,7 +200,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
       const lightPath = join(resolvedOut, `${name}.node.${nodeId}.contact.light.png`);
       writeFileSync(darkPath, encodePng(dark.width, dark.height, dark.rgba));
       writeFileSync(lightPath, encodePng(light.width, light.height, light.rgba));
-      emitAndLogRenderExpressiveDiagnostics(res, { showProvenance, showProxy, showFracture }, resolvedOut, `${name}.node.${nodeId}`, nodeId);
+      emitAndLogRenderExpressiveDiagnostics(res, { showProvenance, showProxy, showFracture, showDialogue }, resolvedOut, `${name}.node.${nodeId}`, nodeId);
       process.stdout.write(`--- node: ${nodeId} ---\n`);
       process.stdout.write(formatDiagnosticsTable(res.diagnostics, graph.canvas) + "\n");
       if (res.diagnostics.warnings.length > 0) process.stdout.write(formatIssues(res.diagnostics.warnings) + "\n");
@@ -206,7 +209,11 @@ function runRenderOnce(opts: RenderCliOptions): number {
     return 0;
   }
 
-  const res = renderGraph(graph, undefined, showProxy || showFracture ? { captureAudits: true } : undefined);
+  const res = renderGraph(graph, undefined, showProxy || showFracture || showDialogue ? { captureAudits: true } : undefined);
+  if (res.redlineReport?.errors.length) {
+    process.stderr.write(formatIssues([...res.redlineReport.errors]) + "\n");
+    return 1;
+  }
   const isSetPreview = overrides.size > 0;
   const prefix = isSetPreview ? `${name}.set` : name;
 
@@ -506,7 +513,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
     writeFileSync(join(resolvedOut, `${name}.stats.json`), JSON.stringify(res.diagnostics, null, 2) + "\n", "utf8");
   }
 
-  emitAndLogRenderExpressiveDiagnostics(res, { showProvenance, showProxy, showFracture }, resolvedOut, prefix);
+  emitAndLogRenderExpressiveDiagnostics(res, { showProvenance, showProxy, showFracture, showDialogue }, resolvedOut, prefix);
 
   if (checkA11y) {
     const { sheet: a11ySheet, summary } = buildA11ySheet(res.frames, "dark", `A11Y VISION ${name}`);

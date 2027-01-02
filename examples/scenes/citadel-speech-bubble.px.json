@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "description": "citadel-director-wave シーン用の純フキダシ台詞エンティティ（雨粒飛沫連携用）。",
+  "canvas": { "size": [64, 24], "frames": 6, "fps": 8, "loop": true },
+  "palette": {
+    "obsidian": ["#14101e", "#262b44", "#3a4466", "#5a6988"],
+    "ivory": ["#8b9bb4", "#c0cbdc", "#e8eef5", "#ffffff"],
+    "gold": ["#7a4814", "#c88424", "#feae34", "#fee761"]
+  },
+  "nodes": {
+    "speech": {
+      "type": "draw.dialogue",
+      "text": "[hesitation]……[/][command]かえれ。[/]",
+      "x": 32,
+      "y": 8,
+      "font": "jp7",
+      "mode": "bubble",
+      "voice": "neutral",
+      "force": 0.68,
+      "tremble": 0.15,
+      "reveal": "min(1, t * 1.1 + 0.35)",
+      "scale": 1,
+      "align": "center",
+      "surfaceStyle": "stone",
+      "ramp": "@ivory",
+      "bubbleColor": "@obsidian[0]",
+      "outlineColor": "@gold[2]",
+      "speakerPos": [24, 22],
+      "misreadGuard": true,
+      "beats": [
+        { "id": "hesitation", "startFrame": 0, "durationFrames": 3, "voice": "tremble", "tremble": 0.6 },
+        { "id": "command", "startFrame": 3, "durationFrames": 3, "voice": "shout", "force": 0.85 }
+      ]
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "speech",
+      "normal": true
+    }
+  }
+}

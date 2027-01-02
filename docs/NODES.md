@@ -2,7 +2,7 @@
 
 このファイルは `pnpm docs:nodes` でノード定義から自動生成されます。手で編集しないでください。
 
-全 109 種。
+全 110 種。
 
 ## `draw.rect`
 
@@ -1229,6 +1229,72 @@ RPG ポートレート・キャラクター用の表現豊かな瞳・上まつ�
   "align": "center",
   "ramp": "@gold",
   "outlineColor": "@ink"
+}
+```
+
+## `draw.dialogue`
+
+声の演技（怒声・震え・瀕死・機械・神託）と翻訳耐性ビートタグ [beat]...[/]・1x ピクセル距離誤読ガード・遅延表面チャンネル出力を備えた世界内タイポグラフィ＆フキダシ／擬音／ダメージ数字ノード。
+
+### パラメータ
+
+| 名前 | 型 | 既定 | 説明 |
+|---|---|---|---|
+| `text` | string | `"[hesitation]……[/][command]かえれ。[/]"` | 描画テキスト（@i18n.* / {{i18n.*}} / {heart} アイコン / [beatId]...[/] 意味ビートタグ対応） |
+| `x` | number | `32` | 基準 X 座標（px） |
+| `y` | number | `12` | 基準 Y 座標（px） |
+| `font` | enum ("3x5" | "5x7" | "8x8" | "jp7") | `"jp7"` | 内蔵ビットマップフォント（3x5 / 5x7 / 8x8 / jp7）。jp7 はかな・英数・記号・RPG アイコン対応。 |
+| `mode` | enum ("bubble" | "inscribed" | "onomatopoeia" | "damage") | `"bubble"` | bubble=フキダシ付き台詞 / inscribed=石碑・看板刻印 / onomatopoeia=擬音 / damage=ダメージ数字 |
+| `voice` | enum ("neutral" | "shout" | "tremble" | "whisper" | "dying" | "mechanical" | "oracle") | `"neutral"` | 声の演技スタイル（neutral / shout / tremble / whisper / dying / mechanical / oracle） |
+| `force` | number (制限 0..1, 目安 0..1) | `0.65` | 字形変形の強さ（0..1） |
+| `tremble` | number (制限 0..1, 目安 0..1) | `0` | 整数 1px 震え強さ（0..1） |
+| `breath` | number (制限 0..1, 目安 0..1) | `0.25` | 間・余白の取り方（0..1） |
+| `reveal` | number (制限 0..1, 目安 0..1) | `1` | タイプライター出現進行度（0..1） |
+| `scale` | int (制限 1..6, 目安 1..4) | `1` | 整数拡大倍率 |
+| `align` | enum ("left" | "center" | "right") | `"center"` | 行揃え |
+| `letterSpacing` | int (制限 0..8, 目安 0..4) | `1` | 文字間（px） |
+| `lineHeight` | int (制限 0..16, 目安 0..8) | `2` | 行間（px） |
+| `surfaceStyle` | enum ("matte" | "stone" | "metal" | "cloth" | "gem" | "velvet") | `"matte"` | 遅延表面チャンネルの材質表現（matte / stone / metal / cloth / gem / velvet）。stone は matte 材質＋彫刻高さへ安全マッピング。 |
+| `color` | color | `"#f4f4f4"` | 文字色（ramp 未指定時） |
+| `ramp` | ramp | `""` | 省略可。文字へ適用するパレットランプ（rampId も書き込むため pixel.weather / pixel.shade と直結） |
+| `bubbleColor` | color | `"#181425"` | bubble / inscribed 時の背景色 |
+| `outlineColor` | color | `"#feae34"` | フキダシ枠線または擬音縁取り色 |
+| `emissive` | number (制限 0..1, 目安 0..1) | `0` | 文字の HD-2D 自発光強度（0..1） |
+| `speakerPos` | vec2 | `[-1,-1]` | フキダシ尻尾を向ける話者座標 [x, y]（負値で尻尾なし） |
+| `avoidPos` | vec2 | `[-1,-1]` | 顔・武器など回避したい矩形の左上 [x, y]（負値で無効） |
+| `avoidSize` | vec2 | `[0,0]` | 回避矩形のサイズ [w, h]（0 で無効） |
+| `accessibilityPlain` | bool | `false` | true にすると全字形変形・震えを解除し可読最優先の通常字形で描画する |
+| `misreadGuard` | bool | `true` | true で 1x ビットマップ距離による誤読ガード（ソ/ン・ば/ぱ・0/O 等）を有効化 |
+| `beats` | dialogueBeats | `[]` | 意味ビート配列（例: [{ "id": "hesitation", "startFrame": 0, "durationFrames": 3, "voice": "tremble" }]） |
+
+### 例
+
+```json
+{
+  "type": "draw.dialogue",
+  "text": "[hesitation]……[/][command]かえれ。[/]",
+  "x": 32,
+  "y": 12,
+  "font": "jp7",
+  "mode": "bubble",
+  "voice": "shout",
+  "force": 0.7,
+  "beats": [
+    {
+      "id": "hesitation",
+      "startFrame": 0,
+      "durationFrames": 3,
+      "voice": "tremble",
+      "tremble": 0.6
+    },
+    {
+      "id": "command",
+      "startFrame": 3,
+      "durationFrames": 3,
+      "voice": "shout",
+      "force": 0.8
+    }
+  ]
 }
 ```
 

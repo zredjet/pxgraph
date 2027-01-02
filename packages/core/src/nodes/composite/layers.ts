@@ -1,8 +1,13 @@
 import { collectPaletteOpaqueColors, nearestColor } from "../../graph/color";
-import type { LayerBlendMode, Rgba } from "../../graph/types";
+import type { CompiledPalette, LayerBlendMode, Rgba } from "../../graph/types";
 import { ditherThreshold, PixelBuffer, type DitherMode } from "../../render/buffer";
-import { defineNode, p } from "../define";
+import { defineNode, p, type ResolvedLayerEntry } from "../define";
 import { rotatePixelBuffer } from "../xform/rotsprite";
+
+export interface CompositeLayerTracker {
+  onWrite?: (layerIndex: number, dIdx: number, prevAlpha: number) => void;
+  onClear?: (dIdx: number) => void;
+}
 
 function clampByte(n: number): number {
   return n <= 0 ? 0 : n >= 255 ? 255 : Math.round(n);
@@ -54,15 +59,31 @@ export default defineNode({
     snapToPalette: true,
   },
   execute(ctx) {
-    const w = ctx.canvas.width;
-    const h = ctx.canvas.height;
+    return compositeResolvedLayers(
+      ctx.canvas.width,
+      ctx.canvas.height,
+      ctx.layers(),
+      ctx.palette,
+      ctx.bool("snapToPalette"),
+      ctx.recordSurface,
+    );
+  },
+});
+
+/** composite.layers の合成コア。通常評価と E4 ハーモニー多時刻再構成で完全同一のブレンド・回転・マスク意味論を共有する。 */
+export function compositeResolvedLayers(
+  w: number,
+  h: number,
+  entries: readonly ResolvedLayerEntry[],
+  palette: CompiledPalette,
+  globalSnap: boolean,
+  recSurface: boolean,
+  tracker?: CompositeLayerTracker,
+): PixelBuffer {
     const out = new PixelBuffer(w, h);
-    const entries = ctx.layers();
-    const globalSnap = ctx.bool("snapToPalette");
-    const recSurface = ctx.recordSurface;
     let snapPool: readonly Rgba[] | null = null;
     const getSnapPool = (): readonly Rgba[] => {
-      if (!snapPool) snapPool = collectPaletteOpaqueColors(ctx.palette);
+      if (!snapPool) snapPool = collectPaletteOpaqueColors(palette);
       return snapPool;
     };
 
@@ -138,7 +159,10 @@ export default defineNode({
             const sy = y - dy;
             const keep =
               sx >= 0 && sx < src.width && sy >= 0 && sy < src.height && src.rgba[(sy * src.width + sx) * 4 + 3]! > 0;
-            if (!keep) out.clearPixel(x, y);
+            if (!keep) {
+              out.clearPixel(x, y);
+              tracker?.onClear?.(y * w + x);
+            }
           }
         }
         continue;
@@ -164,6 +188,7 @@ export default defineNode({
 
           if (entry.mode === "subtract") {
             out.clearPixel(x, y);
+            tracker?.onClear?.(dIdx);
             continue;
           }
           if (entry.mode === "replace" && da === 0) {
@@ -188,6 +213,7 @@ export default defineNode({
               out.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
               out.specularMap[dIdx] = src.specularMap[sIdx]!;
               writeSurfaceForPixel(src, sIdx, dIdx, entryPartId, entryPartName, sx, sy, srcMinX, srcMinY, srcSpanX, srcSpanY);
+              tracker?.onWrite?.(li, dIdx, da);
               if (src.normalOverride && src.normalOverride[sp + 3]! > 0) {
                 const no = out.ensureNormalOverride();
                 no[dp] = src.normalOverride[sp]!;
@@ -214,6 +240,7 @@ export default defineNode({
               out.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
               out.specularMap[dIdx] = src.specularMap[sIdx]!;
               writeSurfaceForPixel(src, sIdx, dIdx, entryPartId, entryPartName, sx, sy, srcMinX, srcMinY, srcSpanX, srcSpanY);
+              tracker?.onWrite?.(li, dIdx, da);
               if (src.normalOverride && src.normalOverride[sp + 3]! > 0) {
                 const no = out.ensureNormalOverride();
                 no[dp] = src.normalOverride[sp]!;
@@ -267,6 +294,7 @@ export default defineNode({
             if (src.heightMap[sIdx]! !== 128) out.heightMap[dIdx] = src.heightMap[sIdx]!;
             if (src.emissiveMap[sIdx]! > out.emissiveMap[dIdx]!) out.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
             if (src.specularMap[sIdx]! > out.specularMap[dIdx]!) out.specularMap[dIdx] = src.specularMap[sIdx]!;
+            tracker?.onWrite?.(li, dIdx, da);
             continue;
           }
 
@@ -302,6 +330,7 @@ export default defineNode({
               out.emissiveMap[dIdx] = Math.max(out.emissiveMap[dIdx]!, src.emissiveMap[sIdx]!);
               out.specularMap[dIdx] = Math.max(out.specularMap[dIdx]!, src.specularMap[sIdx]!);
               writeSurfaceForPixel(src, sIdx, dIdx, entryPartId, entryPartName, sx, sy, srcMinX, srcMinY, srcSpanX, srcSpanY);
+              tracker?.onWrite?.(li, dIdx, da);
               continue;
             }
 
@@ -359,6 +388,7 @@ export default defineNode({
             if (blendMode === "add" || blendMode === "screen") {
               out.emissiveMap[dIdx] = Math.max(out.emissiveMap[dIdx]!, src.emissiveMap[sIdx]!);
             }
+            tracker?.onWrite?.(li, dIdx, da);
             continue;
           }
 
@@ -386,6 +416,7 @@ export default defineNode({
               out.rgba[dp + 2] = b;
               out.rgba[dp + 3] = da;
               out.rampId[dIdx] = 0;
+              tracker?.onWrite?.(li, dIdx, da);
               continue;
             }
           }
@@ -402,6 +433,7 @@ export default defineNode({
             out.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
             out.specularMap[dIdx] = src.specularMap[sIdx]!;
             writeSurfaceForPixel(src, sIdx, dIdx, entryPartId, entryPartName, sx, sy, srcMinX, srcMinY, srcSpanX, srcSpanY);
+            tracker?.onWrite?.(li, dIdx, da);
             if (src.normalOverride && src.normalOverride[sp + 3]! > 0) {
               const no = out.ensureNormalOverride();
               no[dp] = src.normalOverride[sp]!;
@@ -420,6 +452,7 @@ export default defineNode({
               out.rgba[dp + 1] = Math.round((src.rgba[sp + 1]! * fa + out.rgba[dp + 1]! * df * (1 - fa)) / outA);
               out.rgba[dp + 2] = Math.round((src.rgba[sp + 2]! * fa + out.rgba[dp + 2]! * df * (1 - fa)) / outA);
               out.rgba[dp + 3] = Math.round(outA * 255);
+              tracker?.onWrite?.(li, dIdx, da);
             }
           }
         }
@@ -427,5 +460,4 @@ export default defineNode({
       out.copyPartNamesFrom(src);
     }
     return out;
-  },
-});
+}

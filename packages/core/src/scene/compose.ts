@@ -13,8 +13,22 @@ import { FLAG_SHADOW, PixelBuffer } from "../render/buffer";
 import { extractEmissiveMap, extractSpecularMap } from "../render/channels";
 import { generateNormalMap } from "../render/normal";
 import { resolveAutotile16, resolveAutotile47 } from "./autotileResolve";
+import { buildArrivalWaveSchedules, resolveArrivalWaveEntityFrame } from "./arrivalWave";
 import { compileSceneCouplings } from "./compile-couplings";
 import { compileSceneEffects, parseSceneTrack } from "./compile-effects";
+import {
+  applySceneBackgroundDirectors,
+  blitSceneForegroundLayers,
+  buildEntityOutlineOverrides,
+  compileSceneDirectorSections,
+  compositeEntityOutlineClass,
+  finalizeSceneDirectorAudits,
+  stampEntityOwnerMask,
+  stampTileOwnerMap,
+} from "./composeDirector";
+import { applyDialogueWeatherInteraction, recordDialogueBubbleMask } from "./dialogueWeather";
+import { resolveEffectiveLutFamilies } from "./lutTable";
+import { applyParallaxValueLod } from "./valueDirector";
 import {
   applyTilemapScars,
   resolveCoupledEntityCommands,
@@ -87,6 +101,10 @@ const SCENE_TOP_KEYS = new Set([
   "vignette",
   "chromatic",
   "couplings",
+  "valueDirector",
+  "macroBrush",
+  "arrivalWaves",
+  "harmony",
 ]);
 
 const VALID_ANCHORS = new Set<SceneAnchor>(["bottom-center", "top-left", "center"]);
@@ -475,7 +493,15 @@ export function compileSceneText(text: string): SceneCompileResult {
     error,
   );
   const entityIdSet = new Set(entities.map((e) => e.id));
+  const tilemapNameSet = new Set<string>();
+  for (const tm of tilemaps) {
+    if (root.macroBrush !== undefined && tilemapNameSet.has(tm.name)) {
+      error("E_SCENE", `tilemaps`, `macroBrush 使用時はタイルマップ名 "${tm.name}" を一意にしてください。`);
+    }
+    tilemapNameSet.add(tm.name);
+  }
   const couplings = compileSceneCouplings(root.couplings, entityIdSet, error);
+  const dirs = compileSceneDirectorSections(root, entityIdSet, tilemapNameSet, frames, error);
 
   if (issues.some((i) => i.severity === "error")) {
     return { issues };
@@ -503,6 +529,10 @@ export function compileSceneText(text: string): SceneCompileResult {
       ...(vignette ? { vignette } : {}),
       ...(chromatic ? { chromatic } : {}),
       ...(couplings ? { couplings } : {}),
+      ...(dirs.valueDirector ? { valueDirector: dirs.valueDirector } : {}),
+      ...(dirs.macroBrush ? { macroBrush: dirs.macroBrush } : {}),
+      ...(dirs.arrivalWaves ? { arrivalWaves: dirs.arrivalWaves } : {}),
+      ...(dirs.harmony ? { harmony: dirs.harmony } : {}),
     },
     issues,
   };
@@ -888,10 +918,32 @@ export function composeScene(
       : undefined;
   const lutFrameInputs: SceneLutFrameInput[] = [];
   const lutFgMasks: Array<Uint8Array | null> = [];
+  const lutDialogueMasks: Array<Uint8Array | null> = [];
   const lutPostParams: Array<{ t: number; camX: number; camY: number }> = [];
   const hasCouplings = Boolean(scene.couplings && scene.couplings.length > 0);
   const couplingAudits: SceneCouplingAuditEntry[] | undefined =
     hasCouplings && options?.captureCouplingAudits ? [] : undefined;
+  const hasDirectors = Boolean(scene.valueDirector?.enabled || scene.macroBrush || (scene.arrivalWaves && scene.arrivalWaves.length > 0));
+  const waveData = scene.arrivalWaves?.length
+    ? buildArrivalWaveSchedules(
+        scene.arrivalWaves,
+        scene.macroBrush,
+        new Map(resolvedEntities.map((re) => [re.id, [re.x, re.y] as const])),
+      )
+    : undefined;
+  const effLutFams = scene.lighting.lut ? resolveEffectiveLutFamilies(scene.lighting.lut) : undefined;
+  const lutFamNames = effLutFams?.map((fm) => fm.name);
+  const lutFamTints = effLutFams
+    ? new Map(effLutFams.filter((fm): fm is typeof fm & { tint: Rgba } => fm.tint !== undefined).map((fm) => [fm.name, fm.tint] as const))
+    : undefined;
+  let dirLodModified0 = 0;
+  let dirStaticBg0: PixelBuffer | undefined;
+  let dirTerrainMask0: Uint8Array | undefined;
+  let dirEntityOwnerMask0: Int16Array | undefined;
+  let dirMacroResult0: import("./macroBrush").MacroBrushApplyResult | undefined;
+  const dirEntityBoxes0: Array<{ id: string; role: import("./value-types").ValueDirectorRole; dx: number; dy: number; w: number; h: number }> = [];
+  const dirOutlineFrames: PixelBuffer[] | undefined =
+    scene.valueDirector?.enabled && scene.valueDirector.outlinePolicy ? [] : undefined;
 
   for (let f = 0; f < frameCount; f++) {
     const t = frameCount <= 1 ? 0 : loop ? f / frameCount : f / (frameCount - 1);
@@ -932,10 +984,11 @@ export function composeScene(
       const pFogCol = scene.atmosphere?.fogColor ?? ([44, 62, 108, 255] as const);
 
       const tintParallaxLayer = (srcBuf: PixelBuffer, speed: number): PixelBuffer => {
-        if (pFogAmt <= 0.001) return srcBuf;
+        const baseBuf = scene.valueDirector?.enabled ? applyParallaxValueLod(srcBuf, scene.valueDirector, tileSize) : srcBuf;
+        if (pFogAmt <= 0.001) return baseBuf;
         const depthFog = Math.max(0, Math.min(0.9, pFogAmt * Math.max(0.1, 1 - speed * 1.1)));
-        if (depthFog <= 0.001) return srcBuf;
-        const tinted = srcBuf.clone();
+        if (depthFog <= 0.001) return baseBuf;
+        const tinted = baseBuf.clone();
         for (let i = 0; i < tinted.rgba.length; i += 4) {
           if (tinted.rgba[i + 3]! === 0) continue;
           tinted.rgba[i] = Math.round(tinted.rgba[i]! * (1 - depthFog) + pFogCol[0] * depthFog);
@@ -973,6 +1026,7 @@ export function composeScene(
     }
 
     // 3c. タイルマップ描画（z 昇順）
+    const tileOwnerMap = hasDirectors && scene.macroBrush ? new Int16Array(width * height).fill(-1) : undefined;
     for (let tmIdx = 0; tmIdx < resolvedTilemaps.length; tmIdx++) {
       const rtm = resolvedTilemaps[tmIdx]!;
       for (const cell of rtm.cells) {
@@ -1004,6 +1058,7 @@ export function composeScene(
 
         const dx = rtm.offsetX + cell.col * tileSize - camX;
         const dy = rtm.offsetY + cell.row * tileSize - camY;
+        if (tileOwnerMap) stampTileOwnerMap(tileOwnerMap, width, height, srcA, sx, sy, tw, th, dx, dy, tmIdx);
         blit4Channel(
           albedo,
           normal,
@@ -1022,6 +1077,45 @@ export function composeScene(
           false,
           ownership ? { buf: ownership, ownerId: Math.min(1023, tmIdx + 1), isEntity: false } : undefined,
         );
+      }
+    }
+
+    // E2 / E3: タイルマップ合成直後・エンティティ前に確定順で背景ディレクター層を適用
+    let frameValueZone: import("./valueDirector").ValueLutZoneBuffers | undefined;
+    if (hasDirectors) {
+      const dRes = applySceneBackgroundDirectors(
+        scene,
+        albedo,
+        normal,
+        specular,
+        emissive,
+        resolvedTilemaps,
+        f,
+        frameCount,
+        camX,
+        camY,
+        useLutLighting,
+        lutFamNames,
+        lutFamTints,
+        issues,
+        tileOwnerMap,
+        Boolean(options?.captureMacroAudit),
+      );
+      frameValueZone = dRes.valueZone;
+      if (f === 0) {
+        dirLodModified0 = dRes.lodModifiedPixels;
+        dirMacroResult0 = dRes.macroResult;
+        if (scene.valueDirector?.enabled && (options?.captureValueAudit || options?._onStaticBgFrame0)) {
+          dirStaticBg0 = albedo.clone();
+          options?._onStaticBgFrame0?.(dirStaticBg0);
+        }
+        if (scene.valueDirector?.enabled && options?.captureValueAudit) {
+          dirTerrainMask0 = new Uint8Array(width * height);
+          for (let i = 0; i < width * height; i++) {
+            if (normal.rgba[i * 4 + 3]! > 0) dirTerrainMask0[i] = 1;
+          }
+          dirEntityOwnerMask0 = new Int16Array(width * height).fill(-1);
+        }
       }
     }
 
@@ -1057,7 +1151,18 @@ export function composeScene(
         dx -= Math.floor(aw / 2);
         dy -= Math.floor(ah / 2);
       }
-      const af = ((f + e.frameOffset) % item.cache.asset.render.frames.length + item.cache.asset.render.frames.length) % item.cache.asset.render.frames.length;
+      const baseAf = ((f + e.frameOffset) % item.cache.asset.render.frames.length + item.cache.asset.render.frames.length) % item.cache.asset.render.frames.length;
+      const af = waveData
+        ? resolveArrivalWaveEntityFrame(e.id, f, frameCount, loop, item.cache.asset.render.frames.length, baseAf, waveData.byEntity)
+        : baseAf;
+      if (f === 0 && scene.valueDirector?.enabled) {
+        const assigned = scene.valueDirector.roleAssignments.get(e.id);
+        const fallbackRole: import("./value-types").ValueDirectorRole | undefined =
+          assigned ?? (scene.valueDirector.roleAssignments.size === 0 ? (i === 0 ? "hero" : "threat") : undefined);
+        if (fallbackRole) {
+          dirEntityBoxes0.push({ id: e.id, role: fallbackRole, dx, dy, w: aw, h: ah });
+        }
+      }
       drawList.push({
         id: e.id,
         sortZ: e.z,
@@ -1074,25 +1179,30 @@ export function composeScene(
     }
     drawList.sort((a, b) => a.sortZ - b.sortZ || a.sortY - b.sortY || a.order - b.order);
 
+    const outlineByOrder = buildEntityOutlineOverrides(scene, drawList, camX, camY);
+
     // D3 Phase A: タイルマップ直後・エンティティ前に tilemap 対象の scar を 4ch 同期適用
     let couplingEntities: CouplingEntityDraw[] | undefined;
     if (hasCouplings && scene.couplings) {
-      couplingEntities = drawList.map((d) => ({
-        id: d.id,
-        order: d.order,
-        sortZ: d.sortZ,
-        sortY: d.sortY,
-        dx: d.dx,
-        dy: d.dy,
-        flipX: d.flipX,
-        af: d.af,
-        overWater: d.overWater,
-        asset: d.cache.asset,
-        albedo: d.cache.asset.render.frames[d.af]!,
-        normal: d.cache.normals[d.af]!,
-        emissive: d.cache.emissives[d.af]!,
-        specular: d.cache.speculars[d.af]!,
-      }));
+      couplingEntities = drawList.map((d) => {
+        const ov = outlineByOrder.get(d.order);
+        return {
+          id: d.id,
+          order: d.order,
+          sortZ: d.sortZ,
+          sortY: d.sortY,
+          dx: d.dx,
+          dy: d.dy,
+          flipX: d.flipX,
+          af: d.af,
+          overWater: d.overWater,
+          asset: d.cache.asset,
+          albedo: ov ? ov.albedo : d.cache.asset.render.frames[d.af]!,
+          normal: ov ? ov.normal : d.cache.normals[d.af]!,
+          emissive: ov ? ov.emissive : d.cache.emissives[d.af]!,
+          specular: ov ? ov.specular : d.cache.speculars[d.af]!,
+        };
+      });
       const byId = new Map<string, CouplingEntityDraw>();
       for (const ce of couplingEntities) byId.set(ce.id, ce);
       applyTilemapScars(scene.couplings, f, byId, albedo, normal, emissive, specular, couplingAudits);
@@ -1249,10 +1359,22 @@ export function composeScene(
     }
 
     const fgMask = scene.waterReflection ? new Uint8Array(width * height) : null;
+    const dialogueMask = scene.weather?.interactWithDialogue ? new Uint8Array(width * height) : null;
+    const frameOutlineClass = dirOutlineFrames ? new PixelBuffer(width, height) : undefined;
+    const entityBoxIdxById =
+      f === 0 && dirEntityOwnerMask0 ? new Map(dirEntityBoxes0.map((b, bi) => [b.id, bi])) : undefined;
 
     if (hasCouplings && scene.couplings && couplingEntities) {
       const cmds = resolveCoupledEntityCommands(couplingEntities, scene.couplings, f, t, camY, couplingAudits);
+      const idByOrder = new Map(drawList.map((d) => [d.order, d.id]));
       for (const cmd of cmds) {
+        const ov = outlineByOrder.get(cmd.entityOrder);
+        if (frameOutlineClass) compositeEntityOutlineClass(frameOutlineClass, cmd.albedo, ov?.outlineClass, cmd.dx, cmd.dy, cmd.flipX);
+        if (dirEntityOwnerMask0 && entityBoxIdxById) {
+          const bIdx = entityBoxIdxById.get(idByOrder.get(cmd.entityOrder) ?? "");
+          if (bIdx !== undefined) stampEntityOwnerMask(dirEntityOwnerMask0, width, height, cmd.albedo, cmd.dx, cmd.dy, cmd.flipX, bIdx);
+        }
+        if (dialogueMask) recordDialogueBubbleMask(dialogueMask, width, height, cmd.albedo, cmd.dx, cmd.dy, cmd.flipX);
         blit4Channel(
           albedo,
           normal,
@@ -1296,10 +1418,17 @@ export function composeScene(
       }
     } else {
       for (const d of drawList) {
-        const srcA = d.cache.asset.render.frames[d.af]!;
-        const srcN = d.cache.normals[d.af]!;
-        const srcE = d.cache.emissives[d.af]!;
-        const srcS = d.cache.speculars[d.af]!;
+        const ov = outlineByOrder.get(d.order);
+        const srcA = ov ? ov.albedo : d.cache.asset.render.frames[d.af]!;
+        const srcN = ov ? ov.normal : d.cache.normals[d.af]!;
+        const srcE = ov ? ov.emissive : d.cache.emissives[d.af]!;
+        const srcS = ov ? ov.specular : d.cache.speculars[d.af]!;
+        if (frameOutlineClass) compositeEntityOutlineClass(frameOutlineClass, srcA, ov?.outlineClass, d.dx, d.dy, d.flipX);
+        if (dirEntityOwnerMask0 && entityBoxIdxById) {
+          const bIdx = entityBoxIdxById.get(d.id);
+          if (bIdx !== undefined) stampEntityOwnerMask(dirEntityOwnerMask0, width, height, srcA, d.dx, d.dy, d.flipX, bIdx);
+        }
+        if (dialogueMask) recordDialogueBubbleMask(dialogueMask, width, height, srcA, d.dx, d.dy, d.flipX);
         blit4Channel(
           albedo,
           normal,
@@ -1342,14 +1471,26 @@ export function composeScene(
       }
     }
 
+    if (dirOutlineFrames && frameOutlineClass) dirOutlineFrames.push(frameOutlineClass);
     unlitFrames.push(albedo.clone());
     normalFrames.push(normal);
     emissiveFrames.push(emissive);
     specularFrames.push(specular);
 
     if (useLutLighting && ownership) {
-      lutFrameInputs.push({ albedo, normal, emissive, specular, ownership, t, cameraX: camX, cameraY: camY });
+      lutFrameInputs.push({
+        albedo,
+        normal,
+        emissive,
+        specular,
+        ownership,
+        t,
+        cameraX: camX,
+        cameraY: camY,
+        ...(frameValueZone ? { valueZone: frameValueZone } : {}),
+      });
       lutFgMasks.push(fgMask);
+      lutDialogueMasks.push(dialogueMask);
       lutPostParams.push({ t, camX, camY });
       continue;
     }
@@ -1404,59 +1545,14 @@ export function composeScene(
           frameCount,
         });
       }
+      if (dialogueMask) {
+        finalFrame = applyDialogueWeatherInteraction(finalFrame, dialogueMask, scene.weather, f);
+      }
     }
 
-    // 3e-3b2. Phase 28 前景パララックス・フレーミング層（エンティティ＆照明＆天候より手前を高速スクロール）
-    for (const fgItem of foregroundCaches) {
-      if (!fgItem.cache) continue;
-      const fg = fgItem.fg;
-      const af =
-        ((f + fg.frameOffset) % fgItem.cache.asset.render.frames.length + fgItem.cache.asset.render.frames.length) %
-        fgItem.cache.asset.render.frames.length;
-      const rawBuf = fgItem.cache.asset.render.frames[af]!;
-      let srcA = rawBuf;
-      if (fg.silhouetteColor && fg.silhouetteStrength > 0.001) {
-        const tinted = rawBuf.clone();
-        const st = fg.silhouetteStrength;
-        const sr = fg.silhouetteColor[0];
-        const sg = fg.silhouetteColor[1];
-        const sb = fg.silhouetteColor[2];
-        for (let i = 0; i < tinted.rgba.length; i += 4) {
-          if (tinted.rgba[i + 3]! === 0) continue;
-          tinted.rgba[i] = Math.round(tinted.rgba[i]! * (1 - st) + sr * st);
-          tinted.rgba[i + 1] = Math.round(tinted.rgba[i + 1]! * (1 - st) + sg * st);
-          tinted.rgba[i + 2] = Math.round(tinted.rgba[i + 2]! * (1 - st) + sb * st);
-        }
-        srcA = tinted;
-      }
-      const fw = srcA.width;
-      const fh = srcA.height;
-      const shiftX = Math.round(camX * fg.scrollSpeed);
-      const shiftY = Math.round(camY * Math.min(1, fg.scrollSpeed * 0.5));
-      if (fg.repeatX) {
-        const offX = (((shiftX - fg.x) % fw) + fw) % fw;
-        for (let rx = -offX; rx < width; rx += fw) {
-          blit4Channel(finalFrame, normal, emissive, specular, srcA, null, null, null, 0, 0, fw, fh, rx, fg.y - shiftY, fg.flipX);
-        }
-      } else {
-        blit4Channel(
-          finalFrame,
-          normal,
-          emissive,
-          specular,
-          srcA,
-          null,
-          null,
-          null,
-          0,
-          0,
-          fw,
-          fh,
-          fg.x - shiftX,
-          fg.y - shiftY,
-          fg.flipX,
-        );
-      }
+    // 3e-3b2. Phase 28 前景パララックス・フレーミング層（RGB / LUT 共通ヘルパー）
+    if (foregroundCaches.length > 0) {
+      blitSceneForegroundLayers(finalFrame, normal, emissive, specular, foregroundCaches, f, camX, camY, blit4Channel, scene.valueDirector, tileSize);
     }
 
     // 3e-3c. Phase 24 シーン全体 OKLCH カラーグレーディング
@@ -1550,41 +1646,13 @@ export function composeScene(
         if (scene.weather.lightning) {
           finalFrame = applySceneLightning(finalFrame, scene.weather.lightning, { frameIndex: f, frameCount });
         }
+        const dMask = lutDialogueMasks[f] ?? null;
+        if (dMask) {
+          finalFrame = applyDialogueWeatherInteraction(finalFrame, dMask, scene.weather, f);
+        }
       }
-      for (const fgItem of foregroundCaches) {
-        if (!fgItem.cache) continue;
-        const fg = fgItem.fg;
-        const af =
-          ((f + fg.frameOffset) % fgItem.cache.asset.render.frames.length + fgItem.cache.asset.render.frames.length) %
-          fgItem.cache.asset.render.frames.length;
-        const rawBuf = fgItem.cache.asset.render.frames[af]!;
-        let srcA = rawBuf;
-        if (fg.silhouetteColor && fg.silhouetteStrength > 0.001) {
-          const tinted = rawBuf.clone();
-          const st = fg.silhouetteStrength;
-          const sr = fg.silhouetteColor[0];
-          const sg = fg.silhouetteColor[1];
-          const sb = fg.silhouetteColor[2];
-          for (let i = 0; i < tinted.rgba.length; i += 4) {
-            if (tinted.rgba[i + 3]! === 0) continue;
-            tinted.rgba[i] = Math.round(tinted.rgba[i]! * (1 - st) + sr * st);
-            tinted.rgba[i + 1] = Math.round(tinted.rgba[i + 1]! * (1 - st) + sg * st);
-            tinted.rgba[i + 2] = Math.round(tinted.rgba[i + 2]! * (1 - st) + sb * st);
-          }
-          srcA = tinted;
-        }
-        const fw = srcA.width;
-        const fh = srcA.height;
-        const shiftX = Math.round(camX * fg.scrollSpeed);
-        const shiftY = Math.round(camY * Math.min(1, fg.scrollSpeed * 0.5));
-        if (fg.repeatX) {
-          const offX = (((shiftX - fg.x) % fw) + fw) % fw;
-          for (let rx = -offX; rx < width; rx += fw) {
-            blit4Channel(finalFrame, normal, emissive, specular, srcA, null, null, null, 0, 0, fw, fh, rx, fg.y - shiftY, fg.flipX);
-          }
-        } else {
-          blit4Channel(finalFrame, normal, emissive, specular, srcA, null, null, null, 0, 0, fw, fh, fg.x - shiftX, fg.y - shiftY, fg.flipX);
-        }
+      if (foregroundCaches.length > 0) {
+        blitSceneForegroundLayers(finalFrame, normal, emissive, specular, foregroundCaches, f, camX, camY, blit4Channel, scene.valueDirector, tileSize);
       }
       if (scene.grade && scene.grade.strength > 0.001) {
         finalFrame = applyGradeToBuffer(finalFrame, {
@@ -1636,6 +1704,30 @@ export function composeScene(
     colorSet.add((f0.rgba[i]! << 16) | (f0.rgba[i + 1]! << 8) | f0.rgba[i + 2]!);
   }
 
+  const dirAudits = hasDirectors
+    ? finalizeSceneDirectorAudits({
+        scene,
+        frames,
+        cam0X: cameraOffsets[0]?.[0] ?? 0,
+        cam0Y: cameraOffsets[0]?.[1] ?? 0,
+        captureValueAudit: Boolean(options?.captureValueAudit),
+        captureMacroAudit: Boolean(options?.captureMacroAudit),
+        skipWalkShimmerAudit: Boolean(options?._skipWalkShimmerAudit),
+        lodModifiedPixels: dirLodModified0,
+        staticBgFrame0: dirStaticBg0,
+        entityBoxes0: dirEntityBoxes0,
+        entityOwnerMask0: dirEntityOwnerMask0,
+        terrainMask0: dirTerrainMask0,
+        outlineClassFrames: dirOutlineFrames,
+        macroResult0: dirMacroResult0,
+        waveSchedules: waveData?.schedules ?? [],
+        loadAsset,
+        baseOptions: options,
+        composeFn: composeScene,
+        issues,
+      })
+    : {};
+
   return {
     width,
     height,
@@ -1646,6 +1738,8 @@ export function composeScene(
     specularFrames,
     ...(lutData ? { lutData } : {}),
     ...(couplingAudits && couplingAudits.length > 0 ? { couplingAudits } : {}),
+    ...(dirAudits.valueAudit ? { valueAudit: dirAudits.valueAudit } : {}),
+    ...(dirAudits.macroAudit ? { macroAudit: dirAudits.macroAudit } : {}),
     resolvedTilemaps,
     resolvedEntities,
     cameraOffsets,

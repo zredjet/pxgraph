@@ -19,6 +19,7 @@ import type {
 import { compileAnimated, compileBoolValue, compileNumAtom, compileVec2Value } from "./atoms";
 import { compilePixelList, compileSdfShapesList, compileVoxelShapesList } from "./complex-params";
 import { emitExprWarnings, isObj, type CompileIssueFn } from "./constants";
+import { compileDialogueBeatsParam } from "./dialogue-params";
 
 export function compileParamValue(
   raw: JsonValue | undefined,
@@ -494,6 +495,10 @@ export function compileParamValue(
         }
         return map;
       };
+    }
+    case "dialogueBeats": {
+      const beats = compileDialogueBeatsParam(raw, path, error);
+      return () => beats;
     }
     case "layers":
     case "file":

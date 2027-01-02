@@ -1,6 +1,9 @@
 // グラフ・パレット・評価・描画で共有する型定義。
 // any は使わない。
 
+import type { CompiledTypographyStyle } from "./dialogue-types";
+import type { CompiledHarmonyConfig } from "./harmony-types";
+import type { CompiledRedlinesConfig } from "./redline-types";
 import type {
   CompiledClipPose,
   CompiledContactDef,
@@ -435,9 +438,17 @@ export interface CompiledGraph {
   lintIgnore?: readonly string[];
   /** R1: 共有スタイル由来のクラスタ解決文法（pxgraph.style.json の resolveGrammar）。 */
   styleResolveGrammar?: CompiledResolveGrammar;
+  /** E5: 共有スタイル由来のタイポグラフィ設定（pxgraph.style.json の typography）。 */
+  styleTypography?: CompiledTypographyStyle;
   /** R1: トップレベル部位ローカル表面解決設定（オプトイン）。 */
   surface?: CompiledSurfaceConfig;
-  /** R1: 遅延表面チャンネルを記録する必要があるか（surface または pixel.resolve 存在時に true）。 */
+  /** E1: 出自逆追跡・多層赤入れ規則設定（オプトイン）。 */
+  redlines?: CompiledRedlinesConfig;
+  /** E4: 時間再構成・特別作画つきハーモニー静止融解設定（オプトイン）。 */
+  harmony?: CompiledHarmonyConfig;
+  /** E1: 任意のアセット識別子（match.asset / goldenPins.asset 照合用）。 */
+  assetId?: string;
+  /** R1: 遅延表面チャンネルを記録する必要があるか（surface / pixel.resolve / redlines / harmony / draw.dialogue 存在時に true）。 */
   recordSurface?: boolean;
   /** R1: コンパイル時に決定論的採番されたグラフ内安定部位 ID テーブル（partName -> 1..N）。 */
   partIdTable?: ReadonlyMap<string, number>;
@@ -481,6 +492,8 @@ export interface CompileOptions {
   locale?: string;
   /** Phase 15: `--locale-file` 等で外部注入するロケール文字列辞書の上書きマップ。 */
   localeStrings?: Readonly<Record<string, string>>;
+  /** E1: アセット識別子（`redlines.match.asset` / `goldenPins.asset` 照合用）。 */
+  assetId?: string;
 }
 
 export interface CompileResult {

@@ -1,0 +1,276 @@
+{
+  "version": 1,
+  "description": "E2 空間バリュー予算＆Detail-LOD・輪郭ポリシー ＋ E3 大筆形成履歴＆到達時刻ウェーブ ＋ E5 台詞雨粒飛沫連携の商業レベル総合シーン。",
+  "canvas": {
+    "size": [176, 112],
+    "frames": 6,
+    "fps": 8,
+    "loop": true
+  },
+  "tileSize": 16,
+  "background": "#181425",
+  "camera": { "x": 0, "y": 0 },
+  "parallax": {
+    "graph": "../parallax-horizon.px.json",
+    "variant": "twilight",
+    "y": 0,
+    "scrollSpeed": 0.5,
+    "repeatX": true
+  },
+  "tilesets": {
+    "water": { "graph": "../verification/water-tile.px.json", "mode": "single" },
+    "island": { "graph": "../cliff-island-autotile.px.json", "mode": "autotile47", "solid": true }
+  },
+  "tilemaps": [
+    {
+      "name": "citadel_moat",
+      "offset": [0, 32],
+      "z": 0,
+      "legend": { "~": "water", ".": null },
+      "rows": [
+        "~~~~~~~~~~~",
+        "~~~~~~~~~~~",
+        "~~~~~~~~~~~",
+        "~~~~~~~~~~~",
+        "~~~~~~~~~~~"
+      ]
+    },
+    {
+      "name": "citadel_stone",
+      "offset": [0, 32],
+      "z": 1,
+      "legend": { "#": "island", ".": null },
+      "rows": [
+        ".#########.",
+        "###########",
+        "###########",
+        "...........",
+        "..........."
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "id": "duelist",
+      "graph": "../redline-harmony-duelist.px.json",
+      "x": 54,
+      "y": 82,
+      "anchor": "bottom-center",
+      "z": 12
+    },
+    {
+      "id": "sentinel",
+      "graph": "../sentinel-proxy-turnaround.px.json",
+      "x": 136,
+      "y": 78,
+      "anchor": "bottom-center",
+      "z": 12
+    },
+    {
+      "id": "shrine_relic",
+      "graph": "../relic-fracture-shatter.px.json",
+      "x": 94,
+      "y": 68,
+      "anchor": "center",
+      "z": 11,
+      "castShadow": false
+    },
+    {
+      "id": "crowd_a",
+      "graph": "./sanctum-mushroom-cluster.px.json",
+      "x": 122,
+      "y": 84,
+      "anchor": "bottom-center",
+      "z": 10
+    },
+    {
+      "id": "crowd_b",
+      "graph": "./sanctum-mushroom-cluster.px.json",
+      "x": 140,
+      "y": 84,
+      "anchor": "bottom-center",
+      "z": 10
+    },
+    {
+      "id": "speech_callout",
+      "graph": "./citadel-speech-bubble.px.json",
+      "x": 58,
+      "y": 24,
+      "anchor": "center",
+      "z": 24,
+      "castShadow": false
+    }
+  ],
+  "waterReflection": {
+    "y": 80,
+    "height": 32,
+    "waveAmp": 1.0,
+    "strength": 0.45
+  },
+  "weather": {
+    "type": "rain",
+    "intensity": 0.72,
+    "wind": -0.35,
+    "color": "#a8d8ff",
+    "seed": 11,
+    "interactWithDialogue": true
+  },
+  "lighting": {
+    "enabled": true,
+    "mode": "lut",
+    "preset": "midnight",
+    "castShadows": true,
+    "contactShadows": true,
+    "lut": {
+      "palette": "endesga32",
+      "bands": [0.16, 0.36, 0.56, 0.76, 0.92],
+      "wholeShiftMax": 12,
+      "familyHysteresis": 0.12,
+      "normalSplit": true,
+      "skyFamily": "moon",
+      "presetFamilies": { "midnight": "moon", "sunset": "torch", "day": "day" },
+      "families": {
+        "moon": { "tint": "#5a6988", "shadowColor": "#181425", "highlightColor": "#c0cbdc", "maxShift": 2 },
+        "torch": { "tint": "#feae34", "shadowColor": "#262b44", "highlightColor": "#fee761", "terminatorTint": "#e43b44", "maxShift": 3 },
+        "day": { "tint": "#ffffff", "shadowColor": "#3a4466", "highlightColor": "#ffffff", "maxShift": 2 }
+      },
+      "bounceProbe": {
+        "enabled": true,
+        "cellSize": 8,
+        "strength": 0.45,
+        "maxStepShift": 1,
+        "excludeParts": ["eye"]
+      },
+      "lockFinal": true
+    },
+    "lights": [
+      { "id": "relic_flame", "family": "torch", "x": 94, "y": 68, "z": 16, "radius": 58, "color": "#feae34", "intensity": 1.05, "flicker": 0.1 },
+      { "id": "sentinel_rim", "family": "torch", "x": 136, "y": 60, "z": 16, "radius": 44, "color": "#feae34", "intensity": 1.15 },
+      { "id": "moon_beam", "family": "moon", "x": 42, "y": 28, "z": 24, "radius": 92, "color": "#8b9bb4", "intensity": 0.95 }
+    ]
+  },
+  "valueDirector": {
+    "enabled": true,
+    "zones": [
+      {
+        "id": "sky_rest",
+        "targetLayer": "parallax",
+        "role": "far-bg",
+        "valueBand": 1,
+        "temperature": "cool",
+        "lutFamily": "moon",
+        "detailLod": 0,
+        "outlineZone": "lost"
+      },
+      {
+        "id": "courtyard_mid",
+        "rect": [0, 32, 176, 48],
+        "role": "walkable",
+        "valueBand": 1,
+        "temperature": "cool",
+        "detailLod": 2,
+        "outlineZone": "normal"
+      },
+      {
+        "id": "hero_spotlight",
+        "rect": [24, 32, 92, 48],
+        "role": "objective",
+        "valueBand": 2,
+        "temperature": "warm",
+        "lutFamily": "torch",
+        "detailLod": 3,
+        "outlineZone": "silhouette"
+      },
+      {
+        "id": "moat_dark",
+        "rect": [0, 80, 176, 32],
+        "role": "foreground",
+        "valueBand": 1,
+        "temperature": "cool",
+        "detailLod": 1,
+        "outlineZone": "lost"
+      }
+    ],
+    "hierarchy": [
+      { "subject": "hero", "against": "walkable", "minDeltaL": 0.12, "allowTempContrast": true },
+      { "subject": "threat", "against": "walkable", "minDeltaL": 0.1, "allowTempContrast": true }
+    ],
+    "roleAssignments": {
+      "duelist": "hero",
+      "sentinel": "threat",
+      "shrine_relic": "objective",
+      "speech_callout": "objective"
+    },
+    "outlinePolicy": {
+      "coreParts": ["eye", "head", "blade"],
+      "bodyInLostZone": "darken",
+      "crowdRadiusPx": 24,
+      "crowdMode": "merge",
+      "leaderIds": ["duelist", "sentinel"]
+    },
+    "walkShimmerAudit": {
+      "entityId": "duelist",
+      "steps": 5,
+      "dxPerStep": 1
+    }
+  },
+  "macroBrush": {
+    "seed": 42,
+    "maxRadiusTiles": 3,
+    "chunkSizeTiles": 6,
+    "sparseOutput": true,
+    "guides": [
+      {
+        "id": "storm_arc",
+        "kind": "windFlow",
+        "points": [[12, 42], [90, 64], [164, 76]],
+        "widthPx": 8,
+        "strength": 0.8
+      },
+      {
+        "id": "cliff_ridge",
+        "kind": "strata",
+        "points": [[8, 48], [88, 44], [168, 52]],
+        "widthPx": 6,
+        "strength": 0.72
+      }
+    ],
+    "history": [
+      { "id": "strata_1", "kind": "strata", "guideId": "cliff_ridge", "tilemaps": ["citadel_stone"], "strength": 0.65, "tiltDeg": 12 },
+      { "id": "drain_1", "kind": "rainDrain", "tilemaps": ["citadel_stone"], "strength": 0.7 },
+      { "id": "moss_1", "kind": "overgrowth", "tilemaps": ["citadel_stone"], "strength": 0.6 },
+      { "id": "wear_1", "kind": "footTraffic", "guideId": "storm_arc", "tilemaps": ["citadel_stone"], "strength": 0.55 }
+    ],
+    "densityZones": [
+      { "id": "hero_rest", "rect": [36, 52, 38, 30], "mode": "rest" },
+      { "id": "focal_climax", "rect": [84, 48, 60, 34], "mode": "focal" }
+    ]
+  },
+  "arrivalWaves": [
+    {
+      "id": "telegraph_surge",
+      "kind": "telegraph",
+      "guideId": "storm_arc",
+      "target": [136, 74],
+      "arriveFrame": 4,
+      "speedPxPerFrame": 22,
+      "pulseFrames": 3,
+      "entityIds": ["sentinel"],
+      "bandColor": "#feae34",
+      "bandWidthPx": 12
+    },
+    {
+      "id": "ambient_gust",
+      "kind": "ambient",
+      "origin": [10, 46],
+      "target": [94, 68],
+      "arriveFrame": 3,
+      "speedPxPerFrame": 18,
+      "pulseFrames": 2,
+      "entityIds": ["crowd_a", "crowd_b"],
+      "bandColor": "#63e8ff",
+      "bandWidthPx": 8,
+      "stopBeforeTargetPx": 18
+    }
+  ]
+}

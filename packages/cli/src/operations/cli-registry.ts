@@ -1,4 +1,4 @@
-// CLI サブコマンド単一レジストリ（全 54 コマンド＋別名 pixelize・HELP 生成・O(1) Map ディスパッチ）。
+// CLI サブコマンド単一レジストリ（全 56 コマンド＋別名 pixelize・HELP 生成・O(1) Map ディスパッチ）。
 
 import { cmdBuild } from "../build";
 import { cmdCiDiff } from "../cidiff";
@@ -25,6 +25,7 @@ import {
 } from "../features/rpgmaker/tier4";
 import { cmdRpgMakerTiles } from "../features/rpgmaker/tiles";
 import { cmdFont } from "../font";
+import { cmdHarmony } from "../harmony";
 import { cmdImportFx, cmdSyncTokens } from "../fxbridge";
 import { cmdImportAseprite, cmdTrace } from "../import";
 import { cmdImportRef, cmdIngest } from "../ingest";
@@ -36,6 +37,7 @@ import { cmdPlayground } from "../playground";
 import { cmdPresets } from "../presets";
 import { cmdPreview } from "../preview";
 import { cmdPrompt } from "../prompt";
+import { cmdRedline } from "../redline";
 import { cmdExportRom } from "../rom";
 import { cmdTransitions } from "../transitions";
 import { cmdWardrobe } from "../wardrobe";
@@ -73,6 +75,7 @@ const RENDER_OPTIONS_HELP = `render オプション:
   --show-provenance        表面解決（surface / pixel.resolve）の決定由来確認シート（*.provenance.contact.png）を出力する
   --show-proxy             draw.proxyRig の 8 方向ターンテーブル＆矛盾ヒートマップ診断シート（*.proxy.contact.png）を出力する
   --show-fracture          vfx.fractureEngrave の破片 ID マップ＆5 段階進行シート（*.fracture.contact.png）を出力する
+  --show-dialogue          draw.dialogue の台詞・誤読ガード・多言語確認シート（*.dialogue.contact.png / *.dialogue.json）を出力する
   --check-a11y             色覚多様性（P/D/T 型＋明度対比）確認シート（*.a11y.contact.png）と視認性統計を出力する
   --locale <lang>          多言語 UI グラフのロケールを選択して描画する（例: --locale en）
   --locale-file <json>     外部ロケール辞書 JSON（{ "ja": {...}, "en": {...} } または単一辞書）を読み込む
@@ -381,10 +384,10 @@ export const CLI_COMMANDS: readonly CliCommandSpec[] = [
   defineCliCommand({
     name: "compose",
     usages: [
-      "pxgraph compose <file.scene.px.json> [--out <dir>] [--preset day|sunset|twilight|midnight] [--time-of-day] [--look era] [--export-tiled <dir>] [--export-ldtk <dir>]",
+      "pxgraph compose <file.scene.px.json> [--out <dir>] [--preset day|sunset|twilight|midnight] [--time-of-day] [--look era] [--audit-value] [--audit-macro] [--export-tiled <dir>] [--export-ldtk <dir>]",
       "pxgraph compose --from-tiled <map.tmj> | --from-ldtk <world.ldtk> --out <file.scene.px.json>",
     ],
-    summary: "宣言的 2D シーン／マップ（47枚オートタイル・Yソート・パララックス・HD-2D 4ch照明・HUD）を合成し、Tiled / LDtk と双方向連携する。",
+    summary: "宣言的 2D シーン／マップ（47枚オートタイル・Yソート・パララックス・HD-2D 4ch照明・バリュー予算＆大筆到達ウェーブ・HUD）を合成し、Tiled / LDtk と双方向連携する。",
     run: cmdCompose,
   }),
   defineCliCommand({
@@ -411,9 +414,25 @@ export const CLI_COMMANDS: readonly CliCommandSpec[] = [
     run: cmdTransitions,
   }),
   defineCliCommand({
+    name: "redline",
+    usages: [
+      "pxgraph redline <file.px.json> [--out <dir>] [--style <style.json>] [--verify] [--apply <proposalId>] [--write-style <style.json>] [--reject 1,3] [--json]",
+    ],
+    summary: "pixel.patch の手直し差分を 3 層（tone/silhouette/surfaceGrammar）へ出自逆追跡し、上流赤入れ提案・6 境界確認シート・回帰ピン検証・CST 書戻しを行う。",
+    run: cmdRedline,
+  }),
+  defineCliCommand({
+    name: "harmony",
+    usages: [
+      "pxgraph harmony <file.px.json> [--preset <name>] [--clip <name>] [--stress] [--out <dir>] [--json]",
+    ],
+    summary: "harmony.presets から合成前レイヤー多時刻再構成・特別作画・5 段階ティア判定・剥離復帰付きの決め絵シート・GIF・確認シートを生成する。",
+    run: cmdHarmony,
+  }),
+  defineCliCommand({
     name: "mcp",
     usages: ["pxgraph mcp"],
-    summary: "AI エージェント向けネイティブ Stdio JSON-RPC 2.0 MCP v5 サーバー（全 31 ツール＋3 リソース）を起動する。",
+    summary: "AI エージェント向けネイティブ Stdio JSON-RPC 2.0 MCP v5 サーバー（全 33 ツール＋3 リソース）を起動する。",
     run: () => cmdMcp(),
   }),
 ];

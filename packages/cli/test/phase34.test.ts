@@ -337,6 +337,7 @@ describe("Phase 34 CLI, Build Cache & MCP v5: compare, lint, clean, part extract
       "px_prompt_pack", "px_scene_inspect", "px_rpgmaker_tiles", "px_rpgmaker_chars",
       "px_rpgmaker_icons", "px_rpgmaker_faces", "px_rpgmaker_window", "px_rpgmaker_sv_actor",
       "px_rpgmaker_tier4", "px_compare", "px_lint", "px_evolve", "px_transitions",
+      "px_redline", "px_harmony",
     ];
     expect(tools.map((t) => t.name)).toEqual(expectedTools);
   });

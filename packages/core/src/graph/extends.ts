@@ -274,6 +274,63 @@ export function mergeGraphObjects(parent: JsonObject, child: JsonObject): JsonOb
       continue;
     }
 
+    if (key === "redlines") {
+      if (isObj(out.redlines) && isObj(childVal)) {
+        const mergedRed: JsonObject = { ...out.redlines };
+        for (const [rk, rv] of Object.entries(childVal)) {
+          if (rk === "corrections") continue;
+          if (rv === null) delete mergedRed[rk];
+          else mergedRed[rk] = cloneJson(rv);
+        }
+        if (Array.isArray(out.redlines.corrections) && Array.isArray(childVal.corrections)) {
+          // 親子間のみ id 単位上書きし、同一配列内の重複 id・不正要素は検証器へそのまま渡す
+          const childIds = new Set<string>();
+          for (const item of childVal.corrections) {
+            if (isObj(item) && typeof item.id === "string") childIds.add(item.id);
+          }
+          const combined: JsonValue[] = [];
+          for (const item of out.redlines.corrections) {
+            if (isObj(item) && typeof item.id === "string" && childIds.has(item.id)) continue;
+            combined.push(cloneJson(item));
+          }
+          for (const item of childVal.corrections) combined.push(cloneJson(item));
+          mergedRed.corrections = combined;
+        } else if (childVal.corrections !== undefined) {
+          if (childVal.corrections === null) delete mergedRed.corrections;
+          else mergedRed.corrections = cloneJson(childVal.corrections);
+        }
+        out.redlines = mergedRed;
+      } else {
+        out.redlines = cloneJson(childVal);
+      }
+      continue;
+    }
+
+    if (key === "harmony") {
+      if (isObj(out.harmony) && isObj(childVal)) {
+        const mergedH: JsonObject = { ...out.harmony };
+        for (const [hk, hv] of Object.entries(childVal)) {
+          if (hk === "presets") continue;
+          if (hv === null) delete mergedH[hk];
+          else mergedH[hk] = cloneJson(hv);
+        }
+        if (isObj(out.harmony.presets) && isObj(childVal.presets)) {
+          const presets: JsonObject = { ...(out.harmony.presets as JsonObject) };
+          for (const [pk, pv] of Object.entries(childVal.presets)) {
+            if (pv === null) delete presets[pk];
+            else presets[pk] = cloneJson(pv);
+          }
+          mergedH.presets = presets;
+        } else if (childVal.presets !== undefined) {
+          mergedH.presets = cloneJson(childVal.presets);
+        }
+        out.harmony = mergedH;
+      } else {
+        out.harmony = cloneJson(childVal);
+      }
+      continue;
+    }
+
     if (key === "lintIgnore") {
       if (Array.isArray(out.lintIgnore) && Array.isArray(childVal)) {
         const merged = [...out.lintIgnore];

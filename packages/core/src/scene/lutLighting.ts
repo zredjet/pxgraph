@@ -31,6 +31,8 @@ const DEG2RAD = Math.PI / 180;
 const DX4 = [1, -1, 0, 0] as const;
 const DY4 = [0, 0, 1, -1] as const;
 
+import type { ValueLutZoneBuffers } from "./valueDirector";
+
 export interface SceneLutFrameInput {
   albedo: PixelBuffer;
   normal: PixelBuffer;
@@ -40,6 +42,8 @@ export interface SceneLutFrameInput {
   t: number;
   cameraX: number;
   cameraY: number;
+  /** E2: オプトインの空間バリューゾーン調律（未指定時は 0 バイト不変）。 */
+  valueZone?: ValueLutZoneBuffers;
 }
 
 /**
@@ -96,7 +100,7 @@ export function applySceneLutLightingFrames(
 
     for (let f = 0; f < frameInputs.length; f++) {
       const fin = frameInputs[f]!;
-      const { albedo, normal, emissive, specular, ownership, t, cameraX, cameraY } = fin;
+      const { albedo, normal, emissive, specular, ownership, t, cameraX, cameraY, valueZone } = fin;
       const w = albedo.width;
       const h = albedo.height;
       const total = w * h;
@@ -274,6 +278,7 @@ export function applySceneLutLightingFrames(
           const part = ownership.scenePartId[start]!;
           const bIdx = baseIdxArr[start]!;
           const isSky = normal.rgba[start * 4 + 3]! === 0;
+          const vZone = valueZone && ownership.isEntityMask[start]! === 0 ? valueZone.zoneId[start]! : 0;
 
           let qh = 0;
           let qt = 0;
@@ -295,7 +300,8 @@ export function applySceneLutLightingFrames(
                 ownership.ownerId[ni]! !== own ||
                 ownership.scenePartId[ni]! !== part ||
                 baseIdxArr[ni]! !== bIdx ||
-                (normal.rgba[ni * 4 + 3]! === 0) !== isSky
+                (normal.rgba[ni * 4 + 3]! === 0) !== isSky ||
+                (valueZone && ownership.isEntityMask[ni]! === 0 ? valueZone.zoneId[ni]! : 0) !== vZone
               ) {
                 continue;
               }
@@ -346,11 +352,19 @@ export function applySceneLutLightingFrames(
               const clusterShift = Math.round(bounceShiftSum / bounceEligible);
               band = Math.min(bandCount - 1, band + clusterShift);
             }
+            const naturalFam = bestF;
+            if (valueZone && vZone > 0) {
+              const zOff = valueZone.bandOffset[start]!;
+              if (zOff !== 0) band = Math.max(0, Math.min(bandCount - 1, band + zOff));
+              const zFam = valueZone.familyOverride[start]!;
+              if (zFam >= 0 && zFam < famCount) bestF = zFam;
+            }
             for (const mi of members) {
               resolvedBand[mi] = band;
               resolvedFam[mi] = bestF;
             }
-            recordOwnerVote(ownerKey, bestF, members.length);
+            // ヒステリシス投票はゾーン強制上書き前の自然照明ファミリで記録し、ゾーン外への滲みを防止
+            recordOwnerVote(ownerKey, naturalFam, members.length);
           } else {
             for (const mi of members) {
               let fam = pxDomFam[mi]!;
@@ -367,9 +381,16 @@ export function applySceneLutLightingFrames(
                 const my = (mi - mx) / w;
                 band = Math.min(bandCount - 1, band + sampleBounceShift(mx, my));
               }
+              const naturalFam = fam;
+              if (valueZone && ownership.isEntityMask[mi]! === 0 && valueZone.zoneId[mi]! > 0) {
+                const zOff = valueZone.bandOffset[mi]!;
+                if (zOff !== 0) band = Math.max(0, Math.min(bandCount - 1, band + zOff));
+                const zFam = valueZone.familyOverride[mi]!;
+                if (zFam >= 0 && zFam < famCount) fam = zFam;
+              }
               resolvedBand[mi] = band;
               resolvedFam[mi] = fam;
-              if (!isSky) recordOwnerVote(ownerKey, fam, 1);
+              if (!isSky) recordOwnerVote(ownerKey, naturalFam, 1);
             }
           }
         }

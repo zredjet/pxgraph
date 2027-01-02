@@ -658,8 +658,14 @@ export function analyzeRepo(rootDir = DEFAULT_ROOT, options = {}) {
       relPath === "packages/cli/test/helpers/shared-browser.ts" ||
       relPath === "packages/cli/test/helpers/e2e-global-setup.ts";
 
+    const isDeterministicRuntime =
+      relPath === "packages/runtime/src/lutLighting.ts" ||
+      relPath === "packages/runtime/src/transitions.ts" ||
+      relPath === "packages/runtime/src/valueDirector.ts" ||
+      relPath === "packages/runtime/src/harmony.ts" ||
+      relPath === "packages/runtime/src/dialogue.ts";
     const info = analyzeFile(code, relPath, {
-      checkDeterminism: isCoreSrc,
+      checkDeterminism: isCoreSrc || isDeterministicRuntime,
       checkChromiumLaunch: isCliTest && !isSharedBrowserHelper,
       checkLegacyCliDispatch: relPath === "packages/cli/src/main.ts",
       checkLegacyMcpDispatch: relPath === "packages/cli/src/mcp.ts",

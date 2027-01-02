@@ -2,10 +2,13 @@
 // 純粋 TS（Node fs 非依存）。アセットグラフの読み込みは SceneAssetLoader コールバックで注入する。
 
 import type { EasingName } from "../graph/easing";
+import type { CompiledHarmonyConfig } from "../graph/harmony-types";
 import type { Issue, LookPreset, Rgba } from "../graph/types";
 import type { GradePreset } from "../nodes/pixel/grade";
 import type { DitherMode, PixelBuffer } from "../render/buffer";
 import type { RenderResult } from "../render/engine";
+import type { CompiledArrivalWave, CompiledMacroBrush, MacroAuditResult } from "./macro-types";
+import type { CompiledValueDirector, ValueDirectorAuditResult } from "./value-types";
 
 export type SceneLightingPreset = "day" | "sunset" | "twilight" | "midnight";
 export type SceneLightingMode = "rgb" | "lut";
@@ -352,6 +355,8 @@ export interface CompiledSceneWeather {
   color?: Rgba;
   opacity: number;
   waterRipples: boolean;
+  /** E5: true にすると雨・雪パーティクルが世界内フキダシ上辺へ跳ね返る。 */
+  interactWithDialogue?: boolean;
   seed: number;
   /** Phase 28: 決定論的雷鳴フラッシュ＆天空稲妻。 */
   lightning?: CompiledSceneLightning;
@@ -403,6 +408,14 @@ export interface CompiledScene {
   chromatic?: CompiledSceneChromatic;
   /** D3: 複数アセット間の物理接点作画（immersion / yielding / interleave / scar）。 */
   couplings?: readonly CompiledSceneCoupling[];
+  /** E2: 空間バリュー予算＆構造省略ディレクター（オプトイン）。 */
+  valueDirector?: CompiledValueDirector;
+  /** E3: 形成履歴を持つ広域大筆背景（オプトイン）。 */
+  macroBrush?: CompiledMacroBrush;
+  /** E3: 地形流れ距離から逆算する到達時刻ウェーブ（オプトイン）。 */
+  arrivalWaves?: readonly CompiledArrivalWave[];
+  /** E4: シーン版ハーモニー静止融解プリセット（オプトイン）。 */
+  harmony?: CompiledHarmonyConfig;
 }
 
 export interface SceneCompileResult {
@@ -480,6 +493,14 @@ export interface ComposeSceneOptions {
   channelCache?: SceneChannelCache;
   /** D3: true にすると接点監査用クロップ（couplingAudits）を記録する（既定 false）。 */
   captureCouplingAudits?: boolean;
+  /** E2: true にすると 4 階調ノタン・歩行 0px ちらつき監査を含む valueAudit を記録する（既定 false）。 */
+  captureValueAudit?: boolean;
+  /** E3: true にすると形成履歴カラーマップ・スパース差分・到達時刻等高線を含む macroAudit を記録する（既定 false）。 */
+  captureMacroAudit?: boolean;
+  /** 内部専用: walkShimmerAudit の各ステップ再帰実行時に無限再帰を防ぐフラグ。 */
+  _skipWalkShimmerAudit?: boolean;
+  /** 内部専用: walkShimmerAudit 用のフレーム 0 静的ポスト LOD 背景取得フック。 */
+  _onStaticBgFrame0?: (buf: PixelBuffer) => void;
 }
 
 export interface ComposedSceneResult {
@@ -494,6 +515,10 @@ export interface ComposedSceneResult {
   lutData?: ComposedSceneLutData;
   /** D3: captureCouplingAudits 有効時の 4x 接点監査クロップ一覧。 */
   couplingAudits?: readonly SceneCouplingAuditEntry[];
+  /** E2: captureValueAudit 有効時の空間バリュー予算・ノタン・歩行ちらつき監査結果。 */
+  valueAudit?: ValueDirectorAuditResult;
+  /** E3: captureMacroAudit 有効時の広域大筆・チャンクドリフト・到達時刻ウェーブ監査結果。 */
+  macroAudit?: MacroAuditResult;
   resolvedTilemaps: ResolvedTilemapLayer[];
   resolvedEntities: ResolvedEntityPlacement[];
   /** 各フレームの評価済みカメラ座標 `[camX, camY]`（シェイク込み）。 */
