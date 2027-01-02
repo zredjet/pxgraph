@@ -9,8 +9,8 @@ AI（CLI 経由）と人間（GUI エディタ経由）が、同じグラフフ�
 
 ## 現在のフェーズ
 
-**Phase 38〜40（MZ 実戦量産フィードバック #1〜#9 統合改修：`--report-dir`/`--no-contact` 確認シート＆メタ JSON 分離、汎用単体画像ターゲット `kind: "image"`、1280×720 ワイド戦闘背景＆`screenWidth`/`screenHeight`、統合 `hd2dManifest`、式関数静的検証 `W_EXPR_*`、`pattern.noise` `threshold`/`mask`＋`L_LAYER_OCCLUDED`、`rpgmaker-sv-actor`/`image` `variants`＋`nameTemplate`、`canvas.allowEdges`/`allowBottomEdge`＋グラフ単位 `lintIgnore`、4ch 並置＋2D 点光源プレビュー確認シート `*.hd2d.contact.png`＆4ch 品質監査）** 実装・検証済み。
-Phase 0〜37 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `docs/SPEC.md` 末尾決定記録参照）。
+**Phase 41（商業レベル表現力 6 大強化：R1 部位ローカル表面解決 `surface`/`pixel.resolve`/`pxgraph.style.json resolveGrammar`/Provenance マップ、R2 色面パレット LUT 段照明 `lighting.mode: "lut"`/`bounceProbe`/`@pxgraph/runtime PxLutLightingRenderer`、R3 接触作画×操作中断遷移リグ `drawings`/`contacts`/`clips.poses`/`cadence`/`impact`/`transitions`/`pxgraph transitions`/`px_transitions`/`PxTransitionPlayer`、D1 多視点プロキシ＆2D チート逆算 `draw.proxyRig`、D2 伏線破壊＆フォーメーション再編成 `vfx.fractureEngrave`、D3 シーン接点作画＆相互干渉 `couplings[]` `immersion`/`yielding`/`interleave`/`scar`）** 実装・検証済み。
+Phase 0〜40 は完了済み（`docs/PHASE0_REPORT.md`〜`PHASE29_REPORT.md` / `docs/SPEC.md` 末尾決定記録参照）。
 
 フェーズが進んだらこの節を書き換える。
 

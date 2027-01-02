@@ -3,35 +3,42 @@
 
 import {
   DITHER_MODES,
+  LOOK_PRESETS,
   PALETTE_PRESETS,
   PIXELIZE_BG_MODES,
   PIXELIZE_SAMPLE_MODES,
   PIXELIZE_STABILIZE_MODES,
   PROMPT_ASSET_KINDS,
+  VALID_DIRECTIONS,
   VALID_LIGHTING_PRESETS,
   buildNanoBananaPromptPack,
   compileGraphText,
   compileSceneText,
   composeScene,
+  isDirection4,
+  isLookPreset,
   isSceneLightingPreset,
   packSheet,
   renderGraph,
+  type Direction4,
   type DitherMode,
+  type LookPreset,
   type PixelizeBgMode,
   type PixelizeSampleMode,
   type PixelizeStabilizeMode,
   type PromptAssetKind,
-  type SceneAssetLoader,
   type SceneLightingPreset,
 } from "@pxgraph/core";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { resolve } from "node:path";
 import { runCompareJob, type CompareMode } from "../../compare";
+import { makeSceneAssetLoader } from "../../compose";
 import { runEvolveJob } from "../../evolve";
 import { buildIngestComparisonSheet, extractStylePaletteHexes, runIngest } from "../../ingest";
 import { runLintJob } from "../../lint";
 import { makeGraphLoader, makeStyleLoader } from "../../loaders";
 import { decodePng, encodePng } from "../../png";
+import { runTransitionsJob } from "../../transitions";
 import { defineMcpTool, errResult, makeImageLoader, stripExt, type McpContent, type McpToolSpec } from "../define";
 
 export const AI_ANALYSIS_MCP_TOOLS: readonly McpToolSpec[] = [
@@ -275,33 +282,7 @@ export const AI_ANALYSIS_MCP_TOOLS: readonly McpToolSpec[] = [
 
       const content: McpContent[] = [];
       if (args.renderPreview !== false) {
-        const baseDir = dirname(absScene);
-        const loader: SceneAssetLoader = (req) => {
-          const full = isAbsolute(req.graph) ? req.graph : resolve(baseDir, req.graph);
-          if (!existsSync(full)) return { error: `missing ${full}` };
-          const overrides = req.set ? new Map(Object.entries(req.set)) : undefined;
-          const cc = compileGraphText(readFileSync(full, "utf8"), {
-            loadImage: makeImageLoader(full),
-            loadStyle: makeStyleLoader(full),
-            loadGraph: makeGraphLoader(full),
-            basePath: full,
-            ...(req.clip ? { clip: req.clip } : {}),
-            ...(req.variant ? { variant: req.variant } : {}),
-            ...(overrides && overrides.size > 0 ? { overrides } : {}),
-          });
-          if (!cc.graph) return { error: "compile failed" };
-          const rr = renderGraph(cc.graph);
-          return {
-            graphPath: full,
-            width: cc.graph.canvas.width,
-            height: cc.graph.canvas.height,
-            frames: cc.graph.canvas.frames,
-            fps: cc.graph.canvas.fps,
-            loop: cc.graph.canvas.loop,
-            anchor: cc.graph.canvas.anchor,
-            render: rr,
-          };
-        };
+        const loader = makeSceneAssetLoader(absScene);
         const preset = typeof args.preset === "string" && isSceneLightingPreset(args.preset) ? (args.preset as SceneLightingPreset) : undefined;
         const paletteLock = typeof args.paletteLock === "string" && PALETTE_PRESETS[args.paletteLock] ? args.paletteLock : undefined;
         const composed = composeScene(sc, loader, {
@@ -482,6 +463,81 @@ export const AI_ANALYSIS_MCP_TOOLS: readonly McpToolSpec[] = [
         return { content };
       } catch (err) {
         return errResult(`ERROR [E_CLI] px_evolve: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+  }),
+
+  defineMcpTool({
+    name: "px_transitions",
+    description:
+      "全クリップ中断遷移のシルエット跳躍・重心移動・ソケット反転を監査し、ワースト遷移比較シート PNG（base64）・ハブ/スメアアトラス・ランタイム遷移マニフェスト JSON を返す。",
+    inputSchema: {
+      type: "object",
+      required: ["file"],
+      properties: {
+        file: { type: "string", description: "対象 *.px.json パス" },
+        outDir: { type: "string", description: "指定時のみ監査シート・アトラス・マニフェストを書き出す出力先フォルダ" },
+        top: { type: "integer", description: "監査シートに並べるワースト遷移件数（1〜64、既定 12）" },
+        variant: { type: "string", description: "バリアント名" },
+        direction: { type: "string", enum: [...VALID_DIRECTIONS], description: "向き指定" },
+        style: { type: "string", description: "共有スタイルファイルパス" },
+        look: { type: "string", enum: [...LOOK_PRESETS], description: "時代ルック上書き" },
+        strict: { type: "boolean", description: "true で未カバー高コスト遷移がある場合にエラー終了" },
+      },
+    },
+    run(args) {
+      const allowed = new Set(["file", "outDir", "top", "variant", "direction", "style", "look", "strict"]);
+      for (const k of Object.keys(args)) {
+        if (!allowed.has(k)) {
+          return errResult(`ERROR [E_CLI] px_transitions: 未知の引数 "${k}" です（許可キー: ${[...allowed].join(", ")}）。`);
+        }
+      }
+      if (typeof args.file !== "string" || args.file.trim() === "") {
+        return errResult("ERROR [E_CLI] px_transitions: file を指定してください。");
+      }
+      if (args.outDir !== undefined && (typeof args.outDir !== "string" || args.outDir.trim() === "")) {
+        return errResult("ERROR [E_CLI] px_transitions: outDir は非空の文字列で指定してください。");
+      }
+      if (args.top !== undefined && (typeof args.top !== "number" || !Number.isInteger(args.top) || args.top < 1 || args.top > 64)) {
+        return errResult(`ERROR [E_CLI] px_transitions: top は 1〜64 の整数で指定してください（指定値: ${String(args.top)}）。`);
+      }
+      if (args.variant !== undefined && (typeof args.variant !== "string" || args.variant.trim() === "")) {
+        return errResult("ERROR [E_CLI] px_transitions: variant は非空の文字列で指定してください。");
+      }
+      if (args.direction !== undefined && (typeof args.direction !== "string" || !isDirection4(args.direction))) {
+        return errResult(`ERROR [E_CLI] px_transitions: 未対応の direction "${String(args.direction)}" です（指定可能: ${VALID_DIRECTIONS.join(", ")}）。`);
+      }
+      if (args.style !== undefined && (typeof args.style !== "string" || args.style.trim() === "")) {
+        return errResult("ERROR [E_CLI] px_transitions: style は非空の文字列で指定してください。");
+      }
+      if (args.look !== undefined && (typeof args.look !== "string" || !isLookPreset(args.look))) {
+        return errResult(`ERROR [E_CLI] px_transitions: 未対応の look "${String(args.look)}" です（指定可能: ${LOOK_PRESETS.join(", ")}）。`);
+      }
+      if (args.strict !== undefined && typeof args.strict !== "boolean") {
+        return errResult("ERROR [E_CLI] px_transitions: strict は boolean で指定してください。");
+      }
+      const outDir = typeof args.outDir === "string" ? args.outDir.trim() : undefined;
+      try {
+        const res = runTransitionsJob({
+          file: args.file.trim(),
+          ...(outDir ? { outDir } : {}),
+          writeOutputs: Boolean(outDir),
+          ...(typeof args.top === "number" ? { top: args.top } : {}),
+          ...(typeof args.variant === "string" ? { variant: args.variant.trim() } : {}),
+          ...(typeof args.direction === "string" ? { direction: args.direction as Direction4 } : {}),
+          ...(typeof args.style === "string" ? { style: args.style.trim() } : {}),
+          ...(typeof args.look === "string" ? { look: args.look as LookPreset } : {}),
+          strict: args.strict === true,
+        });
+        const { contactSheetPng, ...publicRes } = res;
+        const content: McpContent[] = [];
+        if (contactSheetPng) {
+          content.push({ type: "image", mimeType: "image/png", data: Buffer.from(contactSheetPng).toString("base64") });
+        }
+        content.push({ type: "text", text: JSON.stringify(publicRes, null, 2) });
+        return { content, ...(res.ok ? {} : { isError: true }) };
+      } catch (err) {
+        return errResult(`ERROR [E_TRANSITION] ${err instanceof Error ? err.message : String(err)}`);
       }
     },
   }),

@@ -456,6 +456,7 @@ export async function runRefactorVerify(options) {
   const baseRef = options.base;
   const allowIdentical = Boolean(options.allowIdentical);
   const selfTest = Boolean(options.selfTest);
+  const baseCorpus = Boolean(options.baseCorpus);
   const diffDir = options.diffDir ? resolve(REPO_ROOT, options.diffDir) : null;
 
   if (!selfTest) {
@@ -540,26 +541,35 @@ export async function runRefactorVerify(options) {
     runCmd(process.execPath, [workBundle, "schema", workSchemaPath], tmpRoot, "work schema");
     const baseSchema = JSON.parse(readFileSync(baseSchemaPath, "utf8"));
     const workSchema = JSON.parse(readFileSync(workSchemaPath, "utf8"));
-    const unionMap = new Map();
-    for (const n of baseSchema) unionMap.set(n.type, n);
-    for (const n of workSchema) if (!unionMap.has(n.type)) unionMap.set(n.type, n);
-    const unionNodes = [...unionMap.values()].sort((a, b) => (a.type < b.type ? -1 : 1));
+    const schemaNodes = (() => {
+      if (baseCorpus) {
+        return [...baseSchema].sort((a, b) => (a.type < b.type ? -1 : 1));
+      }
+      const unionMap = new Map();
+      for (const n of baseSchema) unionMap.set(n.type, n);
+      for (const n of workSchema) if (!unionMap.has(n.type)) unionMap.set(n.type, n);
+      return [...unionMap.values()].sort((a, b) => (a.type < b.type ? -1 : 1));
+    })();
 
     const fixturesPath = join(tmpRoot, "fixtures.json");
-    runCmd(process.execPath, [workBundle, "list-fixtures", REPO_ROOT, fixturesPath], tmpRoot, "list fixtures");
+    if (baseCorpus) {
+      runCmd(process.execPath, [baseBundle, "list-fixtures", baseDir, fixturesPath], tmpRoot, "list base fixtures");
+    } else {
+      runCmd(process.execPath, [workBundle, "list-fixtures", REPO_ROOT, fixturesPath], tmpRoot, "list fixtures");
+    }
     const fixtures = JSON.parse(readFileSync(fixturesPath, "utf8"));
 
     const cases = [
       ...fixtures.assets.map((f) => ({ id: `asset:${f}`, kind: "asset", filePath: f, expectSuccess: true })),
       ...fixtures.scenes.map((f) => ({ id: `scene:${f}`, kind: "scene", filePath: f, expectSuccess: true })),
       ...buildSelectionMatrixCases(),
-      ...buildSchemaCases(unionNodes),
+      ...buildSchemaCases(schemaNodes),
     ];
 
     const specPath = join(tmpRoot, "spec.json");
     const baseOutPath = join(tmpRoot, "base-results.json");
     const workOutPath = join(tmpRoot, "work-results.json");
-    writeFileSync(specPath, JSON.stringify({ fixtureRoot: REPO_ROOT, cases }), "utf8");
+    writeFileSync(specPath, JSON.stringify({ fixtureRoot: baseCorpus ? baseDir : REPO_ROOT, cases }), "utf8");
 
     runCmd(process.execPath, [baseBundle, "run", specPath, baseOutPath], tmpRoot, "run base oracle");
     runCmd(process.execPath, [workBundle, "run", specPath, workOutPath], tmpRoot, "run work oracle");
@@ -592,10 +602,37 @@ export async function runRefactorVerify(options) {
       }
     }
 
-    const diffs = compareResultLists(baseResults, workResults);
+    const rawDiffs = compareResultLists(baseResults, workResults);
+    // --base-corpus 時のみ、TOP_KEYS 拡張に伴う schema:neg-unknown-top の「使えるキー一覧」ヒント文言差分を
+    // エラーコード(E_UNKNOWN_KEY)・場所・メッセージ一致を確認したうえで許容する
+    const diffs = baseCorpus
+      ? rawDiffs.filter((d) => {
+          if (d.id !== "schema:neg-unknown-top" || d.field !== "issuesJson") return true;
+          try {
+            const bi = JSON.parse(baseMap.get(d.id)?.issuesJson ?? "[]");
+            const wi = JSON.parse(workMap.get(d.id)?.issuesJson ?? "[]");
+            if (
+              bi.length === wi.length &&
+              bi.every(
+                (b, idx) =>
+                  b.code === wi[idx]?.code &&
+                  b.path === wi[idx]?.path &&
+                  b.severity === wi[idx]?.severity &&
+                  b.message === wi[idx]?.message,
+              )
+            ) {
+              return false;
+            }
+          } catch {
+            // keep diff
+          }
+          return true;
+        })
+      : rawDiffs;
 
     const diffDetails = [];
     const caseMap = new Map(cases.map((c) => [c.id, c]));
+    const dumpRoot = baseCorpus ? baseDir : REPO_ROOT;
     for (const d of diffs.slice(0, 5)) {
       let pixelDetail = null;
       let diffPng = null;
@@ -605,7 +642,7 @@ export async function runRefactorVerify(options) {
           const dumpSpec = join(tmpRoot, `dump-${diffDetails.length}.json`);
           const bDump = join(tmpRoot, `dump-b-${diffDetails.length}.json`);
           const wDump = join(tmpRoot, `dump-w-${diffDetails.length}.json`);
-          writeFileSync(dumpSpec, JSON.stringify({ fixtureRoot: REPO_ROOT, caseInput: cInput }), "utf8");
+          writeFileSync(dumpSpec, JSON.stringify({ fixtureRoot: dumpRoot, caseInput: cInput }), "utf8");
           runCmd(process.execPath, [baseBundle, "dump-frames", dumpSpec, bDump], tmpRoot, "dump base frames");
           runCmd(process.execPath, [workBundle, "dump-frames", dumpSpec, wDump], tmpRoot, "dump work frames");
           pixelDetail = findFirstPixelDiff(JSON.parse(readFileSync(bDump, "utf8")), JSON.parse(readFileSync(wDump, "utf8")));
@@ -623,7 +660,7 @@ export async function runRefactorVerify(options) {
       diffs.length === 0 &&
       positiveFailures.length === 0 &&
       negativeFailures.length === 0 &&
-      renderedNodeTypes.size === unionNodes.length;
+      renderedNodeTypes.size === schemaNodes.length;
     return {
       ok,
       baseRef,
@@ -631,7 +668,7 @@ export async function runRefactorVerify(options) {
       assets: fixtures.assets.length,
       scenes: fixtures.scenes.length,
       renderedNodeTypes: renderedNodeTypes.size,
-      totalNodeTypes: unionNodes.length,
+      totalNodeTypes: schemaNodes.length,
       positiveFailures,
       negativeFailures,
       diffCount: diffs.length,
@@ -654,6 +691,7 @@ if (isMain) {
   let diffDir = null;
   let allowIdentical = false;
   let selfTest = false;
+  let baseCorpus = false;
   let asJson = false;
 
   for (let i = 0; i < args.length; i++) {
@@ -662,11 +700,12 @@ if (isMain) {
     else if (a === "--diff-dir" && args[i + 1]) diffDir = args[++i];
     else if (a === "--allow-identical") allowIdentical = true;
     else if (a === "--self-test") selfTest = true;
+    else if (a === "--base-corpus") baseCorpus = true;
     else if (a === "--json") asJson = true;
   }
 
   try {
-    const summary = await runRefactorVerify({ base, diffDir, allowIdentical, selfTest });
+    const summary = await runRefactorVerify({ base, diffDir, allowIdentical, selfTest, baseCorpus });
     if (asJson) {
       process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
     } else if (summary.selfTest) {

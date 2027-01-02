@@ -26,6 +26,7 @@ import drawNineSlice from "./draw/nineSlice";
 import drawPath from "./draw/path";
 import drawPolygon from "./draw/polygon";
 import drawProgressBar from "./draw/progressBar";
+import drawProxyRig from "./draw/proxyRig";
 import drawRect from "./draw/rect";
 import drawRibbon from "./draw/ribbon";
 import drawRock from "./draw/rock";
@@ -71,6 +72,7 @@ import pixelOutline from "./pixel/outline";
 import pixelPaletteSwap from "./pixel/paletteSwap";
 import pixelPatch from "./pixel/patch";
 import pixelReflect from "./pixel/reflect";
+import pixelResolve from "./pixel/resolve";
 import pixelRimlight from "./pixel/rimlight";
 import pixelShade from "./pixel/shade";
 import pixelStack from "./pixel/stack";
@@ -83,6 +85,7 @@ import vfxCloth from "./vfx/cloth";
 import vfxDissolve from "./vfx/dissolve";
 import vfxExplosion from "./vfx/explosion";
 import vfxFlame from "./vfx/flame";
+import vfxFractureEngrave from "./vfx/fractureEngrave";
 import vfxGodray from "./vfx/godray";
 import vfxImpact from "./vfx/impact";
 import vfxLightning from "./vfx/lightning";
@@ -145,6 +148,7 @@ export const ALL_NODES: readonly NodeDef[] = [
   drawIconFrame,
   drawCursor,
   drawVoxel,
+  drawProxyRig,
   patternNoise,
   patternBrick,
   patternStone,
@@ -191,6 +195,7 @@ export const ALL_NODES: readonly NodeDef[] = [
   pixelAutoNormal,
   pixelPatch,
   pixelStack,
+  pixelResolve,
   vfxSmear,
   vfxAfterimage,
   vfxFlame,
@@ -211,6 +216,7 @@ export const ALL_NODES: readonly NodeDef[] = [
   vfxAura,
   vfxExplosion,
   vfxTrail,
+  vfxFractureEngrave,
   compositeLayers,
   outputSheet,
   outputGif,

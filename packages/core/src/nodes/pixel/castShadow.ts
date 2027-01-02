@@ -232,6 +232,7 @@ export default defineNode({
           out.flags[idx] = flags;
           out.emissiveMap[idx] = em;
           out.specularMap[idx] = sp;
+          out.copySurfaceMetaFrom(src, idx, idx);
         } else {
           const fa = a / 255;
           const ba = out.rgba[p4 + 3]! / 255;
@@ -243,10 +244,12 @@ export default defineNode({
           out.flags[idx] = flags;
           out.emissiveMap[idx] = em;
           out.specularMap[idx] = sp;
+          out.copySurfaceMetaFrom(src, idx, idx);
         }
       }
     }
 
+    out.copyPartNamesFrom(src);
     return out;
   },
 });

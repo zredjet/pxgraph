@@ -60,8 +60,10 @@ export default defineNode({
         out.flags[dIdx] = src.flags[sIdx]!;
         out.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
         out.specularMap[dIdx] = src.specularMap[sIdx]!;
+        out.copySurfaceMetaFrom(src, sIdx, dIdx);
       }
     }
+    out.copyPartNamesFrom(src);
     return out;
   },
 });

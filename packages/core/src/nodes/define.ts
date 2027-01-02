@@ -2,6 +2,10 @@
 // 検証、`pxgraph nodes`、`docs/NODES.md`、将来の GUI インスペクタはすべてこの定義から生成する。
 
 import type {
+  CompiledResolveGrammar,
+  CompiledSurfaceConfig,
+} from "../graph/surface-types";
+import type {
   CompiledCanvas,
   CompiledColorMapEntry,
   CompiledLayerSpec,
@@ -291,6 +295,10 @@ export interface ResolvedRampValue {
 }
 
 export interface ResolvedLayerEntry {
+  sourceId: string;
+  layerTag?: number;
+  part?: string;
+  partId?: number;
   buffer: PixelBuffer;
   mode: CompiledLayerSpec["mode"];
   offset: Vec2;
@@ -347,12 +355,24 @@ export interface NodeExecContext {
   readonly canvas: CompiledCanvas;
   readonly evalCtx: EvalContext;
   readonly palette: CompiledPalette;
+  /** R1: true のとき composite.layers / pixel.shade が遅延表面チャンネルを記録する。 */
+  readonly recordSurface: boolean;
+  /** R1: 共有スタイルの解決文法（任意）。 */
+  readonly styleResolveGrammar?: CompiledResolveGrammar;
+  /** R1: トップレベル surface 設定（任意）。 */
+  readonly graphSurface?: CompiledSurfaceConfig;
+  /** 現在のアクティブクリップ名（任意）。 */
+  readonly activeClip?: string;
+  /** D1/D2 診断キャプチャ用コールバック（オプトイン、通常描画時は undefined）。 */
+  readonly onAudit?: (kind: "proxy" | "fracture", data: unknown) => void;
   input(name: string): PixelBuffer | undefined;
   /** 指定した相対フレーム差（例: -1 = 1 フレーム前）の入力バッファを返す（vfx.afterimage 用）。 */
   inputAtFrame(name: string, frameOffset: number, wrapLoop?: boolean): PixelBuffer | undefined;
   requireInput(name: string): PixelBuffer;
   layers(): readonly ResolvedLayerEntry[];
   image(name: string): DecodedImage | undefined;
+  /** 当該パラメータがノード（またはスタイル既定）で明示指定されているか。 */
+  hasParam(name: string): boolean;
   int(name: string): number;
   number(name: string): number;
   bool(name: string): boolean;
@@ -378,7 +398,11 @@ export interface NodeDef {
   inputs: Record<string, InputDef>;
   params: Record<string, ParamDef>;
   example: Record<string, JsonValue>;
+  /** 時間軸（複数フレーム）履歴やフレーム 0 基準アンカーに依存するノードは true。 */
+  temporal?: boolean;
   execute: (ctx: NodeExecContext) => PixelBuffer;
+  /** 任意: 全フレームを一括評価するシーケンス実行（履歴ヒステリシス・ループ収束・フレーム間キャッシュ向け）。 */
+  executeSequence?: (ctxs: readonly NodeExecContext[]) => PixelBuffer[];
 }
 
 export function defineNode(def: NodeDef): NodeDef {

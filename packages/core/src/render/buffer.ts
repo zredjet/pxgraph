@@ -157,6 +157,21 @@ export class PixelBuffer {
   readonly specularMap: Uint8Array;
   /** Phase 14 実 3D 法線オーバーライド（draw.voxel 等の厳密タンジェント法線 RGBA8888、遅延確保）。 */
   normalOverride: Uint8Array | null = null;
+  /** R1 遅延表面チャンネル: グラフ内安定部位 ID（layerId とは独立・未利用時 null で 0 バイト互換）。 */
+  partId: Uint16Array | null = null;
+  /** R1 遅延表面チャンネル: 材質 ID（SHADE_MATERIAL_TO_ID、0=未設定）。 */
+  materialId: Uint8Array | null = null;
+  /** R1 遅延表面チャンネル: ランプ内 1 始まり段数（Uint16 で 256 段超も対応、0=未設定/非ランプ再着色）。 */
+  rampStep: Uint16Array | null = null;
+  /** R1 遅延表面チャンネル: 部位 BBox 正規化 UV（0..65535、512px キャンバスもオーバーフローなし）。 */
+  surfaceU: Uint16Array | null = null;
+  surfaceV: Uint16Array | null = null;
+  /** R1 遅延表面チャンネル: 意味特徴 ID（0=なし）。 */
+  featureId: Uint16Array | null = null;
+  /** R1 遅延表面チャンネル: 決定由来コード（PROVENANCE_CODE）。 */
+  provenance: Uint8Array | null = null;
+  /** R1 遅延表面メタ: partId -> 部位名マップ。 */
+  partNames: Map<number, string> | null = null;
   /** オートタイル等のセル分割サイズ（0 = 画像全体で連続サンプリング、>0 = セル境界でクランプ）。 */
   cellSize = 0;
 
@@ -178,6 +193,155 @@ export class PixelBuffer {
       this.normalOverride = new Uint8Array(this.width * this.height * 4);
     }
     return this.normalOverride;
+  }
+
+  hasSurfaceChannels(): boolean {
+    return (
+      this.partId !== null ||
+      this.materialId !== null ||
+      this.rampStep !== null ||
+      this.surfaceU !== null ||
+      this.surfaceV !== null ||
+      this.featureId !== null ||
+      this.provenance !== null ||
+      this.partNames !== null
+    );
+  }
+
+  ensureSurfaceChannels(): void {
+    const n = this.width * this.height;
+    if (!this.partId) this.partId = new Uint16Array(n);
+    if (!this.materialId) this.materialId = new Uint8Array(n);
+    if (!this.rampStep) this.rampStep = new Uint16Array(n);
+    if (!this.surfaceU) this.surfaceU = new Uint16Array(n);
+    if (!this.surfaceV) this.surfaceV = new Uint16Array(n);
+    if (!this.featureId) this.featureId = new Uint16Array(n);
+    if (!this.provenance) this.provenance = new Uint8Array(n);
+    if (!this.partNames) this.partNames = new Map();
+  }
+
+  copyPartNamesFrom(src: PixelBuffer): void {
+    if (!src.partNames || src.partNames.size === 0) return;
+    if (!this.partNames) this.partNames = new Map();
+    for (const [id, name] of src.partNames) {
+      if (!this.partNames.has(id)) this.partNames.set(id, name);
+    }
+  }
+
+  clearSurfacePixel(idx: number): void {
+    if (this.partId) this.partId[idx] = 0;
+    if (this.materialId) this.materialId[idx] = 0;
+    if (this.rampStep) this.rampStep[idx] = 0;
+    if (this.surfaceU) this.surfaceU[idx] = 0;
+    if (this.surfaceV) this.surfaceV[idx] = 0;
+    if (this.featureId) this.featureId[idx] = 0;
+    if (this.provenance) this.provenance[idx] = 0;
+  }
+
+  copySurfaceMetaFrom(src: PixelBuffer, sIdx: number, dIdx: number): void {
+    if (!src.hasSurfaceChannels()) {
+      if (this.hasSurfaceChannels()) this.clearSurfacePixel(dIdx);
+      return;
+    }
+    const n = this.width * this.height;
+    if (src.partId) {
+      if (!this.partId) this.partId = new Uint16Array(n);
+      this.partId[dIdx] = src.partId[sIdx]!;
+    } else if (this.partId) {
+      this.partId[dIdx] = 0;
+    }
+    if (src.materialId) {
+      if (!this.materialId) this.materialId = new Uint8Array(n);
+      this.materialId[dIdx] = src.materialId[sIdx]!;
+    } else if (this.materialId) {
+      this.materialId[dIdx] = 0;
+    }
+    if (src.rampStep) {
+      if (!this.rampStep) this.rampStep = new Uint16Array(n);
+      this.rampStep[dIdx] = src.rampStep[sIdx]!;
+    } else if (this.rampStep) {
+      this.rampStep[dIdx] = 0;
+    }
+    if (src.surfaceU) {
+      if (!this.surfaceU) this.surfaceU = new Uint16Array(n);
+      this.surfaceU[dIdx] = src.surfaceU[sIdx]!;
+    } else if (this.surfaceU) {
+      this.surfaceU[dIdx] = 0;
+    }
+    if (src.surfaceV) {
+      if (!this.surfaceV) this.surfaceV = new Uint16Array(n);
+      this.surfaceV[dIdx] = src.surfaceV[sIdx]!;
+    } else if (this.surfaceV) {
+      this.surfaceV[dIdx] = 0;
+    }
+    if (src.featureId) {
+      if (!this.featureId) this.featureId = new Uint16Array(n);
+      this.featureId[dIdx] = src.featureId[sIdx]!;
+    } else if (this.featureId) {
+      this.featureId[dIdx] = 0;
+    }
+    if (src.provenance) {
+      if (!this.provenance) this.provenance = new Uint8Array(n);
+      this.provenance[dIdx] = src.provenance[sIdx]!;
+    } else if (this.provenance) {
+      this.provenance[dIdx] = 0;
+    }
+    if (src.partNames && src.partNames.size > 0) {
+      if (!this.partNames) {
+        this.partNames = new Map(src.partNames);
+      } else {
+        const pid = src.partId ? src.partId[sIdx]! : 0;
+        if (pid > 0 && !this.partNames.has(pid)) {
+          const pname = src.partNames.get(pid);
+          if (pname !== undefined) this.partNames.set(pid, pname);
+        }
+      }
+    }
+  }
+
+  /** 1 画素の RGBA＋全メタチャンネルを一括コピーする（プロキシ・破断・シーン接点合成用）。 */
+  copyPixelFullFrom(src: PixelBuffer, sIdx: number, dIdx: number, flipNormalX = false): void {
+    const sp = sIdx * 4;
+    const dp = dIdx * 4;
+    this.rgba[dp] = src.rgba[sp]!;
+    this.rgba[dp + 1] = src.rgba[sp + 1]!;
+    this.rgba[dp + 2] = src.rgba[sp + 2]!;
+    this.rgba[dp + 3] = src.rgba[sp + 3]!;
+    this.copyPixelAllMetaFrom(src, sIdx, dIdx, flipNormalX);
+  }
+
+  /** 1 画素の全メタチャンネル（6 基本 ch + normalOverride + 遅延表面 ch）を統一転送する。 */
+  copyPixelAllMetaFrom(src: PixelBuffer, sIdx: number, dIdx: number, flipNormalX = false): void {
+    this.rampId[dIdx] = src.rampId[sIdx]!;
+    this.heightMap[dIdx] = src.heightMap[sIdx]!;
+    this.layerId[dIdx] = src.layerId[sIdx]!;
+    this.flags[dIdx] = src.flags[sIdx]!;
+    this.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
+    this.specularMap[dIdx] = src.specularMap[sIdx]!;
+    if (src.normalOverride !== null) {
+      const sp = sIdx * 4;
+      const dp = dIdx * 4;
+      if (src.normalOverride[sp + 3]! > 0) {
+        const dstNorm = this.ensureNormalOverride();
+        const nr = src.normalOverride[sp]!;
+        dstNorm[dp] = flipNormalX ? 255 - nr : nr;
+        dstNorm[dp + 1] = src.normalOverride[sp + 1]!;
+        dstNorm[dp + 2] = src.normalOverride[sp + 2]!;
+        dstNorm[dp + 3] = src.normalOverride[sp + 3]!;
+      } else if (this.normalOverride !== null) {
+        this.normalOverride[dp] = 0;
+        this.normalOverride[dp + 1] = 0;
+        this.normalOverride[dp + 2] = 0;
+        this.normalOverride[dp + 3] = 0;
+      }
+    } else if (this.normalOverride !== null) {
+      const dp = dIdx * 4;
+      this.normalOverride[dp] = 0;
+      this.normalOverride[dp + 1] = 0;
+      this.normalOverride[dp + 2] = 0;
+      this.normalOverride[dp + 3] = 0;
+    }
+    this.copySurfaceMetaFrom(src, sIdx, dIdx);
   }
 
   setNormalOverride(x: number, y: number, nx: number, ny: number, nz: number): void {
@@ -205,6 +369,14 @@ export class PixelBuffer {
     if (this.normalOverride) {
       copy.normalOverride = new Uint8Array(this.normalOverride);
     }
+    if (this.partId) copy.partId = new Uint16Array(this.partId);
+    if (this.materialId) copy.materialId = new Uint8Array(this.materialId);
+    if (this.rampStep) copy.rampStep = new Uint16Array(this.rampStep);
+    if (this.surfaceU) copy.surfaceU = new Uint16Array(this.surfaceU);
+    if (this.surfaceV) copy.surfaceV = new Uint16Array(this.surfaceV);
+    if (this.featureId) copy.featureId = new Uint16Array(this.featureId);
+    if (this.provenance) copy.provenance = new Uint8Array(this.provenance);
+    if (this.partNames) copy.partNames = new Map(this.partNames);
     copy.cellSize = this.cellSize;
     return copy;
   }
@@ -244,6 +416,7 @@ export class PixelBuffer {
       this.flags[idx] = 0;
       this.emissiveMap[idx] = 0;
       this.specularMap[idx] = 0;
+      this.clearSurfacePixel(idx);
     } else {
       this.rampId[idx] = rampId;
       this.heightMap[idx] = Math.max(0, Math.min(255, Math.round(heightVal)));
@@ -267,6 +440,7 @@ export class PixelBuffer {
     this.flags[idx] = 0;
     this.emissiveMap[idx] = 0;
     this.specularMap[idx] = 0;
+    this.clearSurfacePixel(idx);
   }
 
   getAlpha(x: number, y: number, wrap = false): number {

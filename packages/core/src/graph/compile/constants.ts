@@ -39,11 +39,15 @@ export const TOP_KEYS = new Set([
   "params",
   "vars",
   "rig",
+  "drawings",
+  "contacts",
   "slots",
   "sockets",
   "hitboxes",
   "variants",
   "clips",
+  "transitions",
+  "surface",
   "parts",
   "groups",
   "nodes",
@@ -74,6 +78,9 @@ export const SUPPRESSIBLE_LINT_CODES: ReadonlySet<string> = new Set([
   "W_DOUBLE_OUTLINE",
   "W_TILE_SEAM",
   "W_LOOP_SEAM",
+  // R1 / R3 表面・接触診断警告
+  "W_SURFACE_GAP_UNSATISFIED",
+  "W_CONTACT_ANCHOR_DRIFT",
   // HD-2D 4ch 監査警告
   "W_HD2D_EMISSIVE_FLOOD",
   "W_HD2D_EMISSIVE_LEAK",
@@ -116,7 +123,7 @@ export const VOXEL_SHAPE_KEYS = new Set(["kind", "pos", "size", "rot", "ramp", "
 export const SDF_KINDS = new Set<SdfPrimitiveKind>(["circle", "box", "roundedBox", "capsule", "polygon", "ring", "star", "crescent"]);
 export const SDF_OPS = new Set<SdfOp>(["union", "smoothUnion", "subtract", "smoothSubtract", "intersect"]);
 export const SDF_SHAPE_KEYS = new Set(["kind", "op", "smoothK", "pos", "to", "size", "r", "r2", "angle", "points", "spikes", "cutOffset", "onion", "ramp"]);
-export const CLIP_KEYS = new Set(["description", "frames", "fps", "frameDurations", "loop", "anchor", "params", "motion", "events"]);
+export const CLIP_KEYS = new Set(["description", "frames", "fps", "frameDurations", "loop", "anchor", "params", "motion", "events", "poses"]);
 export const CANVAS_KEYS = new Set(["size", "frames", "fps", "frameDurations", "loop", "tile", "anchor", "allowSemiAlpha", "allowEdges", "allowBottomEdge"]);
 export const PARAM_LONG_KEYS = new Set(["type", "value", "min", "max", "label"]);
 export const PARAM_TYPES: readonly ParamType[] = ["int", "number", "bool", "vec2", "color"];

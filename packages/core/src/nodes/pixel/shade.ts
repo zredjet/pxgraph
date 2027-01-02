@@ -6,21 +6,11 @@ import {
   shortestAngleDelta,
 } from "../../graph/color";
 import { posMod } from "../../graph/hash";
+import { SHADE_MATERIALS, SHADE_MATERIAL_TO_ID, type ShadeMaterial } from "../../graph/surface-types";
 import { DITHER_MODES, ditherThreshold, type DitherMode } from "../../render/buffer";
 import { defineNode, p } from "../define";
 
-export const SHADE_MATERIALS = [
-  "matte",
-  "metal",
-  "gem",
-  "cloth",
-  "skin",
-  "chrome",
-  "velvet",
-  "iridescent",
-] as const;
-
-export type ShadeMaterial = (typeof SHADE_MATERIALS)[number];
+export { SHADE_MATERIALS, type ShadeMaterial };
 
 function snapToCandidates(
   tr: number,
@@ -581,6 +571,7 @@ export default defineNode({
         let rOut = col[0];
         let gOut = col[1];
         let bOut = col[2];
+        let offRampRecolored = false;
 
         // skin ターミネータ帯の温かみ SSS シフト（1 ランプにつき 1 色の規律ある暖中間色）
         if (
@@ -601,6 +592,7 @@ export default defineNode({
           rOut = sssCol[0];
           gOut = sssCol[1];
           bOut = sssCol[2];
+          offRampRecolored = true;
         } else if (material === "iridescent" && ci > 0) {
           // 角度離散バンドによる玉虫色シフト（最暗影 ci=0 は安定させ、中明〜明部の傾斜面を ±44° シフト）
           const iridPhase = nx * 0.72 - ny * 0.48 + (1 - nz) * 0.52;
@@ -615,6 +607,7 @@ export default defineNode({
             rOut = iridCol[0];
             gOut = iridCol[1];
             bOut = iridCol[2];
+            offRampRecolored = true;
           }
         }
 
@@ -680,6 +673,12 @@ export default defineNode({
         out.rgba[p4 + 3] = a === 255 ? col[3] : a;
         // 元のランプ ID は保持（後段の pixel.outline selective / pixel.weather で参照できるようにする）
         out.rampId[idx] = ramp.id;
+        if (ctx.recordSurface) {
+          out.ensureSurfaceChannels();
+          out.materialId![idx] = SHADE_MATERIAL_TO_ID[material];
+          const recolored = offRampRecolored || rOut !== col[0] || gOut !== col[1] || bOut !== col[2];
+          out.rampStep![idx] = recolored ? 0 : Math.min(65535, ci + 1);
+        }
         // Phase 9/17 HD-2D スペキュラマップ自動出力（RGBA には一切影響しない）
         const matBase =
           material === "chrome"

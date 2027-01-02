@@ -18,6 +18,7 @@ import {
   removeMember,
   replaceValue,
 } from "./patch";
+import { collectRenameSectionEdits, collectSectionPinnedNodesFromRoot } from "./section-refs";
 
 export type EditErrorCode = "E_EDIT_FILE" | "E_EDIT_TARGET" | "E_EDIT_NAME" | "E_EDIT_CYCLE";
 
@@ -33,10 +34,10 @@ export class EditError extends Error {
 
 const IDENT = /^[a-z][a-zA-Z0-9_]*$/;
 const VARIANT_IDENT = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
-const TOP_ORDER = ["version", "description", "extends", "style", "look", "motion", "directions", "events", "locales", "parallax", "canvas", "palette", "params", "vars", "rig", "slots", "sockets", "hitboxes", "variants", "clips", "parts", "groups", "nodes", "layout"];
+const TOP_ORDER = ["version", "description", "extends", "style", "look", "motion", "directions", "events", "locales", "parallax", "canvas", "palette", "params", "vars", "rig", "drawings", "contacts", "slots", "sockets", "hitboxes", "variants", "clips", "transitions", "surface", "parts", "groups", "nodes", "layout"];
 const CANVAS_ORDER = ["size", "frames", "fps", "frameDurations", "loop", "tile", "anchor", "allowSemiAlpha"];
 const PARAM_ORDER = ["type", "value", "min", "max", "label"];
-const LAYER_ORDER = ["in", "mode", "offset", "visible"];
+const LAYER_ORDER = ["in", "part", "mode", "offset", "visible"];
 const GROUP_ORDER = ["label", "color", "nodes", "collapsed"];
 const PART_PREFIX = "part.";
 const RESERVED_PART_INPUT = new Set(["type", "comment", "disabled"]);
@@ -466,55 +467,7 @@ export function renameNode(text: string, oldId: string, newId: string): string {
   }
   const position = findMember(section(text, "layout"), oldId);
   if (position) edits.push({ start: position.keyStart, end: position.keyEnd, insert: JSON.stringify(newId) });
-  const groups = section(text, "groups");
-  if (groups) {
-    for (const gm of groups.members) {
-      if (gm.value.kind !== "object") continue;
-      const gNodes = findMember(gm.value, "nodes")?.value;
-      if (gNodes?.kind === "array") {
-        for (const item of gNodes.items) {
-          if (item.kind === "string" && valueOf(text, item) === oldId) {
-            edits.push({ start: item.start, end: item.end, insert: JSON.stringify(newId) });
-          }
-        }
-      }
-    }
-  }
-  const slots = section(text, "slots");
-  if (slots) {
-    for (const sm of slots.members) {
-      if (sm.value.kind === "string" && valueOf(text, sm.value) === oldId) {
-        edits.push({ start: sm.value.start, end: sm.value.end, insert: JSON.stringify(newId) });
-      } else if (sm.value.kind === "object") {
-        const nVal = findMember(sm.value, "node")?.value;
-        if (nVal && stringAt(text, nVal) === oldId) {
-          edits.push({ start: nVal.start, end: nVal.end, insert: JSON.stringify(newId) });
-        }
-      }
-    }
-  }
-  const hitboxes = section(text, "hitboxes");
-  if (hitboxes) {
-    for (const hm of hitboxes.members) {
-      if (hm.value.kind === "object") {
-        const nVal = findMember(hm.value, "node")?.value;
-        if (nVal && stringAt(text, nVal) === oldId) {
-          edits.push({ start: nVal.start, end: nVal.end, insert: JSON.stringify(newId) });
-        }
-      }
-    }
-  }
-  const parallaxVal = findMember(rootObject(text), "parallax")?.value;
-  if (parallaxVal?.kind === "array") {
-    for (const item of parallaxVal.items) {
-      if (item.kind === "object") {
-        const nVal = findMember(item, "node")?.value;
-        if (nVal && stringAt(text, nVal) === oldId) {
-          edits.push({ start: nVal.start, end: nVal.end, insert: JSON.stringify(newId) });
-        }
-      }
-    }
-  }
+  edits.push(...collectRenameSectionEdits(text, rootObject(text), oldId, newId));
   return applyEdits(text, edits);
 }
 
@@ -754,6 +707,8 @@ export function renamePaletteEntry(text: string, oldName: string, newName: strin
   const edits: TextEdit[] = [{ start: target.keyStart, end: target.keyEnd, insert: JSON.stringify(newName) }];
   const ref = new RegExp(`@${oldName}(?![a-zA-Z0-9_])`, "g");
   const strings: CstNode[] = [];
+  const surf = section(text, "surface");
+  if (surf) collectStrings(surf, strings, new Set(["type", "comment"]));
   collectStrings(nodesObject(text), strings, new Set(["type", "comment"]));
   for (const node of strings) {
     const before = valueOf(text, node) as string;
@@ -1939,37 +1894,7 @@ function partDeclaredInputs(text: string, partName: string): string[] {
 }
 
 function collectSectionPinnedNodes(text: string): Set<string> {
-  const pinned = new Set<string>();
-  const root = rootObject(text);
-  const plM = findMember(root, "parallax")?.value;
-  if (plM?.kind === "array") {
-    for (const item of plM.items) {
-      if (item.kind === "object") {
-        const n = stringAt(text, findMember(item, "node")?.value);
-        if (n) pinned.add(n);
-      }
-    }
-  }
-  const slM = section(text, "slots");
-  if (slM) {
-    for (const m of slM.members) {
-      if (m.value.kind === "string") pinned.add(valueOf(text, m.value) as string);
-      else if (m.value.kind === "object") {
-        const n = stringAt(text, findMember(m.value, "node")?.value);
-        if (n) pinned.add(n);
-      }
-    }
-  }
-  const hbM = section(text, "hitboxes");
-  if (hbM) {
-    for (const m of hbM.members) {
-      if (m.value.kind === "object") {
-        const n = stringAt(text, findMember(m.value, "node")?.value);
-        if (n) pinned.add(n);
-      }
-    }
-  }
-  return pinned;
+  return collectSectionPinnedNodesFromRoot(text, rootObject(text));
 }
 
 export interface PartExtractOptions {

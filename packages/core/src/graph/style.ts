@@ -1,7 +1,9 @@
 // プロジェクト共通スタイル定義（pxgraph.style.json、Phase 7）。
 // 複数グラフからマスターパレット・共通パラメータ・既定の陰影/輪郭方針・時代別ルックを共有する。
 
+import { parseResolveGrammarObject } from "./compile/surface";
 import { parseJson } from "./json";
+import type { CompiledResolveGrammar } from "./surface-types";
 import type { JsonObject, JsonValue, LookPreset } from "./types";
 
 export const VALID_LOOK_PRESETS: readonly LookPreset[] = [
@@ -24,6 +26,7 @@ export interface ParsedStyleFile {
   params: JsonObject;
   nodeDefaults: ReadonlyMap<string, JsonObject>;
   look?: LookPreset;
+  resolveGrammar?: CompiledResolveGrammar;
 }
 
 function isObj(v: JsonValue | undefined): v is JsonObject {
@@ -93,6 +96,21 @@ export function parseStyleText(text: string): { style?: ParsedStyleFile; error?:
     look = root.look;
   }
 
+  let resolveGrammar: CompiledResolveGrammar | undefined;
+  if (root.resolveGrammar !== undefined) {
+    let grammarErr: string | undefined;
+    let grammarHint: string | undefined;
+    resolveGrammar = parseResolveGrammarObject(root.resolveGrammar, "resolveGrammar", (_code, _path, msg, hint) => {
+      if (!grammarErr) {
+        grammarErr = msg;
+        grammarHint = hint;
+      }
+    });
+    if (grammarErr) {
+      return { error: grammarErr, ...(grammarHint ? { hint: grammarHint } : {}) };
+    }
+  }
+
   return {
     style: {
       ...(name ? { name } : {}),
@@ -100,6 +118,7 @@ export function parseStyleText(text: string): { style?: ParsedStyleFile; error?:
       params,
       nodeDefaults,
       ...(look ? { look } : {}),
+      ...(resolveGrammar ? { resolveGrammar } : {}),
     },
   };
 }

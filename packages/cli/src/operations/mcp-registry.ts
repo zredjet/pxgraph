@@ -1,4 +1,4 @@
-// MCP ツール単一レジストリ（全 30 ツールの厳密順序・O(1) Map ディスパッチ・mcp.ts への逆参照ゼロ）。
+// MCP ツール単一レジストリ（全 31 ツールの厳密順序・O(1) Map ディスパッチ・mcp.ts への逆参照ゼロ）。
 
 import { errResult, type McpToolDefinition, type McpToolResult, type McpToolSpec } from "./define";
 import { AI_ANALYSIS_MCP_TOOLS } from "./mcp-tools/ai-analysis-tools";
@@ -6,7 +6,7 @@ import { CORE_MCP_TOOLS } from "./mcp-tools/core-tools";
 import { EXPORT_IMPORT_MCP_TOOLS } from "./mcp-tools/export-import-tools";
 import { RPGMAKER_MCP_TOOLS } from "./mcp-tools/rpgmaker-tools";
 
-/** MCP `tools/list` の互換順序（全 30 ツール・契約テスト固定順）。 */
+/** MCP `tools/list` の互換順序（全 31 ツール・契約テスト固定順）。 */
 export const MCP_TOOL_ORDER = [
   "px_nodes",
   "px_validate",
@@ -38,6 +38,7 @@ export const MCP_TOOL_ORDER = [
   "px_compare",
   "px_lint",
   "px_evolve",
+  "px_transitions",
 ] as const;
 
 const RAW_TOOLS: readonly McpToolSpec[] = [

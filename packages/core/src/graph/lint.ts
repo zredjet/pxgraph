@@ -245,6 +245,28 @@ function collectPinnedNodeRefs(root: JsonObject): Set<string> {
       if (isObj(val) && typeof val.node === "string") pinned.add(val.node);
     }
   }
+  if (isObj(root.drawings)) {
+    for (const partObj of Object.values(root.drawings)) {
+      if (!isObj(partObj)) continue;
+      for (const v of Object.values(partObj)) {
+        if (typeof v === "string") pinned.add(v);
+        else if (isObj(v) && typeof v.node === "string") pinned.add(v.node);
+      }
+    }
+  }
+  if (isObj(root.contacts)) {
+    for (const val of Object.values(root.contacts)) {
+      if (isObj(val)) {
+        if (typeof val.node === "string") pinned.add(val.node);
+        if (typeof val.composite === "string") pinned.add(val.composite);
+      }
+    }
+  }
+  if (isObj(root.transitions) && isObj(root.transitions.hubs)) {
+    for (const val of Object.values(root.transitions.hubs)) {
+      if (isObj(val) && typeof val.node === "string") pinned.add(val.node);
+    }
+  }
   return pinned;
 }
 

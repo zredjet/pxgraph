@@ -67,6 +67,7 @@ export function compileLayersParam(
     } else if (isObj(item)) {
       const allowed = new Set([
         "in",
+        "part",
         "mode",
         "offset",
         "bone",
@@ -164,8 +165,17 @@ export function compileLayersParam(
           snapToPalette = item.snapToPalette;
         }
       }
+      let partName: string | undefined;
+      if (item.part !== undefined) {
+        if (typeof item.part !== "string" || item.part.trim() === "") {
+          error("E_TYPE", `${itemPath}.part`, "layers[].part は空でない部位名文字列で書きます。");
+        } else {
+          partName = item.part.trim();
+        }
+      }
       out.push({
         in: item.in,
+        ...(partName ? { part: partName } : {}),
         mode,
         offset: offsetFn,
         visible: visibleFn,

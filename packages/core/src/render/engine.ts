@@ -2,28 +2,30 @@
 
 import { buildAllFrameContexts } from "../graph/rig";
 import type {
-  CompiledColorMapEntry,
   CompiledGraph,
-  CompiledLegendEntry,
-  CompiledNode,
-  CompiledPixelPatchItem,
-  DecodedImage,
-  EvalContext,
   HitboxKind,
   JsonPrimitive,
-  Point2D,
   Rgba,
   Vec2,
 } from "../graph/types";
-import type { NodeExecContext, ResolvedLayerEntry, ResolvedPixelPatch, ResolvedRampValue, ResolvedSdfShape, ResolvedVoxelShape } from "../nodes/define";
 import { packSheet } from "../nodes/output/sheet";
 import { applyLookToBuffer } from "../nodes/pixel/look";
 import { NODE_MAP } from "../nodes/registry";
+import { applyPoseImpactToFrame, resolveEffectiveNodeFrameForRig } from "./actionRigExec";
 import { PixelBuffer } from "./buffer";
 import { extractEmissiveMap, extractSpecularMap } from "./channels";
 import { analyzeFrames } from "./diagnostics";
 import type { RenderDiagnostics } from "./diagnostics";
+import {
+  executeCompiledNode,
+  findActivePose,
+  graphHasTemporalFeatures,
+  makeNodeExecContext,
+  resolveDisabledBypassFrames,
+  type NodeAuditCollector,
+} from "./eval-nodes";
 import { generateNormalMap } from "./normal";
+import { renderProvenanceVisual, resolveSurfaceFrames } from "./surfaceResolve";
 
 export interface RenderedSheet {
   nodeId: string;
@@ -124,88 +126,19 @@ export interface RenderResult {
   hasSheetOutput: boolean;
   gif?: RenderedGifSpec;
   sequence?: RenderedSequenceSpec;
+  /** R1: トップレベル surface 解決時の決定由来マップ列（オプトイン）。 */
+  provenanceFrames?: PixelBuffer[];
+  /** D1/D2: --show-proxy / --show-fracture 要求時に収集する診断データ。 */
+  proxyAudits?: unknown[];
+  fractureAudits?: unknown[];
   diagnostics: RenderDiagnostics;
 }
 
-function makeExecContext(
-  node: CompiledNode,
-  graph: CompiledGraph,
-  evalCtx: EvalContext,
-  frameIndex: number,
-  allNodeFrames: ReadonlyMap<string, readonly PixelBuffer[]>,
-): NodeExecContext {
-  const evalParam = <T>(name: string): T => {
-    const fn = node.params.get(name);
-    if (!fn) throw new Error(`内部エラー: ノード "${node.id}" にパラメータ "${name}" がありません。`);
-    return fn(evalCtx) as T;
-  };
-
-  return {
-    nodeId: node.id,
-    canvas: graph.canvas,
-    evalCtx,
-    palette: graph.palette,
-    input(name: string): PixelBuffer | undefined {
-      const srcId = node.inputs.get(name);
-      return srcId ? allNodeFrames.get(srcId)?.[frameIndex] : undefined;
-    },
-    inputAtFrame(name: string, frameOffset: number, wrapLoop = graph.canvas.loop): PixelBuffer | undefined {
-      const srcId = node.inputs.get(name);
-      if (!srcId) return undefined;
-      const list = allNodeFrames.get(srcId);
-      if (!list || list.length === 0) return undefined;
-      const rawIdx = frameIndex + Math.round(frameOffset);
-      if (rawIdx >= 0 && rawIdx < list.length) return list[rawIdx];
-      if (!wrapLoop) return undefined;
-      const wrapped = ((rawIdx % list.length) + list.length) % list.length;
-      return list[wrapped];
-    },
-    requireInput(name: string): PixelBuffer {
-      const srcId = node.inputs.get(name);
-      const buf = srcId ? allNodeFrames.get(srcId)?.[frameIndex] : undefined;
-      if (!buf) throw new Error(`内部エラー: ノード "${node.id}" の入力 "${name}" が見つかりません。`);
-      return buf;
-    },
-    layers(): readonly ResolvedLayerEntry[] {
-      if (!node.layers) return [];
-      return node.layers.map((spec) => {
-        const buf = allNodeFrames.get(spec.in)?.[frameIndex];
-        if (!buf) throw new Error(`内部エラー: レイヤー "${spec.in}" が見つかりません。`);
-        return {
-          buffer: buf,
-          mode: spec.mode,
-          offset: spec.offset(evalCtx),
-          visible: spec.visible(evalCtx),
-          ...(spec.angle ? { angle: spec.angle(evalCtx) } : {}),
-          ...(spec.pivot ? { pivot: spec.pivot(evalCtx) } : {}),
-          ...(spec.opacity ? { opacity: spec.opacity(evalCtx) } : {}),
-          ...(spec.dither ? { dither: spec.dither } : {}),
-          ...(spec.snapToPalette !== undefined ? { snapToPalette: spec.snapToPalette } : {}),
-        };
-      });
-    },
-    image(name: string): DecodedImage | undefined {
-      const key = evalParam<string>(name);
-      return graph.images.get(key);
-    },
-    int: (name) => evalParam<number>(name),
-    number: (name) => evalParam<number>(name),
-    bool: (name) => evalParam<boolean>(name),
-    vec2: (name) => evalParam<Vec2>(name),
-    color: (name) => evalParam<Rgba | null>(name),
-    ramp: (name) => evalParam<ResolvedRampValue>(name),
-    enumVal: (name) => evalParam<string | number>(name),
-    points: (name) => evalParam<readonly Point2D[]>(name),
-    gridRows: (name) => evalParam<readonly string[]>(name),
-    legend: (name) => evalParam<ReadonlyMap<string, CompiledLegendEntry>>(name),
-    pixels: (name) => evalParam<readonly ResolvedPixelPatch[]>(name),
-    perFramePixels: (name) => evalParam<ReadonlyMap<number, readonly CompiledPixelPatchItem[]>>(name),
-    colorMap: (name) => evalParam<readonly CompiledColorMapEntry[]>(name),
-    string: (name) => evalParam<string>(name),
-    voxelShapes: (name) => evalParam<readonly ResolvedVoxelShape[]>(name),
-    sdfShapes: (name) => evalParam<readonly ResolvedSdfShape[]>(name),
-    rampEnumMap: (name) => evalParam<ReadonlyMap<number, string>>(name),
-  };
+export interface RenderGraphOptions {
+  /** D1/D2 診断データ収集を有効にする（既定 false）。 */
+  captureAudits?: boolean;
+  /** targetNodeId 指定時も look / surface / sockets を適用する（transitions ノードハブ評価用）。 */
+  applyPostForTargetNode?: boolean;
 }
 
 function computeOpaqueBbox(buf: PixelBuffer, pad: number): [number, number, number, number] | null {
@@ -233,41 +166,7 @@ function computeOpaqueBbox(buf: PixelBuffer, pad: number): [number, number, numb
   return [rx, ry, Math.max(1, rx2 - rx + 1), Math.max(1, ry2 - ry + 1)];
 }
 
-/** Phase 34: disabled ノードの非破壊バイパス先フレーム列を解決する（renderGraph / renderFrameAllNodes 共通）。 */
-function resolveDisabledBypassFrames(
-  node: CompiledNode,
-  graph: CompiledGraph,
-  allNodeFrames: ReadonlyMap<string, readonly PixelBuffer[]>,
-  frameCount: number,
-): PixelBuffer[] {
-  if (node.bypassTo === null) {
-    return Array.from({ length: frameCount }, () => new PixelBuffer(graph.canvas.width, graph.canvas.height));
-  }
-  let passthroughSrc: string | undefined;
-  if (typeof node.bypassTo === "string") {
-    passthroughSrc = node.bypassTo;
-  } else if (node.inputs.has("in")) {
-    passthroughSrc = node.inputs.get("in");
-  } else {
-    // mask / map のみのジェネレータノード（vfx.liquid / pixel.caustics 等）を誤って mask 素通ししない
-    for (const [port, src] of node.inputs) {
-      if (port !== "mask" && port !== "map") {
-        passthroughSrc = src;
-        break;
-      }
-    }
-    if (!passthroughSrc && node.layers && node.layers.length > 0) {
-      passthroughSrc = node.layers[0]!.in;
-    }
-  }
-  const existing = passthroughSrc ? allNodeFrames.get(passthroughSrc) : undefined;
-  if (existing && existing.length >= frameCount) {
-    return frameCount === existing.length ? [...existing] : existing.slice(0, frameCount);
-  }
-  return Array.from({ length: frameCount }, () => new PixelBuffer(graph.canvas.width, graph.canvas.height));
-}
-
-export function renderGraph(graph: CompiledGraph, targetNodeId?: string): RenderResult {
+export function renderGraph(graph: CompiledGraph, targetNodeId?: string, options?: RenderGraphOptions): RenderResult {
   const paramMap = new Map<string, number | boolean | Vec2 | Rgba>();
   for (const [k, def] of graph.params) {
     paramMap.set(k, def.value);
@@ -293,29 +192,65 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string): Render
     graph.activeDirection,
   );
 
-  // トポロジカル順でノード単位×全フレーム評価（vfx.afterimage 等が前フレームを O(1) 参照できる）
+  // トポロジカル順でノード単位×全フレーム評価（vfx.afterimage / pixel.resolve 等が前後フレームを参照できる）
   const allNodeFrames = new Map<string, PixelBuffer[]>();
+  const audits: NodeAuditCollector | undefined = options?.captureAudits
+    ? { proxyAudits: [], fractureAudits: [] }
+    : undefined;
+  const extraWarnings: import("../graph/types").Issue[] = [];
+  const applyPost = !targetNodeId || Boolean(options?.applyPostForTargetNode);
   const needExtraNodes =
-    !targetNodeId && (graph.parallax.length > 0 || graph.slots.length > 0 || graph.hitboxes.some((hb) => Boolean(hb.node)));
+    (!targetNodeId &&
+      (graph.parallax.length > 0 ||
+        graph.slots.length > 0 ||
+        graph.hitboxes.some((hb) => Boolean(hb.node)) ||
+        Boolean(graph.transitions && graph.transitions.hubs.size > 0))) ||
+    (applyPost && graph.hitboxes.some((hb) => Boolean(hb.node)));
   for (const id of graph.order) {
     const node = graph.nodes.get(id)!;
-    if (node.disabled) {
-      allNodeFrames.set(id, resolveDisabledBypassFrames(node, graph, allNodeFrames, frameCount));
-      if (id === outNodeId && !needExtraNodes) break;
-      continue;
-    }
-    const def = NODE_MAP.get(node.type)!;
-    const framesOut: PixelBuffer[] = [];
-    for (let f = 0; f < frameCount; f++) {
-      const execCtx = makeExecContext(node, graph, evalCtxs[f]!, f, allNodeFrames);
-      framesOut.push(def.execute(execCtx));
-    }
+    const framesOut = executeCompiledNode(node, graph, evalCtxs, allNodeFrames, audits, extraWarnings);
     allNodeFrames.set(id, framesOut);
     if (id === outNodeId && !needExtraNodes) break;
   }
 
-  const rawRenderedFrames = allNodeFrames.get(outNodeId)!;
-  const activeLook = !targetNodeId && graph.look && graph.look !== "none" ? graph.look : undefined;
+  let rawRenderedFrames = allNodeFrames.get(outNodeId)!;
+  // pixel.resolve が outNodeId 上流で既に実行済みなら、engine 側の二重表面解決を抑止する
+  const hasUpstreamResolve = (() => {
+    const seen = new Set<string>();
+    const stack = [outNodeId];
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      const n = graph.nodes.get(cur);
+      if (!n) continue;
+      if (!n.disabled && n.type === "pixel.resolve") return true;
+      for (const src of n.inputs.values()) stack.push(src);
+      if (n.layers) for (const l of n.layers) stack.push(l.in);
+    }
+    return false;
+  })();
+
+  let provenanceFrames: PixelBuffer[] | undefined;
+  if (applyPost && graph.surface?.enabled && !hasUpstreamResolve) {
+    const sRes = resolveSurfaceFrames(rawRenderedFrames, graph.surface, graph.palette, graph.activeClip);
+    rawRenderedFrames = sRes.frames;
+    provenanceFrames = sRes.provenanceFrames;
+    extraWarnings.push(...sRes.warnings);
+  } else if (rawRenderedFrames.some((f) => f.provenance !== null)) {
+    // pixel.resolve 単体または --node 指定でも --show-provenance を確実に機能させる
+    provenanceFrames = rawRenderedFrames.map((f) => renderProvenanceVisual(f));
+  }
+  if (applyPost && graph.activeClip) {
+    const hasImpact = graph.clips.get(graph.activeClip)?.poses?.some((p) => p.impact !== "none");
+    if (hasImpact) {
+      rawRenderedFrames = rawRenderedFrames.map((buf, f) => {
+        const pose = findActivePose(graph, f);
+        return pose && pose.impact !== "none" ? applyPoseImpactToFrame(buf, pose.impact) : buf;
+      });
+    }
+  }
+  const activeLook = applyPost && graph.look && graph.look !== "none" ? graph.look : undefined;
   const renderedFrames = activeLook
     ? rawRenderedFrames.map((buf) => applyLookToBuffer(buf, activeLook))
     : rawRenderedFrames;
@@ -399,11 +334,15 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string): Render
   const specularBuffer =
     sheetSpecular && specularFrames ? packSheet(specularFrames, columns, paddingPx, scale).buffer : undefined;
 
-  // Phase 9: モジュラー着せ替えスロット
+  // Phase 9: モジュラー着せ替えスロット（R3: ポーズの drawings 差し替え・cadence を同期反映）
   const slots: RenderedSlot[] | undefined =
     !targetNodeId && graph.slots.length > 0
       ? graph.slots.map((sl) => {
-          const rawSlFrames = allNodeFrames.get(sl.node) ?? [];
+          const baseList = allNodeFrames.get(sl.node) ?? [];
+          const rawSlFrames = baseList.map((_, f) => {
+            const pose = findActivePose(graph, f);
+            return resolveEffectiveNodeFrameForRig(graph, sl.node, sl.name, pose, f, allNodeFrames, evalCtxs[f]) ?? baseList[f]!;
+          });
           const slFrames = activeLook ? rawSlFrames.map((b) => applyLookToBuffer(b, activeLook)) : rawSlFrames;
           return {
             name: sl.name,
@@ -421,7 +360,7 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string): Render
 
   // Phase 9: ソケット＆ヒットボックスのフレーム別算出
   let socketsData: RenderedSocketsData | undefined;
-  if (!targetNodeId && (graph.sockets.length > 0 || graph.hitboxes.length > 0 || graph.rigOrder.length > 0)) {
+  if (applyPost && (graph.sockets.length > 0 || graph.hitboxes.length > 0 || graph.rigOrder.length > 0)) {
     const [ax, ay] = graph.canvas.anchor;
     const perFrame: FrameSocketsData[] = [];
     for (let f = 0; f < frameCount; f++) {
@@ -461,7 +400,8 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string): Render
           continue;
         }
         if (hb.node) {
-          const buf = allNodeFrames.get(hb.node)?.[f];
+          const pose = findActivePose(graph, f);
+          const buf = resolveEffectiveNodeFrameForRig(graph, hb.node, hb.name, pose, f, allNodeFrames, ectx);
           hbMap[hb.name] = { kind: hb.kind, rect: buf ? computeOpaqueBbox(buf, hb.pad) : null };
         } else if (hb.rect) {
           const rx = Math.round(hb.rect[0](ectx)) - hb.pad;
@@ -496,7 +436,16 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string): Render
     });
   }
 
-  const diagnostics = analyzeFrames(renderedFrames, graph.canvas, targetNodeId !== undefined, graph.lintIgnore);
+  const diagnostics = analyzeFrames(renderedFrames, graph.canvas, !applyPost, graph.lintIgnore);
+  if (extraWarnings.length > 0) {
+    const filteredExtra =
+      graph.lintIgnore && graph.lintIgnore.length > 0
+        ? extraWarnings.filter((w) => !graph.lintIgnore!.includes(w.code))
+        : extraWarnings;
+    if (filteredExtra.length > 0) {
+      diagnostics.warnings = [...diagnostics.warnings, ...filteredExtra];
+    }
+  }
 
   return {
     frames: renderedFrames,
@@ -525,6 +474,9 @@ export function renderGraph(graph: CompiledGraph, targetNodeId?: string): Render
     hasSheetOutput,
     gif,
     sequence,
+    ...(provenanceFrames ? { provenanceFrames } : {}),
+    ...(audits && audits.proxyAudits.length > 0 ? { proxyAudits: audits.proxyAudits } : {}),
+    ...(audits && audits.fractureAudits.length > 0 ? { fractureAudits: audits.fractureAudits } : {}),
     diagnostics,
   };
 }
@@ -547,23 +499,14 @@ export function renderFrameAllNodes(graph: CompiledGraph, frame: number): Map<st
     graph.motion,
     graph.activeDirection,
   );
-  const hasTemporal = [...graph.nodes.values()].some((n) => n.type === "vfx.afterimage");
+  const hasTemporal = graphHasTemporalFeatures(graph);
 
   const nodeBuffers = new Map<string, PixelBuffer>();
   if (hasTemporal && graph.canvas.frames > 1) {
     const allNodeFrames = new Map<string, PixelBuffer[]>();
     for (const id of graph.order) {
       const node = graph.nodes.get(id)!;
-      const framesOut: PixelBuffer[] = node.disabled
-        ? resolveDisabledBypassFrames(node, graph, allNodeFrames, graph.canvas.frames)
-        : (() => {
-            const def = NODE_MAP.get(node.type)!;
-            const list: PixelBuffer[] = [];
-            for (let i = 0; i < graph.canvas.frames; i++) {
-              list.push(def.execute(makeExecContext(node, graph, evalCtxs[i]!, i, allNodeFrames)));
-            }
-            return list;
-          })();
+      const framesOut = executeCompiledNode(node, graph, evalCtxs, allNodeFrames);
       allNodeFrames.set(id, framesOut);
       nodeBuffers.set(id, framesOut[f]!);
     }
@@ -574,7 +517,11 @@ export function renderFrameAllNodes(graph: CompiledGraph, frame: number): Map<st
       const node = graph.nodes.get(id)!;
       const buf = node.disabled
         ? resolveDisabledBypassFrames(node, graph, singleFrames, 1)[0]!
-        : NODE_MAP.get(node.type)!.execute(makeExecContext(node, graph, evalCtx, 0, singleFrames));
+        : (() => {
+            const def = NODE_MAP.get(node.type)!;
+            const execCtx = makeNodeExecContext(node, graph, evalCtx, 0, singleFrames, evalCtxs);
+            return def.executeSequence ? def.executeSequence([execCtx])[0]! : def.execute(execCtx);
+          })();
       singleFrames.set(id, [buf]);
       nodeBuffers.set(id, buf);
     }

@@ -67,6 +67,9 @@ export const RECIPE_MAP = [
   ["bioluminescent-mushroom-grove.px.json", "bioluminescent-mushroom-grove.px.json"],
   ["supernova-aura-paladin.px.json", "supernova-aura-paladin.px.json"],
   ["arcade-pixel-explosion.px.json", "arcade-pixel-explosion.px.json"],
+  ["valkyrie-surface-resolve.px.json", "valkyrie-surface-resolve.px.json"],
+  ["sentinel-proxy-turnaround.px.json", "sentinel-proxy-turnaround.px.json"],
+  ["relic-fracture-shatter.px.json", "relic-fracture-shatter.px.json"],
 ];
 
 function isManagedSkillAsset(name) {

@@ -98,6 +98,7 @@ function copyPixelMeta(src: PixelBuffer, dst: PixelBuffer, sIdx: number, dIdx: n
   dst.flags[dIdx] = src.flags[sIdx]!;
   dst.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
   dst.specularMap[dIdx] = src.specularMap[sIdx]!;
+  dst.copySurfaceMetaFrom(src, sIdx, dIdx);
   if (src.normalOverride && src.normalOverride[sp + 3]! > 0) {
     const nOut = dst.ensureNormalOverride();
     nOut[dp] = src.normalOverride[sp]!;

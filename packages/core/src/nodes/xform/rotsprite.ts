@@ -38,6 +38,7 @@ function scale2x(src: PixelBuffer): PixelBuffer {
     out.flags[dIdx] = src.flags[sIdx]!;
     out.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
     out.specularMap[dIdx] = src.specularMap[sIdx]!;
+    out.copySurfaceMetaFrom(src, sIdx, dIdx);
   };
 
   for (let y = 0; y < h; y++) {
@@ -128,8 +129,10 @@ export function rotatePixelBuffer(
       out.flags[dIdx] = up.flags[sIdx]!;
       out.emissiveMap[dIdx] = up.emissiveMap[sIdx]!;
       out.specularMap[dIdx] = up.specularMap[sIdx]!;
+      out.copySurfaceMetaFrom(up, sIdx, dIdx);
     }
   }
+  out.copyPartNamesFrom(src);
   return out;
 }
 

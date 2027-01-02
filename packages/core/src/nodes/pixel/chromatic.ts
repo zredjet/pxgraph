@@ -283,6 +283,7 @@ export default defineNode({
             ? Math.max(src.emissiveMap[srcIdx]!, mode === "hologram" ? Math.round(emissiveVal * (0.65 + 0.35 * ((y + scanScroll) & 1))) : emissiveVal)
             : src.emissiveMap[srcIdx]!;
         out.emissiveMap[idx] = effEm;
+        out.copySurfaceMetaFrom(src, srcIdx, idx);
 
         if (srcNorm && srcNorm[srcIdx * 4 + 3]! > 0) {
           const dstNorm = out.ensureNormalOverride();
@@ -295,6 +296,7 @@ export default defineNode({
       }
     }
 
+    out.copyPartNamesFrom(src);
     return out;
   },
 });

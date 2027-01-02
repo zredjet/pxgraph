@@ -51,6 +51,9 @@ export interface RenderCliOptions {
   allLooks: boolean;
   splitSlots: boolean;
   showSockets: boolean;
+  showProvenance: boolean;
+  showProxy: boolean;
+  showFracture: boolean;
   checkA11y: boolean;
   locale?: string;
   localeFile?: string;
@@ -170,6 +173,9 @@ export function parseRenderCliArgs(
   let allLooks = false;
   let splitSlots = false;
   let showSockets = false;
+  let showProvenance = false;
+  let showProxy = false;
+  let showFracture = false;
   let checkA11y = false;
   let locale: string | undefined;
   let localeFile: string | undefined;
@@ -346,6 +352,12 @@ export function parseRenderCliArgs(
       splitSlots = true;
     } else if (a === "--show-sockets") {
       showSockets = true;
+    } else if (a === "--show-provenance") {
+      showProvenance = true;
+    } else if (a === "--show-proxy") {
+      showProxy = true;
+    } else if (a === "--show-fracture") {
+      showFracture = true;
     } else if (a === "--check-a11y") {
       checkA11y = true;
     } else if (a === "--locale") {
@@ -416,6 +428,9 @@ export function parseRenderCliArgs(
       allLooks,
       splitSlots,
       showSockets,
+      showProvenance,
+      showProxy,
+      showFracture,
       checkA11y,
       locale,
       localeFile,

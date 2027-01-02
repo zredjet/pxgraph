@@ -22,6 +22,7 @@ function cloneJson<T extends JsonValue>(v: T): T {
 const DICT_SECTIONS = new Set([
   "palette",
   "vars",
+  "contacts",
   "slots",
   "sockets",
   "hitboxes",
@@ -31,7 +32,7 @@ const DICT_SECTIONS = new Set([
 ]);
 
 /** 2 階層マージする辞書セクション（オブジェクト同士はフィールド単位マージ）。 */
-const NESTED_DICT_SECTIONS = new Set(["rig", "clips", "variants", "slots", "sockets", "hitboxes", "locales"]);
+const NESTED_DICT_SECTIONS = new Set(["rig", "drawings", "clips", "variants", "slots", "sockets", "hitboxes", "locales"]);
 
 /**
  * `params` エントリの賢い継承マージ。
@@ -186,6 +187,16 @@ export function mergeGraphObjects(parent: JsonObject, child: JsonObject): JsonOb
             ) {
               delete sub.frameDurations;
             }
+            // 子が clips.<name>.frames を変更して poses を未指定なら、長さ不整合の親 poses を除去
+            if (key === "clips" && dv.frames !== undefined && dv.poses === undefined && Array.isArray(sub.poses)) {
+              const sum = sub.poses.reduce(
+                (acc: number, p) => acc + (isObj(p) && typeof p.frames === "number" ? Math.round(p.frames) : 0),
+                0,
+              );
+              if (typeof sub.frames === "number" && sum !== sub.frames) {
+                delete sub.poses;
+              }
+            }
             mergedDict[dk] = sub;
           } else {
             mergedDict[dk] = cloneJson(dv);
@@ -194,6 +205,71 @@ export function mergeGraphObjects(parent: JsonObject, child: JsonObject): JsonOb
         out[key] = mergedDict;
       } else {
         out[key] = cloneJson(childVal);
+      }
+      continue;
+    }
+
+    if (key === "surface") {
+      if (isObj(out.surface) && isObj(childVal)) {
+        const mergedSurface: JsonObject = { ...out.surface };
+        for (const [sk, sv] of Object.entries(childVal)) {
+          if (sv === null) delete mergedSurface[sk];
+          else if ((sk === "minCluster" || sk === "contour" || sk === "temporal" || sk === "grammar") && isObj(mergedSurface[sk]) && isObj(sv)) {
+            const sub: JsonObject = { ...(mergedSurface[sk] as JsonObject) };
+            for (const [k2, v2] of Object.entries(sv)) {
+              if (v2 === null) {
+                delete sub[k2];
+              } else if (sk === "grammar" && k2 === "materials" && isObj(sub.materials) && isObj(v2)) {
+                const mats: JsonObject = { ...(sub.materials as JsonObject) };
+                for (const [mk, mv] of Object.entries(v2)) {
+                  if (mv === null) delete mats[mk];
+                  else if (isObj(mats[mk]) && isObj(mv)) {
+                    const matObj: JsonObject = { ...(mats[mk] as JsonObject) };
+                    for (const [fk, fv] of Object.entries(mv)) {
+                      if (fv === null) delete matObj[fk];
+                      else matObj[fk] = cloneJson(fv);
+                    }
+                    mats[mk] = matObj;
+                  } else {
+                    mats[mk] = cloneJson(mv);
+                  }
+                }
+                sub.materials = mats;
+              } else {
+                sub[k2] = cloneJson(v2);
+              }
+            }
+            mergedSurface[sk] = sub;
+          } else {
+            mergedSurface[sk] = cloneJson(sv);
+          }
+        }
+        out.surface = mergedSurface;
+      } else {
+        out.surface = cloneJson(childVal);
+      }
+      continue;
+    }
+
+    if (key === "transitions") {
+      if (isObj(out.transitions) && isObj(childVal)) {
+        const mergedTr: JsonObject = { ...out.transitions };
+        for (const [tk, tv] of Object.entries(childVal)) {
+          if (tv === null) delete mergedTr[tk];
+          else if (tk === "hubs" && isObj(mergedTr.hubs) && isObj(tv)) {
+            const hubs: JsonObject = { ...(mergedTr.hubs as JsonObject) };
+            for (const [hk, hv] of Object.entries(tv)) {
+              if (hv === null) delete hubs[hk];
+              else hubs[hk] = cloneJson(hv);
+            }
+            mergedTr.hubs = hubs;
+          } else {
+            mergedTr[tk] = cloneJson(tv);
+          }
+        }
+        out.transitions = mergedTr;
+      } else {
+        out.transitions = cloneJson(childVal);
       }
       continue;
     }
@@ -218,7 +294,7 @@ export function mergeGraphObjects(parent: JsonObject, child: JsonObject): JsonOb
   }
 
   // マージ後、null が残っている辞書エントリを念のため除去（親なしで子が null を書いた場合）
-  for (const sec of ["params", "palette", "vars", "rig", "slots", "sockets", "hitboxes", "variants", "clips", "parts", "groups", "nodes"]) {
+  for (const sec of ["params", "palette", "vars", "rig", "drawings", "contacts", "slots", "sockets", "hitboxes", "variants", "clips", "parts", "groups", "nodes"]) {
     const v = out[sec];
     if (isObj(v)) {
       for (const [k, entry] of Object.entries(v)) {

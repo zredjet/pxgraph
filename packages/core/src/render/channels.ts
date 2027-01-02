@@ -67,28 +67,8 @@ export function copyPixelMeta(
     }
     return;
   }
-  dst.rampId[di] = src.rampId[si]!;
-  dst.heightMap[di] = src.heightMap[si]!;
-  dst.layerId[di] = src.layerId[si]!;
-  dst.flags[di] = src.flags[si]!;
-  dst.emissiveMap[di] = src.emissiveMap[si]!;
-  dst.specularMap[di] = src.specularMap[si]!;
-  const sp = si * 4;
-  if (src.normalOverride !== null && src.normalOverride[sp + 3]! > 0) {
-    const dstNorm = dst.ensureNormalOverride();
-    const dp = di * 4;
-    const nr = src.normalOverride[sp]!;
-    dstNorm[dp] = flipNormalX ? 255 - nr : nr;
-    dstNorm[dp + 1] = src.normalOverride[sp + 1]!;
-    dstNorm[dp + 2] = src.normalOverride[sp + 2]!;
-    dstNorm[dp + 3] = src.normalOverride[sp + 3]!;
-  } else if (dst.normalOverride !== null) {
-    const dp = di * 4;
-    dst.normalOverride[dp] = 0;
-    dst.normalOverride[dp + 1] = 0;
-    dst.normalOverride[dp + 2] = 0;
-    dst.normalOverride[dp + 3] = 0;
-  }
+  dst.copyPixelAllMetaFrom(src, si, di, flipNormalX);
+  dst.copyPartNamesFrom(src);
 }
 
 /** 指定画素の HD-2D メタデータを含む全チャンネルを初期化する（セル上書きクリア用）。 */
@@ -106,6 +86,7 @@ export function clearPixelMeta(buf: PixelBuffer, idx: number): void {
     buf.normalOverride[p4 + 2] = 0;
     buf.normalOverride[p4 + 3] = 0;
   }
+  buf.clearSurfacePixel(idx);
 }
 
 /** 結合済み PixelBuffer から HD-2D 同期 3 チャンネル（normal / emissive / specular）を一括抽出する。 */

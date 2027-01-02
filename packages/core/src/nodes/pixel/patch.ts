@@ -27,6 +27,9 @@ export default defineNode({
         out.clearPixel(item.x, item.y, wrap);
       } else {
         out.setPixel(item.x, item.y, item.color, item.rampId, 200, 1, wrap);
+        if (out.rampStep && item.x >= 0 && item.x < out.width && item.y >= 0 && item.y < out.height) {
+          out.rampStep[item.y * out.width + item.x] = 0;
+        }
       }
     }
 
@@ -41,6 +44,9 @@ export default defineNode({
           out.clearPixel(x, y, wrap);
         } else {
           out.setPixel(x, y, col, spec.rampId, 200, 1, wrap);
+          if (out.rampStep && x >= 0 && x < out.width && y >= 0 && y < out.height) {
+            out.rampStep[y * out.width + x] = 0;
+          }
         }
       }
     }

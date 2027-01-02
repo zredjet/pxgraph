@@ -229,6 +229,7 @@ export function applyGradeToBuffer(src: PixelBuffer, opts: GradeOptions): PixelB
           out.rgba[p4 + 1] = (hit >>> 8) & 255;
           out.rgba[p4 + 2] = hit & 255;
           out.rampId[idx] = 0;
+          if (out.rampStep) out.rampStep[idx] = 0;
           continue;
         }
       }
@@ -299,6 +300,7 @@ export function applyGradeToBuffer(src: PixelBuffer, opts: GradeOptions): PixelB
       out.rgba[p4 + 2] = rb;
       out.rgba[p4 + 3] = a;
       out.rampId[idx] = 0;
+      if (out.rampStep) out.rampStep[idx] = 0;
     }
   }
 

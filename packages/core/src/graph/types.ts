@@ -1,6 +1,15 @@
 // グラフ・パレット・評価・描画で共有する型定義。
 // any は使わない。
 
+import type {
+  CompiledClipPose,
+  CompiledContactDef,
+  CompiledDrawingVariant,
+  CompiledResolveGrammar,
+  CompiledSurfaceConfig,
+  CompiledTransitionsConfig,
+} from "./surface-types";
+
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonObject | JsonArray;
 export interface JsonObject {
@@ -135,6 +144,8 @@ export type LayerDitherMode =
 
 export interface CompiledLayerSpec {
   in: string;
+  /** R1/R3: 部位名（省略時は in ノード ID をフォールバック名として使用）。 */
+  part?: string;
   mode: LayerBlendMode;
   offset: ValueResolver<Vec2>;
   visible: ValueResolver<boolean>;
@@ -181,6 +192,8 @@ export interface CompiledNode {
   layers?: readonly CompiledLayerSpec[];
   /** パラメータ名 -> フレームごとに評価するリゾルバ。 */
   params: ReadonlyMap<string, ValueResolver<unknown>>;
+  /** ノードまたはスタイル既定値で明示指定されたパラメータ名の集合（省略時のフォールバック判定用）。 */
+  explicitParams?: ReadonlySet<string>;
 }
 
 /** Phase 34: トップレベル `groups`（ノード群の視覚グルーピング・折りたたみ・Mermaid subgraph）。 */
@@ -284,6 +297,8 @@ export interface CompiledClipDef {
   motion?: CompiledMotionSpec;
   /** Phase 14: クリップ固有のアニメーションフレームイベント。 */
   events?: readonly CompiledEventDef[];
+  /** R3: タイムシートポーズ定義（差し替え作画・接触作画・異周期コマ打ち・インパクトフレーム）。 */
+  poses?: readonly CompiledClipPose[];
 }
 
 export type MotionPresetName =
@@ -418,6 +433,20 @@ export interface CompiledGraph {
   groups?: ReadonlyMap<string, CompiledGroupDef>;
   /** Phase 39: グラフ単位で意図的に抑制する警告・リントコード一覧（W_* / L_* / C_* のみ対象）。 */
   lintIgnore?: readonly string[];
+  /** R1: 共有スタイル由来のクラスタ解決文法（pxgraph.style.json の resolveGrammar）。 */
+  styleResolveGrammar?: CompiledResolveGrammar;
+  /** R1: トップレベル部位ローカル表面解決設定（オプトイン）。 */
+  surface?: CompiledSurfaceConfig;
+  /** R1: 遅延表面チャンネルを記録する必要があるか（surface または pixel.resolve 存在時に true）。 */
+  recordSurface?: boolean;
+  /** R1: コンパイル時に決定論的採番されたグラフ内安定部位 ID テーブル（partName -> 1..N）。 */
+  partIdTable?: ReadonlyMap<string, number>;
+  /** R3: 部位別差し替え作画テーブル（partName -> variantName -> def）。 */
+  drawings?: ReadonlyMap<string, ReadonlyMap<string, CompiledDrawingVariant>>;
+  /** R3: 複数部位をまたぐ接触作画テーブル（contactId -> def）。 */
+  contacts?: ReadonlyMap<string, CompiledContactDef>;
+  /** R3: 操作中断遷移テーブル（hubs + rules）。 */
+  transitions?: CompiledTransitionsConfig;
   nodes: ReadonlyMap<string, CompiledNode>;
   /** トポロジカルソート済みの評価順（出力ノードを含む）。 */
   order: readonly string[];

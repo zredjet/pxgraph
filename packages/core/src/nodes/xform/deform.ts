@@ -327,6 +327,7 @@ export default defineNode({
         out.flags[dIdx] = src.flags[winIdx]!;
         out.emissiveMap[dIdx] = src.emissiveMap[winIdx]!;
         out.specularMap[dIdx] = src.specularMap[winIdx]!;
+        out.copySurfaceMetaFrom(src, winIdx, dIdx);
 
         if (hasNormOv && src.normalOverride && src.normalOverride[sp + 3]! > 0) {
           let nx = (src.normalOverride[sp]! / 255) * 2 - 1;
@@ -347,6 +348,7 @@ export default defineNode({
       }
     }
 
+    out.copyPartNamesFrom(src);
     return out;
   },
 });

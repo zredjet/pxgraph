@@ -26,13 +26,15 @@ import {
   type EvaluatedEvent,
   type LookPreset,
   type PixelBuffer,
-  type SceneAssetLoader,
   type SceneLightingPreset,
 } from "@pxgraph/core";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { CODEGEN_TARGETS, defaultCodegenFileName, generateCatalogCode, type CodegenTarget } from "../../codegen";
+import { makeSceneAssetLoader } from "../../compose";
+import { emitComposeExpressiveOutputs } from "../../compose-expressive";
 import { buildContactSheet } from "../../contact";
+import { buildCouplingsAuditSheet, buildLutMatrixSheet } from "../../contact-expressive";
 import { buildCritiqueContactSheet } from "../../critique";
 import { buildDecomposeComparisonSheet } from "../../decompose";
 import {
@@ -51,7 +53,7 @@ import { makeGraphLoader, makeStyleLoader } from "../../loaders";
 import { buildVramContactSheet, loadInputAsBuffer } from "../../optimize";
 import { decodePng, encodePng } from "../../png";
 import { buildRomContactSheet } from "../../rom";
-import { defineMcpTool, errResult, makeImageLoader, stripExt, type McpToolSpec } from "../define";
+import { defineMcpTool, errResult, makeImageLoader, stripExt, type McpContent, type McpToolSpec } from "../define";
 
 export const EXPORT_IMPORT_MCP_TOOLS: readonly McpToolSpec[] = [
   defineMcpTool({
@@ -465,6 +467,7 @@ export const EXPORT_IMPORT_MCP_TOOLS: readonly McpToolSpec[] = [
         preset: { type: "string", enum: [...VALID_LIGHTING_PRESETS], description: "時間帯プリセット上書き（day/sunset/twilight/midnight）" },
         look: { type: "string", enum: [...LOOK_PRESETS] },
         outDir: { type: "string" },
+        captureCouplings: { type: "boolean", description: "D3 couplings 接点監査クロップを収集するか" },
       },
     },
     run(args) {
@@ -472,56 +475,68 @@ export const EXPORT_IMPORT_MCP_TOOLS: readonly McpToolSpec[] = [
       if (!file || !existsSync(file)) return errResult(`ERROR [E_IO] px_compose: シーンファイル "${file}" が見つかりません。`);
       const compiled = compileSceneText(readFileSync(file, "utf8"));
       if (!compiled.scene) return errResult(JSON.stringify({ ok: false, issues: compiled.issues }, null, 2));
-      const presetOverride: SceneLightingPreset | undefined =
-        typeof args.preset === "string" && isSceneLightingPreset(args.preset) ? args.preset : undefined;
-      const lookOverride: LookPreset | undefined =
-        typeof args.look === "string" && isLookPreset(args.look) ? args.look : undefined;
+      if (args.preset !== undefined && (typeof args.preset !== "string" || !isSceneLightingPreset(args.preset))) {
+        return errResult(`ERROR [E_CLI] px_compose: 未対応の preset "${String(args.preset)}" です（指定可能: ${VALID_LIGHTING_PRESETS.join(", ")}）。`);
+      }
+      if (args.look !== undefined && (typeof args.look !== "string" || !isLookPreset(args.look))) {
+        return errResult(`ERROR [E_CLI] px_compose: 未対応の look "${String(args.look)}" です（指定可能: ${LOOK_PRESETS.join(", ")}）。`);
+      }
+      if (args.captureCouplings !== undefined && typeof args.captureCouplings !== "boolean") {
+        return errResult("ERROR [E_CLI] px_compose: captureCouplings は boolean で指定してください。");
+      }
+      const presetOverride: SceneLightingPreset | undefined = typeof args.preset === "string" ? args.preset : undefined;
+      const lookOverride: LookPreset | undefined = typeof args.look === "string" ? args.look : undefined;
+      const captureCouplings =
+        args.captureCouplings !== undefined
+          ? args.captureCouplings
+          : Boolean(compiled.scene.couplings && compiled.scene.couplings.length > 0);
 
-      const baseDir = dirname(resolve(file));
-      const loader: SceneAssetLoader = (req) => {
-        const full = isAbsolute(req.graph) ? req.graph : resolve(baseDir, req.graph);
-        if (!existsSync(full)) return { error: `missing ${full}` };
-        const overrides = req.set ? new Map(Object.entries(req.set)) : undefined;
-        const cc = compileGraphText(readFileSync(full, "utf8"), {
-          loadImage: makeImageLoader(full),
-          loadStyle: makeStyleLoader(full),
-          loadGraph: makeGraphLoader(full),
-          basePath: full,
-          ...(req.clip ? { clip: req.clip } : {}),
-          ...(req.variant ? { variant: req.variant } : {}),
-          ...(overrides && overrides.size > 0 ? { overrides } : {}),
-        });
-        if (!cc.graph) return { error: "compile failed" };
-        const rr = renderGraph(cc.graph);
-        return {
-          graphPath: full,
-          width: cc.graph.canvas.width,
-          height: cc.graph.canvas.height,
-          frames: cc.graph.canvas.frames,
-          fps: cc.graph.canvas.fps,
-          loop: cc.graph.canvas.loop,
-          anchor: cc.graph.canvas.anchor,
-          render: rr,
-        };
-      };
-
+      const loader = makeSceneAssetLoader(file);
       const res = composeScene(compiled.scene, loader, {
         ...(presetOverride ? { lightingPresetOverride: presetOverride } : {}),
         ...(lookOverride ? { lookOverride } : {}),
+        captureCouplingAudits: captureCouplings,
       });
       if (res.issues.some((i) => i.severity === "error")) return errResult(JSON.stringify({ ok: false, issues: res.issues }, null, 2));
       const png = encodePng(res.width, res.height, res.frames[0]!.rgba);
+      let expressiveOut: ReturnType<typeof emitComposeExpressiveOutputs> | undefined;
+      const content: McpContent[] = [{ type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") }];
       if (typeof args.outDir === "string" && args.outDir.length > 0) {
         const od = resolve(args.outDir);
         mkdirSync(od, { recursive: true });
-        writeFileSync(join(od, `${stripExt(file)}.png`), png);
+        const sName = stripExt(file).replace(/\.scene$/, "");
+        writeFileSync(join(od, `${sName}.png`), png);
+        expressiveOut = emitComposeExpressiveOutputs(res, od, sName);
+      } else {
+        if (res.lutData) {
+          const mat = buildLutMatrixSheet(res.lutData);
+          content.push({ type: "image", mimeType: "image/png", data: Buffer.from(encodePng(mat.width, mat.height, mat.rgba)).toString("base64") });
+        }
+        if (captureCouplings && res.couplingAudits && res.couplingAudits.length > 0) {
+          const cs = buildCouplingsAuditSheet(res.couplingAudits);
+          content.push({ type: "image", mimeType: "image/png", data: Buffer.from(encodePng(cs.width, cs.height, cs.rgba)).toString("base64") });
+        }
       }
-      return {
-        content: [
-          { type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") },
-          { type: "text", text: JSON.stringify({ ok: true, file, preset: presetOverride ?? compiled.scene.lighting.preset, stats: res.stats }, null, 2) },
-        ],
-      };
+      const effectivePreset = compiled.scene.lighting.enabled
+        ? (presetOverride ?? compiled.scene.lighting.preset)
+        : "unlit";
+      content.push({
+        type: "text",
+        text: JSON.stringify(
+          {
+            ok: true,
+            file,
+            preset: effectivePreset,
+            stats: res.stats,
+            ...(res.lutData ? { lut: { paletteSize: res.lutData.palette.length, families: res.lutData.families, bands: res.lutData.bands } } : {}),
+            ...(res.couplingAudits ? { couplingAuditsCount: res.couplingAudits.length } : {}),
+            ...(expressiveOut && Object.keys(expressiveOut).length > 0 ? { expressiveOutputs: expressiveOut } : {}),
+          },
+          null,
+          2,
+        ),
+      });
+      return { content };
     },
   }),
 

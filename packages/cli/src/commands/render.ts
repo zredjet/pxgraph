@@ -21,6 +21,7 @@ import {
   buildSocketsOverlaySheet,
   type ComparisonRowEntry,
 } from "../contact";
+import { emitAndLogRenderExpressiveDiagnostics } from "../contact-expressive";
 import { detectPixelMetadata, type ExportAssetSheet } from "../export";
 import { renderRpgMaker4DirFrames } from "../features/rpgmaker/tiles";
 import { formatDiagnosticsTable, formatIssues } from "../format";
@@ -48,6 +49,9 @@ function runRenderOnce(opts: RenderCliOptions): number {
     lookOverride,
     splitSlots,
     showSockets,
+    showProvenance,
+    showProxy,
+    showFracture,
     checkA11y,
     locale,
     localeFile,
@@ -172,7 +176,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
         );
         return 1;
       }
-      const res = renderGraph(graph, nodeId);
+      const res = renderGraph(graph, nodeId, showProxy || showFracture ? { captureAudits: true } : undefined);
       const dark = buildContactSheet(res.frames, graph.canvas, {
         theme: "dark",
         gridFrame,
@@ -193,6 +197,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
       const lightPath = join(resolvedOut, `${name}.node.${nodeId}.contact.light.png`);
       writeFileSync(darkPath, encodePng(dark.width, dark.height, dark.rgba));
       writeFileSync(lightPath, encodePng(light.width, light.height, light.rgba));
+      emitAndLogRenderExpressiveDiagnostics(res, { showProvenance, showProxy, showFracture }, resolvedOut, `${name}.node.${nodeId}`, nodeId);
       process.stdout.write(`--- node: ${nodeId} ---\n`);
       process.stdout.write(formatDiagnosticsTable(res.diagnostics, graph.canvas) + "\n");
       if (res.diagnostics.warnings.length > 0) process.stdout.write(formatIssues(res.diagnostics.warnings) + "\n");
@@ -201,7 +206,7 @@ function runRenderOnce(opts: RenderCliOptions): number {
     return 0;
   }
 
-  const res = renderGraph(graph);
+  const res = renderGraph(graph, undefined, showProxy || showFracture ? { captureAudits: true } : undefined);
   const isSetPreview = overrides.size > 0;
   const prefix = isSetPreview ? `${name}.set` : name;
 
@@ -500,6 +505,8 @@ function runRenderOnce(opts: RenderCliOptions): number {
 
     writeFileSync(join(resolvedOut, `${name}.stats.json`), JSON.stringify(res.diagnostics, null, 2) + "\n", "utf8");
   }
+
+  emitAndLogRenderExpressiveDiagnostics(res, { showProvenance, showProxy, showFracture }, resolvedOut, prefix);
 
   if (checkA11y) {
     const { sheet: a11ySheet, summary } = buildA11ySheet(res.frames, "dark", `A11Y VISION ${name}`);

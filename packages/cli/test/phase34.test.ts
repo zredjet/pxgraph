@@ -327,7 +327,7 @@ describe("Phase 34 CLI, Build Cache & MCP v5: compare, lint, clean, part extract
     });
     expect((badResp?.result as { isError?: boolean }).isError).toBe(true);
 
-    // Explicit 30-tool name set + server version 0.34.0
+    // Explicit 31-tool name set + server version 0.34.0
     const initResp = handleMcpRequest({ jsonrpc: "2.0", id: 6, method: "initialize" });
     expect((initResp?.result as { serverInfo: { version: string } }).serverInfo.version).toBe("0.34.0");
     const expectedTools = [
@@ -336,7 +336,7 @@ describe("Phase 34 CLI, Build Cache & MCP v5: compare, lint, clean, part extract
       "px_optimize_tiles", "px_critique", "px_decompose", "px_export_rom", "px_ingest",
       "px_prompt_pack", "px_scene_inspect", "px_rpgmaker_tiles", "px_rpgmaker_chars",
       "px_rpgmaker_icons", "px_rpgmaker_faces", "px_rpgmaker_window", "px_rpgmaker_sv_actor",
-      "px_rpgmaker_tier4", "px_compare", "px_lint", "px_evolve",
+      "px_rpgmaker_tier4", "px_compare", "px_lint", "px_evolve", "px_transitions",
     ];
     expect(tools.map((t) => t.name)).toEqual(expectedTools);
   });

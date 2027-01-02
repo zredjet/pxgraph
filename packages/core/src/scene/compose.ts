@@ -2,19 +2,24 @@
 // 純粋 TS（Node fs 非依存）。パララックス・16/47枚オートタイル自動解決・Y ソート・HD-2D 4ch 照明・HUD を 1 パスで合成する。
 
 import { parseHexColor } from "../graph/color";
-import { isEasingName, type EasingName } from "../graph/easing";
 import { hash01 } from "../graph/hash";
 import { parseJson } from "../graph/json";
-import { PALETTE_PRESETS } from "../graph/palettes";
 import { isLookPreset, VALID_LOOK_PRESETS } from "../graph/style";
 import { suggest } from "../graph/suggest";
 import type { Issue, JsonObject, JsonValue, LookPreset, Rgba } from "../graph/types";
-import { applyGradeToBuffer, GRADE_PRESETS, type GradePreset } from "../nodes/pixel/grade";
+import { applyGradeToBuffer } from "../nodes/pixel/grade";
 import { applyLookToBuffer } from "../nodes/pixel/look";
-import { DITHER_MODES, FLAG_SHADOW, PixelBuffer, type DitherMode } from "../render/buffer";
+import { FLAG_SHADOW, PixelBuffer } from "../render/buffer";
 import { extractEmissiveMap, extractSpecularMap } from "../render/channels";
 import { generateNormalMap } from "../render/normal";
 import { resolveAutotile16, resolveAutotile47 } from "./autotileResolve";
+import { compileSceneCouplings } from "./compile-couplings";
+import { compileSceneEffects, parseSceneTrack } from "./compile-effects";
+import {
+  applyTilemapScars,
+  resolveCoupledEntityCommands,
+  type CouplingEntityDraw,
+} from "./couplings";
 import {
   applySceneAtmosphere,
   applySceneChromatic,
@@ -26,30 +31,24 @@ import {
   applySceneWaterReflection,
   applySceneWeather,
   evalSceneTrack,
-  isSceneLightingPreset,
   resolveEffectiveSunDir,
-  VALID_LIGHTING_PRESETS,
 } from "./lighting";
 import {
-  SCENE_WEATHER_MODES,
+  applySceneLutLightingFrames,
+  createSceneOwnershipBuffer,
+  snapBufferToMasterPalette,
+  type SceneLutFrameInput,
+  type SceneOwnershipBuffer,
+} from "./lutLighting";
+import {
   type CompiledScene,
-  type CompiledSceneAtmosphere,
   type CompiledSceneCameraShake,
-  type CompiledSceneChromatic,
   type CompiledSceneEntity,
   type CompiledSceneForeground,
-  type CompiledSceneGodrays,
-  type CompiledSceneGrade,
   type CompiledSceneHud,
-  type CompiledSceneLight,
-  type CompiledSceneLighting,
-  type CompiledSceneLightning,
   type CompiledSceneParallax,
   type CompiledSceneTilemap,
   type CompiledSceneTileset,
-  type CompiledSceneVignette,
-  type CompiledSceneWaterReflection,
-  type CompiledSceneWeather,
   type ComposeSceneOptions,
   type ComposedSceneResult,
   type LoadedSceneAsset,
@@ -60,10 +59,9 @@ import {
   type SceneAssetLoader,
   type SceneChannelCache,
   type SceneCompileResult,
-  type SceneLightingPreset,
+  type SceneCouplingAuditEntry,
   type SceneNumberTrack,
   type SceneTilesetMode,
-  type SceneWeatherMode,
 } from "./types";
 
 const SCENE_TOP_KEYS = new Set([
@@ -88,6 +86,7 @@ const SCENE_TOP_KEYS = new Set([
   "grade",
   "vignette",
   "chromatic",
+  "couplings",
 ]);
 
 const VALID_ANCHORS = new Set<SceneAnchor>(["bottom-center", "top-left", "center"]);
@@ -97,47 +96,7 @@ function isObj(v: JsonValue | undefined): v is JsonObject {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function parseTrack(
-  raw: JsonValue | undefined,
-  defaultVal: number,
-  path: string,
-  error: (code: string, path: string, message: string, hint?: string) => void,
-): SceneNumberTrack {
-  if (raw === undefined) return { kind: "const", constVal: defaultVal };
-  if (typeof raw === "number" && Number.isFinite(raw)) {
-    return { kind: "const", constVal: raw };
-  }
-  if (isObj(raw)) {
-    if ("keys" in raw && Array.isArray(raw.keys)) {
-      const keys: { at: number; value: number; ease?: EasingName }[] = [];
-      for (let i = 0; i < raw.keys.length; i++) {
-        const k = raw.keys[i];
-        if (!isObj(k) || typeof k.at !== "number" || typeof k.value !== "number") {
-          error("E_SCENE", `${path}.keys[${i}]`, 'keys の各要素は { "at": 0..1, "value": 数値 } で書きます。');
-          continue;
-        }
-        let ease: EasingName | undefined;
-        if (k.ease !== undefined) {
-          if (typeof k.ease === "string" && isEasingName(k.ease)) ease = k.ease;
-          else error("E_SCENE", `${path}.keys[${i}].ease`, `未知のイージング "${String(k.ease)}" です。`);
-        }
-        keys.push({ at: k.at, value: k.value, ...(ease ? { ease } : {}) });
-      }
-      keys.sort((a, b) => a.at - b.at);
-      return { kind: "keys", keys };
-    }
-    if (typeof raw.from === "number" && typeof raw.to === "number") {
-      let ease: EasingName = "linear";
-      if (raw.ease !== undefined) {
-        if (typeof raw.ease === "string" && isEasingName(raw.ease)) ease = raw.ease;
-        else error("E_SCENE", `${path}.ease`, `未知のイージング "${String(raw.ease)}" です。`);
-      }
-      return { kind: "tween", from: raw.from, to: raw.to, ease };
-    }
-  }
-  error("E_SCENE", path, "数値または { from, to, ease? } / { keys: [...] } で書きます。");
-  return { kind: "const", constVal: defaultVal };
-}
+const parseTrack = parseSceneTrack;
 
 function parseSetMap(raw: JsonValue | undefined, path: string, error: (code: string, path: string, message: string, hint?: string) => void): Record<string, string> | undefined {
   if (raw === undefined) return undefined;
@@ -433,6 +392,7 @@ export function compileSceneText(text: string): SceneCompileResult {
 
   // entities
   const entities: CompiledSceneEntity[] = [];
+  const seenEntityIds = new Set<string>();
   if (root.entities !== undefined) {
     if (!Array.isArray(root.entities)) {
       error("E_SCENE", "entities", '"entities" は配列で書きます。');
@@ -444,6 +404,12 @@ export function compileSceneText(text: string): SceneCompileResult {
           error("E_SCENE", ePath, 'entity 要素には必須キー "graph"（文字列）が必要です。');
           continue;
         }
+        const entId = typeof rawE.id === "string" ? rawE.id : `entity_${i}`;
+        if (seenEntityIds.has(entId)) {
+          error("E_SCENE", `${ePath}.id`, `エンティティ ID "${entId}" が重複しています。`, "各エンティティには一意の id を付ける。");
+        } else {
+          seenEntityIds.add(entId);
+        }
         let anchor: SceneAnchor = "bottom-center";
         if (rawE.anchor !== undefined) {
           if (typeof rawE.anchor === "string" && VALID_ANCHORS.has(rawE.anchor as SceneAnchor)) {
@@ -453,7 +419,7 @@ export function compileSceneText(text: string): SceneCompileResult {
           }
         }
         entities.push({
-          id: typeof rawE.id === "string" ? rawE.id : `entity_${i}`,
+          id: entId,
           graph: rawE.graph,
           x: parseTrack(rawE.x, 0, `${ePath}.x`, error),
           y: parseTrack(rawE.y, 0, `${ePath}.y`, error),
@@ -501,391 +467,15 @@ export function compileSceneText(text: string): SceneCompileResult {
     }
   }
 
-  // lighting
-  const lights: CompiledSceneLight[] = [];
-  let lighting: CompiledSceneLighting = {
-    enabled: false,
-    preset: "day",
-    bloom: 0.75,
-    bloomRadius: 3,
-    lights,
-  };
-  if (root.lighting !== undefined) {
-    if (!isObj(root.lighting)) {
-      error("E_SCENE", "lighting", '"lighting" はオブジェクトで書きます。');
-    } else {
-      const rl = root.lighting;
-      let preset: SceneLightingPreset = "day";
-      if (rl.preset !== undefined) {
-        if (isSceneLightingPreset(rl.preset)) preset = rl.preset;
-        else error("E_SCENE", "lighting.preset", `未知のライティング preset "${String(rl.preset)}" です。`, `指定可能: ${VALID_LIGHTING_PRESETS.join(", ")}`);
-      }
-      const enabled = typeof rl.enabled === "boolean" ? rl.enabled : true;
-      const parseVec3 = (v: JsonValue | undefined, p: string): readonly [number, number, number] | undefined => {
-        if (v === undefined) return undefined;
-        if (Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === "number" && Number.isFinite(n))) {
-          return [v[0] as number, v[1] as number, v[2] as number];
-        }
-        error("E_SCENE", p, `${p} は数値 3 個 [x, y, z] で書きます。`);
-        return undefined;
-      };
-      if (Array.isArray(rl.lights)) {
-        for (let i = 0; i < rl.lights.length; i++) {
-          const item = rl.lights[i];
-          const lp = `lighting.lights[${i}]`;
-          if (!isObj(item)) {
-            error("E_SCENE", lp, "ライト定義はオブジェクトで書きます。");
-            continue;
-          }
-          let col: Rgba = [255, 200, 110, 255];
-          if (typeof item.color === "string") {
-            const c = parseHexColor(item.color);
-            if (!c) error("E_SCENE", `${lp}.color`, `色 "${item.color}" の形式が不正です。`);
-            else col = c;
-          }
-          lights.push({
-            id: typeof item.id === "string" ? item.id : `light_${i}`,
-            x: parseTrack(item.x, 0, `${lp}.x`, error),
-            y: parseTrack(item.y, 0, `${lp}.y`, error),
-            z: typeof item.z === "number" ? item.z : 18,
-            radius: typeof item.radius === "number" ? Math.max(4, item.radius) : 56,
-            color: col,
-            intensity: typeof item.intensity === "number" ? item.intensity : 1.0,
-            flicker: typeof item.flicker === "number" ? Math.max(0, Math.min(0.6, item.flicker)) : 0,
-            phase: typeof item.phase === "number" ? item.phase : i * 0.27,
-            ...(item.angle !== undefined ? { angle: parseTrack(item.angle, 0, `${lp}.angle`, error) } : {}),
-            ...(typeof item.cone === "number" ? { cone: Math.max(5, Math.min(360, item.cone)) } : {}),
-            ...(typeof item.softness === "number" ? { softness: Math.max(0.05, Math.min(1, item.softness)) } : {}),
-            ...(typeof item.volumetric === "number" ? { volumetric: Math.max(0, Math.min(1, item.volumetric)) } : {}),
-          });
-        }
-      }
-      let shadowColor: Rgba | undefined;
-      if (rl.shadowColor !== undefined) {
-        if (typeof rl.shadowColor === "string") {
-          const sc = parseHexColor(rl.shadowColor);
-          if (!sc) error("E_SCENE", "lighting.shadowColor", `色 "${rl.shadowColor}" の形式が不正です。`);
-          else shadowColor = sc;
-        } else {
-          error("E_SCENE", "lighting.shadowColor", '"lighting.shadowColor" は #rrggbb 文字列で書きます。');
-        }
-      }
-      let paletteLock: string | readonly string[] | undefined;
-      if (rl.paletteLock !== undefined && rl.paletteLock !== null && rl.paletteLock !== "") {
-        if (typeof rl.paletteLock === "string") {
-          const key = rl.paletteLock.trim().toLowerCase();
-          if (key === "snes" || key === "rgb555" || key in PALETTE_PRESETS) {
-            paletteLock = key;
-          } else {
-            error(
-              "E_SCENE",
-              "lighting.paletteLock",
-              `未知のパレットロック "${rl.paletteLock}" です。`,
-              `指定可能: ${[...Object.keys(PALETTE_PRESETS), "snes"].join(", ")} または #rrggbb 配列`,
-            );
-          }
-        } else if (Array.isArray(rl.paletteLock) && rl.paletteLock.length >= 2 && rl.paletteLock.every((c) => typeof c === "string")) {
-          const validHexes: string[] = [];
-          for (let ci = 0; ci < rl.paletteLock.length; ci++) {
-            const hex = rl.paletteLock[ci] as string;
-            if (!parseHexColor(hex)) {
-              error("E_SCENE", `lighting.paletteLock[${ci}]`, `色 "${hex}" の形式が不正です。`);
-            } else {
-              validHexes.push(hex);
-            }
-          }
-          if (validHexes.length >= 2) paletteLock = validHexes;
-        } else {
-          error("E_SCENE", "lighting.paletteLock", '"lighting.paletteLock" はプリセット名または 2 色以上の #rrggbb 配列で書きます。');
-        }
-      }
-      let paletteLockDither: DitherMode | undefined;
-      if (rl.paletteLockDither !== undefined) {
-        if (typeof rl.paletteLockDither === "string" && (DITHER_MODES as readonly string[]).includes(rl.paletteLockDither)) {
-          paletteLockDither = rl.paletteLockDither as DitherMode;
-        } else {
-          error("E_SCENE", "lighting.paletteLockDither", `未知のディザ方式 "${String(rl.paletteLockDither)}" です。`);
-        }
-      }
-      let contactShadowColor: Rgba | undefined;
-      if (rl.contactShadowColor !== undefined) {
-        if (typeof rl.contactShadowColor === "string") {
-          const parsed = parseHexColor(rl.contactShadowColor);
-          if (!parsed) error("E_SCENE", "lighting.contactShadowColor", `色 "${rl.contactShadowColor}" の形式が不正です。`);
-          else contactShadowColor = parsed;
-        } else {
-          error("E_SCENE", "lighting.contactShadowColor", '"lighting.contactShadowColor" は #rrggbb 文字列で書きます。');
-        }
-      }
-      lighting = {
-        enabled,
-        preset,
-        ...(rl.ambient !== undefined ? { ambient: parseVec3(rl.ambient, "lighting.ambient") } : {}),
-        ...(rl.sunDir !== undefined ? { sunDir: parseVec3(rl.sunDir, "lighting.sunDir") } : {}),
-        ...(rl.sunColor !== undefined ? { sunColor: parseVec3(rl.sunColor, "lighting.sunColor") } : {}),
-        ...(typeof rl.sunIntensity === "number" ? { sunIntensity: rl.sunIntensity } : {}),
-        bloom: typeof rl.bloom === "number" ? Math.max(0, Math.min(3, rl.bloom)) : 0.85,
-        bloomRadius: typeof rl.bloomRadius === "number" ? Math.max(0, Math.min(6, Math.round(rl.bloomRadius))) : 3,
-        lights,
-        ...(typeof rl.castShadows === "boolean" ? { castShadows: rl.castShadows } : {}),
-        ...(typeof rl.shadowOpacity === "number" ? { shadowOpacity: Math.max(0, Math.min(0.9, rl.shadowOpacity)) } : {}),
-        ...(typeof rl.shadowLength === "number" ? { shadowLength: Math.max(0.15, Math.min(2.5, rl.shadowLength)) } : {}),
-        ...(shadowColor ? { shadowColor } : {}),
-        ...(paletteLock ? { paletteLock } : {}),
-        ...(paletteLockDither ? { paletteLockDither } : {}),
-        ...(typeof rl.contactShadows === "boolean" ? { contactShadows: rl.contactShadows } : {}),
-        ...(typeof rl.contactShadowOpacity === "number"
-          ? { contactShadowOpacity: Math.max(0, Math.min(0.95, rl.contactShadowOpacity)) }
-          : {}),
-        ...(contactShadowColor ? { contactShadowColor } : {}),
-      };
-    }
-  }
-
-  // Phase 20: waterReflection（シーン水面自動映り込みプレーン）
-  let waterReflection: CompiledSceneWaterReflection | undefined;
-  if (root.waterReflection !== undefined) {
-    if (!isObj(root.waterReflection)) {
-      error("E_SCENE", "waterReflection", '"waterReflection" は { "y": 132, "height": 60, ... } のオブジェクトで書きます。');
-    } else {
-      const rw = root.waterReflection;
-      const wy = typeof rw.y === "number" ? Math.max(1, Math.min(height - 1, Math.round(rw.y))) : Math.round(height * 0.68);
-      let tint: Rgba = [24, 52, 86, 255];
-      if (rw.tint !== undefined) {
-        if (typeof rw.tint === "string") {
-          const parsedTint = parseHexColor(rw.tint);
-          if (!parsedTint) error("E_SCENE", "waterReflection.tint", `色 "${rw.tint}" の形式が不正です。`);
-          else tint = parsedTint;
-        } else {
-          error("E_SCENE", "waterReflection.tint", '"waterReflection.tint" は #rrggbb 文字列で書きます。');
-        }
-      }
-      waterReflection = {
-        y: wy,
-        height: typeof rw.height === "number" ? Math.max(1, Math.min(height - wy, Math.round(rw.height))) : height - wy,
-        squashY: typeof rw.squashY === "number" ? Math.max(0.25, Math.min(1.5, rw.squashY)) : 0.78,
-        waveAmp: typeof rw.waveAmp === "number" ? Math.max(0, Math.min(8, rw.waveAmp)) : 1.5,
-        wavelength: typeof rw.wavelength === "number" ? Math.max(2, Math.min(64, rw.wavelength)) : 8,
-        cycles: typeof rw.cycles === "number" ? Math.round(rw.cycles) : 1,
-        tint,
-        strength: typeof rw.strength === "number" ? Math.max(0.05, Math.min(0.95, rw.strength)) : 0.6,
-        fade: typeof rw.fade === "number" ? Math.max(0, Math.min(0.95, rw.fade)) : 0.42,
-        shimmer: typeof rw.shimmer === "number" ? Math.max(0, Math.min(1.5, rw.shimmer)) : 0.35,
-      };
-    }
-  }
-
-  // Phase 20: atmosphere（大気遠近法フォグ＋シームレス雲影ゴボ）
-  let atmosphere: CompiledSceneAtmosphere | undefined;
-  if (root.atmosphere !== undefined) {
-    if (!isObj(root.atmosphere)) {
-      error("E_SCENE", "atmosphere", '"atmosphere" は { "fogColor": "#283a68", "fogAmount": 0.3, ... } で書きます。');
-    } else {
-      const ra = root.atmosphere;
-      let fogColor: Rgba = [44, 62, 108, 255];
-      if (ra.fogColor !== undefined) {
-        if (typeof ra.fogColor === "string") {
-          const parsedFog = parseHexColor(ra.fogColor);
-          if (!parsedFog) error("E_SCENE", "atmosphere.fogColor", `色 "${ra.fogColor}" の形式が不正です。`);
-          else fogColor = parsedFog;
-        } else {
-          error("E_SCENE", "atmosphere.fogColor", '"atmosphere.fogColor" は #rrggbb 文字列で書きます。');
-        }
-      }
-      let godrays: CompiledSceneGodrays | undefined;
-      if (ra.godrays !== undefined) {
-        if (!isObj(ra.godrays)) {
-          error("E_SCENE", "atmosphere.godrays", '"atmosphere.godrays" は { "strength": 0.35, "count": 4, "angle": 24, ... } で書きます。');
-        } else {
-          const rg = ra.godrays;
-          let gCol: Rgba | undefined;
-          if (rg.color !== undefined) {
-            if (typeof rg.color === "string") {
-              const parsed = parseHexColor(rg.color);
-              if (!parsed) error("E_SCENE", "atmosphere.godrays.color", `色 "${rg.color}" の形式が不正です。`);
-              else gCol = parsed;
-            } else {
-              error("E_SCENE", "atmosphere.godrays.color", '"atmosphere.godrays.color" は #rrggbb 文字列で書きます。');
-            }
-          }
-          godrays = {
-            strength: typeof rg.strength === "number" ? Math.max(0, Math.min(1, rg.strength)) : 0.36,
-            count: typeof rg.count === "number" ? Math.max(1, Math.min(12, Math.round(rg.count))) : 4,
-            angle: typeof rg.angle === "number" ? Math.max(-75, Math.min(75, rg.angle)) : 24,
-            width: typeof rg.width === "number" ? Math.max(4, Math.min(80, rg.width)) : 18,
-            ...(gCol ? { color: gCol } : {}),
-            speed: typeof rg.speed === "number" ? Math.max(0, Math.min(4, rg.speed)) : 1,
-            seed: typeof rg.seed === "number" ? Math.round(rg.seed) : 7,
-          };
-        }
-      }
-      atmosphere = {
-        fogColor,
-        fogAmount: typeof ra.fogAmount === "number" ? Math.max(0, Math.min(0.85, ra.fogAmount)) : 0,
-        fogStartY: typeof ra.fogStartY === "number" ? Math.round(ra.fogStartY) : 0,
-        fogEndY: typeof ra.fogEndY === "number" ? Math.round(ra.fogEndY) : Math.round(height * 0.65),
-        cloudShadow: typeof ra.cloudShadow === "number" ? Math.max(0, Math.min(0.7, ra.cloudShadow)) : 0,
-        cloudScale: typeof ra.cloudScale === "number" ? Math.max(8, Math.min(256, ra.cloudScale)) : 44,
-        cloudSpeedX: typeof ra.cloudSpeedX === "number" ? ra.cloudSpeedX : 1,
-        cloudSpeedY: typeof ra.cloudSpeedY === "number" ? ra.cloudSpeedY : 0,
-        ...(typeof ra.parallaxFog === "number" ? { parallaxFog: Math.max(0, Math.min(0.9, ra.parallaxFog)) } : {}),
-        ...(godrays ? { godrays } : {}),
-      };
-    }
-  }
-
-  // Phase 24: weather（シーン内蔵シームレス天候＋水面自動波紋）
-  let weather: CompiledSceneWeather | undefined;
-  if (root.weather !== undefined) {
-    if (!isObj(root.weather)) {
-      error("E_SCENE", "weather", '"weather" は { "mode": "rain", "count": 48, ... } で書きます。');
-    } else {
-      const rw = root.weather;
-      let mode: SceneWeatherMode = "rain";
-      if (rw.mode !== undefined) {
-        if (typeof rw.mode === "string" && (SCENE_WEATHER_MODES as readonly string[]).includes(rw.mode)) {
-          mode = rw.mode as SceneWeatherMode;
-        } else {
-          error("E_SCENE", "weather.mode", `未知の天候モード "${String(rw.mode)}" です。`, `指定可能: ${SCENE_WEATHER_MODES.join(", ")}`);
-        }
-      }
-      let wCol: Rgba | undefined;
-      if (rw.color !== undefined) {
-        if (typeof rw.color === "string") {
-          const parsedC = parseHexColor(rw.color);
-          if (!parsedC) error("E_SCENE", "weather.color", `色 "${rw.color}" の形式が不正です。`);
-          else wCol = parsedC;
-        } else {
-          error("E_SCENE", "weather.color", '"weather.color" は #rrggbb 文字列で書きます。');
-        }
-      }
-      let lightning: CompiledSceneLightning | undefined;
-      if (rw.lightning !== undefined && rw.lightning !== false) {
-        if (rw.lightning === true) {
-          lightning = {
-            frames: [Math.min(Math.max(0, frames - 1), 2)],
-            boltX: -1,
-            color: [190, 224, 255, 255],
-            flashStrength: 0.42,
-            seed: 13,
-          };
-        } else if (isObj(rw.lightning)) {
-          const rlt = rw.lightning;
-          const ltFrames =
-            Array.isArray(rlt.frames) && rlt.frames.every((v) => typeof v === "number")
-              ? (rlt.frames as number[]).map((v) => Math.max(0, Math.round(v)))
-              : [Math.min(Math.max(0, frames - 1), 2)];
-          let ltCol: Rgba = [190, 224, 255, 255];
-          if (typeof rlt.color === "string") {
-            const parsed = parseHexColor(rlt.color);
-            if (!parsed) error("E_SCENE", "weather.lightning.color", `色 "${rlt.color}" の形式が不正です。`);
-            else ltCol = parsed;
-          }
-          lightning = {
-            frames: ltFrames,
-            boltX: typeof rlt.boltX === "number" ? Math.round(rlt.boltX) : -1,
-            color: ltCol,
-            flashStrength: typeof rlt.flashStrength === "number" ? Math.max(0, Math.min(0.9, rlt.flashStrength)) : 0.42,
-            seed: typeof rlt.seed === "number" ? Math.round(rlt.seed) : 13,
-          };
-        } else {
-          error("E_SCENE", "weather.lightning", '"weather.lightning" は true または { "frames": [2], ... } で書きます。');
-        }
-      }
-      weather = {
-        mode,
-        count: typeof rw.count === "number" ? Math.max(0, Math.min(240, Math.round(rw.count))) : 42,
-        wind: typeof rw.wind === "number" ? Math.max(-4, Math.min(4, rw.wind)) : 0.4,
-        speed: typeof rw.speed === "number" ? Math.max(0.25, Math.min(6, rw.speed)) : 1,
-        ...(wCol ? { color: wCol } : {}),
-        opacity: typeof rw.opacity === "number" ? Math.max(0.05, Math.min(1, rw.opacity)) : 0.72,
-        waterRipples: typeof rw.waterRipples === "boolean" ? rw.waterRipples : true,
-        seed: typeof rw.seed === "number" ? Math.round(rw.seed) : 7,
-        ...(lightning ? { lightning } : {}),
-      };
-    }
-  }
-
-  // Phase 24: grade（シーン全体 OKLCH カラーグレーディング）
-  let grade: CompiledSceneGrade | undefined;
-  if (root.grade !== undefined) {
-    if (!isObj(root.grade)) {
-      error("E_SCENE", "grade", '"grade" は { "preset": "moonlight", "strength": 0.45, ... } で書きます。');
-    } else {
-      const rg = root.grade;
-      let preset: GradePreset = "custom";
-      if (rg.preset !== undefined) {
-        if (typeof rg.preset === "string" && (GRADE_PRESETS as readonly string[]).includes(rg.preset)) {
-          preset = rg.preset as GradePreset;
-        } else {
-          error("E_SCENE", "grade.preset", `未知のグレーディング preset "${String(rg.preset)}" です。`, `指定可能: ${GRADE_PRESETS.join(", ")}`);
-        }
-      }
-      let shadowTint: Rgba | undefined;
-      if (typeof rg.shadowTint === "string") {
-        const sc = parseHexColor(rg.shadowTint);
-        if (!sc) error("E_SCENE", "grade.shadowTint", `色 "${rg.shadowTint}" の形式が不正です。`);
-        else shadowTint = sc;
-      }
-      let highlightTint: Rgba | undefined;
-      if (typeof rg.highlightTint === "string") {
-        const hc = parseHexColor(rg.highlightTint);
-        if (!hc) error("E_SCENE", "grade.highlightTint", `色 "${rg.highlightTint}" の形式が不正です。`);
-        else highlightTint = hc;
-      }
-      grade = {
-        preset,
-        strength: typeof rg.strength === "number" ? Math.max(0, Math.min(1, rg.strength)) : 0.45,
-        saturation: typeof rg.saturation === "number" ? Math.max(0, Math.min(2, rg.saturation)) : 1.0,
-        contrast: typeof rg.contrast === "number" ? Math.max(0.4, Math.min(2, rg.contrast)) : 1.0,
-        brightness: typeof rg.brightness === "number" ? Math.max(-0.5, Math.min(0.5, rg.brightness)) : 0,
-        hueShift: typeof rg.hueShift === "number" ? rg.hueShift : 0,
-        ...(shadowTint ? { shadowTint } : {}),
-        ...(highlightTint ? { highlightTint } : {}),
-        tintStrength: typeof rg.tintStrength === "number" ? Math.max(0, Math.min(1, rg.tintStrength)) : 0.45,
-      };
-    }
-  }
-
-  // Phase 24: vignette（シネマティック四隅ビネット）
-  let vignette: CompiledSceneVignette | undefined;
-  if (root.vignette !== undefined) {
-    if (!isObj(root.vignette)) {
-      error("E_SCENE", "vignette", '"vignette" は { "strength": 0.42, "radius": 0.58, "color"?: "#0a0c1c" } で書きます。');
-    } else {
-      const rv = root.vignette;
-      let vCol: Rgba = [8, 10, 22, 255];
-      if (typeof rv.color === "string") {
-        const vc = parseHexColor(rv.color);
-        if (!vc) error("E_SCENE", "vignette.color", `色 "${rv.color}" の形式が不正です。`);
-        else vCol = vc;
-      }
-      vignette = {
-        strength: typeof rv.strength === "number" ? Math.max(0, Math.min(0.9, rv.strength)) : 0.4,
-        radius: typeof rv.radius === "number" ? Math.max(0.15, Math.min(0.95, rv.radius)) : 0.58,
-        color: vCol,
-      };
-    }
-  }
-
-  // Phase 28: chromatic（シーン全体への微細光学 RGB 色収差）
-  let chromatic: CompiledSceneChromatic | undefined;
-  if (root.chromatic !== undefined) {
-    if (!isObj(root.chromatic)) {
-      error("E_SCENE", "chromatic", '"chromatic" は { "mode": "radial", "amount": 1.2, "strength": 0.45 } で書きます。');
-    } else {
-      const rc = root.chromatic;
-      const mode: "aberration" | "radial" = rc.mode === "aberration" ? "aberration" : "radial";
-      if (rc.mode !== undefined && rc.mode !== "aberration" && rc.mode !== "radial") {
-        error("E_SCENE", "chromatic.mode", `未知の chromatic.mode "${String(rc.mode)}" です。`, "指定可能: aberration, radial");
-      }
-      chromatic = {
-        mode,
-        amount: typeof rc.amount === "number" ? Math.max(0, Math.min(8, rc.amount)) : 1.2,
-        strength: typeof rc.strength === "number" ? Math.max(0, Math.min(1, rc.strength)) : 0.42,
-      };
-    }
-  }
+  // lighting / waterReflection / atmosphere / weather / grade / vignette / chromatic
+  const { lighting, waterReflection, atmosphere, weather, grade, vignette, chromatic } = compileSceneEffects(
+    root,
+    height,
+    frames,
+    error,
+  );
+  const entityIdSet = new Set(entities.map((e) => e.id));
+  const couplings = compileSceneCouplings(root.couplings, entityIdSet, error);
 
   if (issues.some((i) => i.severity === "error")) {
     return { issues };
@@ -912,6 +502,7 @@ export function compileSceneText(text: string): SceneCompileResult {
       ...(grade ? { grade } : {}),
       ...(vignette ? { vignette } : {}),
       ...(chromatic ? { chromatic } : {}),
+      ...(couplings ? { couplings } : {}),
     },
     issues,
   };
@@ -985,6 +576,12 @@ function blit4Channel(
   dx0: number,
   dy0: number,
   flipX: boolean,
+  ownership?: {
+    buf: SceneOwnershipBuffer;
+    ownerId: number;
+    isEntity: boolean;
+    excludeParts?: ReadonlySet<string>;
+  },
 ): void {
   const dw = dstAlbedo.width;
   const dh = dstAlbedo.height;
@@ -999,11 +596,13 @@ function blit4Channel(
       const sx = sx0 + (flipX ? sw - 1 - lx : lx);
       if (sx < 0 || sx >= srcAlbedo.width) continue;
 
-      const sIdx = (sy * srcAlbedo.width + sx) * 4;
+      const sPix = sy * srcAlbedo.width + sx;
+      const sIdx = sPix * 4;
       const sa = srcAlbedo.rgba[sIdx + 3]!;
       if (sa === 0) continue;
 
-      const dIdx = (ty * dw + tx) * 4;
+      const dPix = ty * dw + tx;
+      const dIdx = dPix * 4;
       if (sa === 255) {
         dstAlbedo.rgba[dIdx] = srcAlbedo.rgba[sIdx]!;
         dstAlbedo.rgba[dIdx + 1] = srcAlbedo.rgba[sIdx + 1]!;
@@ -1016,6 +615,21 @@ function blit4Channel(
         dstAlbedo.rgba[dIdx + 1] = Math.round(srcAlbedo.rgba[sIdx + 1]! * alpha + dstAlbedo.rgba[dIdx + 1]! * inv);
         dstAlbedo.rgba[dIdx + 2] = Math.round(srcAlbedo.rgba[sIdx + 2]! * alpha + dstAlbedo.rgba[dIdx + 2]! * inv);
         dstAlbedo.rgba[dIdx + 3] = Math.min(255, Math.round(sa + dstAlbedo.rgba[dIdx + 3]! * inv));
+      }
+
+      if (ownership) {
+        ownership.buf.ownerId[dPix] = ownership.ownerId;
+        const localPart = srcAlbedo.partId ? srcAlbedo.partId[sPix]! : srcAlbedo.layerId[sPix]!;
+        ownership.buf.scenePartId[dPix] = localPart;
+        ownership.buf.isEntityMask[dPix] = ownership.isEntity ? 1 : 0;
+        // 上描きされた不透明エンティティ画素には地面投影影 (shadowMask) を引き継がない
+        if (sa >= 128) ownership.buf.shadowMask[dPix] = 0;
+        if (ownership.excludeParts && ownership.excludeParts.size > 0 && srcAlbedo.partNames) {
+          const pName = srcAlbedo.partNames.get(localPart);
+          ownership.buf.excludeBounceMask[dPix] = pName && ownership.excludeParts.has(pName) ? 1 : 0;
+        } else {
+          ownership.buf.excludeBounceMask[dPix] = 0;
+        }
       }
 
       if (srcNormal) {
@@ -1267,6 +881,17 @@ export function composeScene(
 
   const lightingEnabled = options?.lightingEnabledOverride ?? scene.lighting.enabled;
   const effectiveLook = options?.lookOverride ?? scene.look;
+  const useLutLighting = Boolean(lightingEnabled && scene.lighting.mode === "lut" && scene.lighting.lut);
+  const bounceExcludeParts =
+    useLutLighting && scene.lighting.lut?.bounceProbe?.excludeParts.length
+      ? new Set(scene.lighting.lut.bounceProbe.excludeParts)
+      : undefined;
+  const lutFrameInputs: SceneLutFrameInput[] = [];
+  const lutFgMasks: Array<Uint8Array | null> = [];
+  const lutPostParams: Array<{ t: number; camX: number; camY: number }> = [];
+  const hasCouplings = Boolean(scene.couplings && scene.couplings.length > 0);
+  const couplingAudits: SceneCouplingAuditEntry[] | undefined =
+    hasCouplings && options?.captureCouplingAudits ? [] : undefined;
 
   for (let f = 0; f < frameCount; f++) {
     const t = frameCount <= 1 ? 0 : loop ? f / frameCount : f / (frameCount - 1);
@@ -1288,6 +913,7 @@ export function composeScene(
     const normal = new PixelBuffer(width, height);
     const emissive = new PixelBuffer(width, height);
     const specular = new PixelBuffer(width, height);
+    const ownership = useLutLighting ? createSceneOwnershipBuffer(width, height) : undefined;
 
     // 3a. 背景単色塗りつぶし
     for (let i = 0; i < width * height; i++) {
@@ -1347,7 +973,8 @@ export function composeScene(
     }
 
     // 3c. タイルマップ描画（z 昇順）
-    for (const rtm of resolvedTilemaps) {
+    for (let tmIdx = 0; tmIdx < resolvedTilemaps.length; tmIdx++) {
+      const rtm = resolvedTilemaps[tmIdx]!;
       for (const cell of rtm.cells) {
         const tsEntry = tilesetCaches.get(cell.tileset);
         if (!tsEntry) continue;
@@ -1377,12 +1004,30 @@ export function composeScene(
 
         const dx = rtm.offsetX + cell.col * tileSize - camX;
         const dy = rtm.offsetY + cell.row * tileSize - camY;
-        blit4Channel(albedo, normal, emissive, specular, srcA, srcN, srcE, srcS, sx, sy, tw, th, dx, dy, false);
+        blit4Channel(
+          albedo,
+          normal,
+          emissive,
+          specular,
+          srcA,
+          srcN,
+          srcE,
+          srcS,
+          sx,
+          sy,
+          tw,
+          th,
+          dx,
+          dy,
+          false,
+          ownership ? { buf: ownership, ownerId: Math.min(1023, tmIdx + 1), isEntity: false } : undefined,
+        );
       }
     }
 
     // 3d. エンティティ Y ソート＆描画（Phase 20: 太陽投影影＆前景マスク対応）
     interface DrawableEntity {
+      id: string;
       sortZ: number;
       sortY: number;
       order: number;
@@ -1414,6 +1059,7 @@ export function composeScene(
       }
       const af = ((f + e.frameOffset) % item.cache.asset.render.frames.length + item.cache.asset.render.frames.length) % item.cache.asset.render.frames.length;
       drawList.push({
+        id: e.id,
         sortZ: e.z,
         sortY: e.ySort ? wy : 0,
         order: i,
@@ -1428,6 +1074,30 @@ export function composeScene(
     }
     drawList.sort((a, b) => a.sortZ - b.sortZ || a.sortY - b.sortY || a.order - b.order);
 
+    // D3 Phase A: タイルマップ直後・エンティティ前に tilemap 対象の scar を 4ch 同期適用
+    let couplingEntities: CouplingEntityDraw[] | undefined;
+    if (hasCouplings && scene.couplings) {
+      couplingEntities = drawList.map((d) => ({
+        id: d.id,
+        order: d.order,
+        sortZ: d.sortZ,
+        sortY: d.sortY,
+        dx: d.dx,
+        dy: d.dy,
+        flipX: d.flipX,
+        af: d.af,
+        overWater: d.overWater,
+        asset: d.cache.asset,
+        albedo: d.cache.asset.render.frames[d.af]!,
+        normal: d.cache.normals[d.af]!,
+        emissive: d.cache.emissives[d.af]!,
+        specular: d.cache.speculars[d.af]!,
+      }));
+      const byId = new Map<string, CouplingEntityDraw>();
+      for (const ce of couplingEntities) byId.set(ce.id, ce);
+      applyTilemapScars(scene.couplings, f, byId, albedo, normal, emissive, specular, couplingAudits);
+    }
+
     // 3d-pre: Phase 20 太陽／月方向連動の統一地面投影影（lighting.castShadows=true 時のみ）
     if (scene.lighting.castShadows) {
       const activePresetForShadow = options?.lightingPresetOverride ?? scene.lighting.preset;
@@ -1441,10 +1111,20 @@ export function composeScene(
         activePresetForShadow === "sunset" ? 1.12 : activePresetForShadow === "twilight" ? 0.8 : activePresetForShadow === "midnight" ? 0.68 : 1.0;
       const effOp = Math.max(0, Math.min(0.85, shadowOp * presetAlphaScale));
       const shadowMask = new Uint8Array(width * height);
-      const waterCutY = scene.waterReflection ? scene.waterReflection.y : height;
+      const baseWaterCutY = scene.waterReflection ? scene.waterReflection.y : height;
+      const castImmersionByEnt = new Map<string, number>();
+      if (scene.couplings) {
+        for (const c of scene.couplings) {
+          if (c.type === "immersion") {
+            castImmersionByEnt.set(c.entity, Math.round(evalSceneTrack(c.surfaceY, t)) - camY);
+          }
+        }
+      }
 
       for (const d of drawList) {
         if (!d.castShadow) continue;
+        const immCut = castImmersionByEnt.get(d.id);
+        const waterCutY = immCut !== undefined ? Math.min(baseWaterCutY, immCut) : baseWaterCutY;
         const srcA = d.cache.asset.render.frames[d.af]!;
         const sw = srcA.width;
         const sh = srcA.height;
@@ -1465,6 +1145,7 @@ export function composeScene(
           }
         }
         const footWorldY = d.dy + footLy;
+        if (immCut !== undefined && footWorldY >= immCut) continue;
         for (let ly = 0; ly <= footLy; ly++) {
           const hAbove = footLy - ly;
           const offX = Math.round(hAbove * skewX);
@@ -1487,6 +1168,10 @@ export function composeScene(
 
       for (let i = 0; i < width * height; i++) {
         if (shadowMask[i] !== 1) continue;
+        if (ownership) {
+          if (effOp > 0.001) ownership.shadowMask[i] = 1;
+          continue;
+        }
         const p4 = i * 4;
         albedo.rgba[p4] = Math.round(albedo.rgba[p4]! * (1 - effOp) + shadowCol[0] * effOp);
         albedo.rgba[p4 + 1] = Math.round(albedo.rgba[p4 + 1]! * (1 - effOp) + shadowCol[1] * effOp);
@@ -1498,9 +1183,19 @@ export function composeScene(
     if (scene.lighting.contactShadows) {
       const cOp = scene.lighting.contactShadowOpacity ?? 0.52;
       const cCol = scene.lighting.contactShadowColor ?? ([10, 12, 28, 255] as const);
-      const waterCutY = scene.waterReflection ? scene.waterReflection.y : height;
+      const baseWaterCutY = scene.waterReflection ? scene.waterReflection.y : height;
+      const immersionSurfaceByEnt = new Map<string, number>();
+      if (scene.couplings) {
+        for (const c of scene.couplings) {
+          if (c.type === "immersion") {
+            immersionSurfaceByEnt.set(c.entity, Math.round(evalSceneTrack(c.surfaceY, t)) - camY);
+          }
+        }
+      }
       for (const d of drawList) {
-        if (!d.castShadow) continue;
+        if (!d.castShadow || cOp <= 0.001) continue;
+        const immCut = immersionSurfaceByEnt.get(d.id);
+        const waterCutY = immCut !== undefined ? Math.min(baseWaterCutY, immCut) : baseWaterCutY;
         const srcA = d.cache.asset.render.frames[d.af]!;
         const sw = srcA.width;
         const sh = srcA.height;
@@ -1509,7 +1204,8 @@ export function composeScene(
         let maxFootX = -1;
         for (let ly = sh - 1; ly >= 0; ly--) {
           for (let lx = 0; lx < sw; lx++) {
-            const idx = ly * sw + lx;
+            const sx = (ownership || hasCouplings) && d.flipX ? sw - 1 - lx : lx;
+            const idx = ly * sw + sx;
             if (srcA.rgba[idx * 4 + 3]! > 0 && (srcA.flags[idx]! & FLAG_SHADOW) === 0) {
               if (footLy < 0) footLy = ly;
               if (footLy - ly <= 3) {
@@ -1523,6 +1219,7 @@ export function composeScene(
         if (footLy < 0 || maxFootX < minFootX) continue;
         const fcx = d.dx + (minFootX + maxFootX) * 0.5;
         const fcy = d.dy + footLy + 1;
+        if (immCut !== undefined && fcy >= immCut) continue;
         const rx = Math.max(3, (maxFootX - minFootX) * 0.56);
         const ry = Math.max(1.5, Math.min(4.5, rx * 0.28));
         const yLo = Math.max(0, Math.floor(fcy - ry));
@@ -1537,6 +1234,10 @@ export function composeScene(
             if (d2 > 1) continue;
             const tIdx = ty * width + tx;
             if (normal.rgba[tIdx * 4 + 3]! === 0) continue;
+            if (ownership) {
+              ownership.shadowMask[tIdx] = 1;
+              continue;
+            }
             const a = cOp * (1 - d2 * 0.65);
             const p4 = tIdx * 4;
             albedo.rgba[p4] = Math.round(albedo.rgba[p4]! * (1 - a) + cCol[0] * a);
@@ -1549,38 +1250,92 @@ export function composeScene(
 
     const fgMask = scene.waterReflection ? new Uint8Array(width * height) : null;
 
-    for (const d of drawList) {
-      const srcA = d.cache.asset.render.frames[d.af]!;
-      const srcN = d.cache.normals[d.af]!;
-      const srcE = d.cache.emissives[d.af]!;
-      const srcS = d.cache.speculars[d.af]!;
-      blit4Channel(
-        albedo,
-        normal,
-        emissive,
-        specular,
-        srcA,
-        srcN,
-        srcE,
-        srcS,
-        0,
-        0,
-        srcA.width,
-        srcA.height,
-        d.dx,
-        d.dy,
-        d.flipX,
-      );
-      if (fgMask && d.overWater) {
-        for (let ly = 0; ly < srcA.height; ly++) {
-          const ty = d.dy + ly;
-          if (ty < 0 || ty >= height) continue;
-          for (let lx = 0; lx < srcA.width; lx++) {
-            const tx = d.dx + lx;
-            if (tx < 0 || tx >= width) continue;
-            const sx = d.flipX ? srcA.width - 1 - lx : lx;
-            if (srcA.rgba[(ly * srcA.width + sx) * 4 + 3]! > 0) {
-              fgMask[ty * width + tx] = 1;
+    if (hasCouplings && scene.couplings && couplingEntities) {
+      const cmds = resolveCoupledEntityCommands(couplingEntities, scene.couplings, f, t, camY, couplingAudits);
+      for (const cmd of cmds) {
+        blit4Channel(
+          albedo,
+          normal,
+          emissive,
+          specular,
+          cmd.albedo,
+          cmd.normal,
+          cmd.emissive,
+          cmd.specular,
+          0,
+          0,
+          cmd.albedo.width,
+          cmd.albedo.height,
+          cmd.dx,
+          cmd.dy,
+          cmd.flipX,
+          ownership
+            ? {
+                buf: ownership,
+                ownerId: Math.min(65535, 1024 + cmd.entityOrder),
+                isEntity: true,
+                ...(bounceExcludeParts ? { excludeParts: bounceExcludeParts } : {}),
+              }
+            : undefined,
+        );
+        if (fgMask && (cmd.overWater || cmd.protectWaterMask)) {
+          for (let ly = 0; ly < cmd.albedo.height; ly++) {
+            const ty = cmd.dy + ly;
+            if (ty < 0 || ty >= height) continue;
+            for (let lx = 0; lx < cmd.albedo.width; lx++) {
+              const tx = cmd.dx + lx;
+              if (tx < 0 || tx >= width) continue;
+              const sx = cmd.flipX ? cmd.albedo.width - 1 - lx : lx;
+              const sIdx = ly * cmd.albedo.width + sx;
+              if (cmd.albedo.rgba[sIdx * 4 + 3]! > 0 && (cmd.overWater || (cmd.protectWaterMask && cmd.protectWaterMask[sIdx]! > 0))) {
+                fgMask[ty * width + tx] = 1;
+              }
+            }
+          }
+        }
+      }
+    } else {
+      for (const d of drawList) {
+        const srcA = d.cache.asset.render.frames[d.af]!;
+        const srcN = d.cache.normals[d.af]!;
+        const srcE = d.cache.emissives[d.af]!;
+        const srcS = d.cache.speculars[d.af]!;
+        blit4Channel(
+          albedo,
+          normal,
+          emissive,
+          specular,
+          srcA,
+          srcN,
+          srcE,
+          srcS,
+          0,
+          0,
+          srcA.width,
+          srcA.height,
+          d.dx,
+          d.dy,
+          d.flipX,
+          ownership
+            ? {
+                buf: ownership,
+                ownerId: Math.min(65535, 1024 + d.order),
+                isEntity: true,
+                ...(bounceExcludeParts ? { excludeParts: bounceExcludeParts } : {}),
+              }
+            : undefined,
+        );
+        if (fgMask && d.overWater) {
+          for (let ly = 0; ly < srcA.height; ly++) {
+            const ty = d.dy + ly;
+            if (ty < 0 || ty >= height) continue;
+            for (let lx = 0; lx < srcA.width; lx++) {
+              const tx = d.dx + lx;
+              if (tx < 0 || tx >= width) continue;
+              const sx = d.flipX ? srcA.width - 1 - lx : lx;
+              if (srcA.rgba[(ly * srcA.width + sx) * 4 + 3]! > 0) {
+                fgMask[ty * width + tx] = 1;
+              }
             }
           }
         }
@@ -1591,6 +1346,13 @@ export function composeScene(
     normalFrames.push(normal);
     emissiveFrames.push(emissive);
     specularFrames.push(specular);
+
+    if (useLutLighting && ownership) {
+      lutFrameInputs.push({ albedo, normal, emissive, specular, ownership, t, cameraX: camX, cameraY: camY });
+      lutFgMasks.push(fgMask);
+      lutPostParams.push({ t, camX, camY });
+      continue;
+    }
 
     // 3e. HD-2D 4 チャンネル CPU ライティング
     const effectivePreset = options?.lightingPresetOverride ?? scene.lighting.preset;
@@ -1751,6 +1513,121 @@ export function composeScene(
     frames.push(finalFrame);
   }
 
+  // R2: LUT モードは全フレーム一括で 2 パスループ・色面単位段照明を実行し、post-FX を適用
+  let lutData: import("./types").ComposedSceneLutData | undefined;
+  if (useLutLighting && lutFrameInputs.length > 0) {
+    const effectivePreset = options?.lightingPresetOverride ?? scene.lighting.preset;
+    const effectivePalLock = options?.paletteLockOverride ?? scene.lighting.paletteLock;
+    const lutRes = applySceneLutLightingFrames(lutFrameInputs, scene.lighting, {
+      ...(options?.lightingPresetOverride ? { presetOverride: options.lightingPresetOverride } : {}),
+      ...(options?.paletteLockOverride ? { paletteOverride: options.paletteLockOverride } : {}),
+      loop,
+    });
+    lutData = lutRes.lutData;
+    const lockFinal = scene.lighting.lut?.lockFinal !== false;
+    for (let f = 0; f < lutRes.frames.length; f++) {
+      let finalFrame = lutRes.frames[f]!;
+      const normal = normalFrames[f]!;
+      const emissive = emissiveFrames[f]!;
+      const specular = specularFrames[f]!;
+      const fgMask = lutFgMasks[f] ?? null;
+      const { t, camX, camY } = lutPostParams[f]!;
+      if (scene.atmosphere) {
+        finalFrame = applySceneAtmosphere(finalFrame, normal, emissive, scene.atmosphere, { t, preset: effectivePreset, lightingEnabled });
+        if (scene.atmosphere.godrays && scene.atmosphere.godrays.strength > 0.001) {
+          finalFrame = applySceneGodrays(finalFrame, scene.atmosphere.godrays, { t, preset: effectivePreset });
+        }
+      }
+      if (scene.waterReflection) {
+        finalFrame = applySceneWaterReflection(finalFrame, emissive, fgMask, scene.waterReflection, { t, preset: effectivePreset, lightingEnabled });
+      }
+      if (scene.weather) {
+        finalFrame = applySceneWeather(finalFrame, scene.weather, {
+          t,
+          ...(scene.waterReflection ? { waterY: scene.waterReflection.y, waterHeight: scene.waterReflection.height } : {}),
+          preset: effectivePreset,
+        });
+        if (scene.weather.lightning) {
+          finalFrame = applySceneLightning(finalFrame, scene.weather.lightning, { frameIndex: f, frameCount });
+        }
+      }
+      for (const fgItem of foregroundCaches) {
+        if (!fgItem.cache) continue;
+        const fg = fgItem.fg;
+        const af =
+          ((f + fg.frameOffset) % fgItem.cache.asset.render.frames.length + fgItem.cache.asset.render.frames.length) %
+          fgItem.cache.asset.render.frames.length;
+        const rawBuf = fgItem.cache.asset.render.frames[af]!;
+        let srcA = rawBuf;
+        if (fg.silhouetteColor && fg.silhouetteStrength > 0.001) {
+          const tinted = rawBuf.clone();
+          const st = fg.silhouetteStrength;
+          const sr = fg.silhouetteColor[0];
+          const sg = fg.silhouetteColor[1];
+          const sb = fg.silhouetteColor[2];
+          for (let i = 0; i < tinted.rgba.length; i += 4) {
+            if (tinted.rgba[i + 3]! === 0) continue;
+            tinted.rgba[i] = Math.round(tinted.rgba[i]! * (1 - st) + sr * st);
+            tinted.rgba[i + 1] = Math.round(tinted.rgba[i + 1]! * (1 - st) + sg * st);
+            tinted.rgba[i + 2] = Math.round(tinted.rgba[i + 2]! * (1 - st) + sb * st);
+          }
+          srcA = tinted;
+        }
+        const fw = srcA.width;
+        const fh = srcA.height;
+        const shiftX = Math.round(camX * fg.scrollSpeed);
+        const shiftY = Math.round(camY * Math.min(1, fg.scrollSpeed * 0.5));
+        if (fg.repeatX) {
+          const offX = (((shiftX - fg.x) % fw) + fw) % fw;
+          for (let rx = -offX; rx < width; rx += fw) {
+            blit4Channel(finalFrame, normal, emissive, specular, srcA, null, null, null, 0, 0, fw, fh, rx, fg.y - shiftY, fg.flipX);
+          }
+        } else {
+          blit4Channel(finalFrame, normal, emissive, specular, srcA, null, null, null, 0, 0, fw, fh, fg.x - shiftX, fg.y - shiftY, fg.flipX);
+        }
+      }
+      if (scene.grade && scene.grade.strength > 0.001) {
+        finalFrame = applyGradeToBuffer(finalFrame, {
+          preset: scene.grade.preset,
+          strength: scene.grade.strength,
+          saturation: scene.grade.saturation,
+          contrast: scene.grade.contrast,
+          brightness: scene.grade.brightness,
+          hueShift: scene.grade.hueShift,
+          ...(scene.grade.shadowTint ? { shadowTint: scene.grade.shadowTint } : {}),
+          ...(scene.grade.highlightTint ? { highlightTint: scene.grade.highlightTint } : {}),
+          tintStrength: scene.grade.tintStrength,
+          snapPalette: "none",
+          preserveEmissive: true,
+        });
+      }
+      if (scene.vignette && scene.vignette.strength > 0.001) {
+        finalFrame = applySceneVignette(finalFrame, scene.vignette);
+      }
+      if (scene.chromatic && scene.chromatic.strength > 0.001 && scene.chromatic.amount > 0.05) {
+        finalFrame = applySceneChromatic(finalFrame, scene.chromatic);
+      }
+      if (effectivePalLock === "snes" || effectivePalLock === "rgb555") {
+        finalFrame = applyScenePaletteLock(finalFrame, effectivePalLock, scene.lighting.paletteLockDither);
+      } else if (lockFinal) {
+        finalFrame = snapBufferToMasterPalette(finalFrame, lutRes.lutData.palette);
+      }
+      for (const hItem of hudCaches) {
+        if (!hItem.cache) continue;
+        const h = hItem.hud;
+        const af = ((f + h.frameOffset) % hItem.cache.asset.render.frames.length + hItem.cache.asset.render.frames.length) % hItem.cache.asset.render.frames.length;
+        const srcA = hItem.cache.asset.render.frames[af]!;
+        blit4Channel(finalFrame, normal, emissive, specular, srcA, null, null, null, 0, 0, srcA.width, srcA.height, h.x, h.y, false);
+      }
+      if (effectiveLook && effectiveLook !== "none") {
+        finalFrame = applyLookToBuffer(finalFrame, effectiveLook);
+      }
+      void camX;
+      void camY;
+      frames.push(finalFrame);
+    }
+  }
+
   // ユニーク色数集計（フレーム 0）
   const colorSet = new Set<number>();
   const f0 = frames[0]!;
@@ -1767,6 +1644,8 @@ export function composeScene(
     normalFrames,
     emissiveFrames,
     specularFrames,
+    ...(lutData ? { lutData } : {}),
+    ...(couplingAudits && couplingAudits.length > 0 ? { couplingAudits } : {}),
     resolvedTilemaps,
     resolvedEntities,
     cameraOffsets,

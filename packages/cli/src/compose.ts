@@ -23,7 +23,8 @@ import {
 } from "@pxgraph/core";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { SheetCanvas, THEMES } from "./contact";
+import { emitComposeExpressiveOutputs } from "./compose-expressive";
+import { buildSceneContactSheet, buildTimeOfDaySheet } from "./compose-sheets";
 import { formatIssues } from "./format";
 import { encodeGif } from "./gif";
 import { makeGraphLoader, makeStyleLoader } from "./loaders";
@@ -59,7 +60,7 @@ function stripSceneExt(file: string): string {
   return basename(file).replace(/\.scene\.px\.json$/, "").replace(/\.px\.json$/, "").replace(/\.json$/, "");
 }
 
-function makeSceneAssetLoader(sceneFilePath: string): SceneAssetLoader {
+export function makeSceneAssetLoader(sceneFilePath: string): SceneAssetLoader {
   const baseDir = dirname(resolve(sceneFilePath));
   const assetCache = new Map<string, ReturnType<SceneAssetLoader>>();
   const imageCache = new Map<string, ReturnType<ImageLoader>>();
@@ -115,100 +116,6 @@ function makeSceneAssetLoader(sceneFilePath: string): SceneAssetLoader {
     assetCache.set(cacheKey, loaded);
     return loaded;
   };
-}
-
-/** シーン確認シート（上段 2x 最終合成 + 下段 1x 最終 / 無照明 / 法線 / 自発光）を生成する。 */
-function buildSceneContactSheet(result: ComposedSceneResult, title: string, presetLabel: string): SheetCanvas {
-  const th = THEMES.dark;
-  const w = result.width;
-  const h = result.height;
-  const zoom = w <= 200 ? 3 : 2;
-  const pad = 12;
-  const headerH = 26;
-  const labelH = 14;
-  const gap = 8;
-
-  // 下段 4 パネル（各パネル 1x だが、幅が 2x メインに収まらない場合は 2x2 配置にする）
-  const mainW = w * zoom;
-  const mainH = h * zoom;
-  const miniCols = mainW >= w * 4 + gap * 3 ? 4 : 2;
-  const miniRows = Math.ceil(4 / miniCols);
-  const contentW = Math.max(mainW, miniCols * w + (miniCols - 1) * gap);
-  const totalW = pad * 2 + contentW;
-  const totalH =
-    pad * 2 +
-    headerH +
-    labelH +
-    mainH +
-    gap +
-    miniRows * (labelH + h) +
-    (miniRows - 1) * gap +
-    18;
-
-  const canvas = new SheetCanvas(totalW, totalH, th.bg);
-  canvas.drawText(pad, pad + 4, title, th.text, 2);
-
-  // メインパネル（2x/3x 最終合成）
-  const mainY = pad + headerH;
-  canvas.drawText(pad, mainY + 2, `FINAL ${zoom}X (${presetLabel})`, th.subText, 1);
-  canvas.strokeRect(pad - 1, mainY + labelH - 1, mainW + 2, mainH + 2, th.border);
-  canvas.blitScaled(result.frames[0]!, pad, mainY + labelH, zoom);
-
-  // 補助 4 パネル
-  const panels: Array<{ label: string; buf: PixelBuffer }> = [
-    { label: "1X FINAL", buf: result.frames[0]! },
-    { label: "1X UNLIT ALBEDO", buf: result.unlitFrames[0]! },
-    { label: "1X NORMAL MAP", buf: result.normalFrames[0]! },
-    { label: "1X EMISSIVE", buf: result.emissiveFrames[0]! },
-  ];
-
-  const miniY0 = mainY + labelH + mainH + gap;
-  for (let i = 0; i < panels.length; i++) {
-    const col = i % miniCols;
-    const row = Math.floor(i / miniCols);
-    const px = pad + col * (w + gap);
-    const py = miniY0 + row * (labelH + h + gap);
-    canvas.drawText(px, py + 2, panels[i]!.label, th.subText, 1);
-    canvas.fillRect(px, py + labelH, w, h, [12, 14, 20, 255]);
-    canvas.strokeRect(px - 1, py + labelH - 1, w + 2, h + 2, th.border);
-    canvas.blitScaled(panels[i]!.buf, px, py + labelH, 1);
-  }
-
-  // 統計フッター
-  const foot = `${result.stats.width}X${result.stats.height} ${result.stats.frames}F  TILES:${result.stats.tileCount}  ENTITIES:${result.stats.entityCount}  LIGHTS:${result.stats.lightCount}  COLORS:${result.stats.uniqueColors}`;
-  canvas.drawText(pad, totalH - pad - 8, foot, th.subText, 1);
-
-  return canvas;
-}
-
-/** 4 時間帯比較シート（DAY / SUNSET / TWILIGHT / MIDNIGHT 2×2）を生成する。 */
-function buildTimeOfDaySheet(
-  items: readonly { preset: SceneLightingPreset; frame: PixelBuffer }[],
-  title: string,
-): SheetCanvas {
-  const th = THEMES.dark;
-  const w = items[0]!.frame.width;
-  const h = items[0]!.frame.height;
-  const pad = 12;
-  const headerH = 26;
-  const labelH = 14;
-  const gap = 10;
-
-  const totalW = pad * 2 + w * 2 + gap;
-  const totalH = pad * 2 + headerH + (labelH + h) * 2 + gap;
-  const canvas = new SheetCanvas(totalW, totalH, th.bg);
-  canvas.drawText(pad, pad + 4, title, th.text, 2);
-
-  for (let i = 0; i < items.length; i++) {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const px = pad + col * (w + gap);
-    const py = pad + headerH + row * (labelH + h + gap);
-    canvas.drawText(px, py + 2, items[i]!.preset.toUpperCase(), th.text, 1);
-    canvas.strokeRect(px - 1, py + labelH - 1, w + 2, h + 2, th.border);
-    canvas.blitScaled(items[i]!.frame, px, py + labelH, 1);
-  }
-  return canvas;
 }
 
 // ============================================================================
@@ -941,6 +848,7 @@ export function cmdCompose(args: string[]): number {
     ...(lookOverride ? { lookOverride } : {}),
     ...(paletteLockOverride ? { paletteLockOverride } : {}),
     ...(noLight ? { lightingEnabledOverride: false } : {}),
+    captureCouplingAudits: Boolean(scene.couplings && scene.couplings.length > 0),
     channelCache,
   });
 
@@ -973,18 +881,15 @@ export function cmdCompose(args: string[]): number {
   let todPath: string | undefined;
   if (timeOfDay) {
     const todItems: Array<{ preset: SceneLightingPreset; frame: PixelBuffer }> = [];
+    const todScene = scene.lighting.mode === "lut" ? scene : { ...scene, canvas: { ...scene.canvas, frames: 1 } };
     for (const preset of VALID_LIGHTING_PRESETS) {
-      const r = composeScene(
-        { ...scene, canvas: { ...scene.canvas, frames: 1 } },
-        loader,
-        {
-          lightingPresetOverride: preset,
-          lightingEnabledOverride: true,
-          ...(lookOverride ? { lookOverride } : {}),
-          ...(paletteLockOverride ? { paletteLockOverride } : {}),
-          channelCache,
-        },
-      );
+      const r = composeScene(todScene, loader, {
+        lightingPresetOverride: preset,
+        lightingEnabledOverride: true,
+        ...(lookOverride ? { lookOverride } : {}),
+        ...(paletteLockOverride ? { paletteLockOverride } : {}),
+        channelCache,
+      });
       todItems.push({ preset, frame: r.frames[0]! });
     }
     const todSheet = buildTimeOfDaySheet(todItems, `TIME OF DAY: ${sceneName.toUpperCase()}`);
@@ -1002,6 +907,8 @@ export function cmdCompose(args: string[]): number {
     ldtkRes = exportLdtkProject(scene, result, sceneName, resolve(exportLdtkDir), dirname(resolve(file)));
   }
 
+  const expressive = emitComposeExpressiveOutputs(result, resolvedOut, sceneName);
+
   const statsPath = join(resolvedOut, `${sceneName}.scene.stats.json`);
   writeFileSync(statsPath, JSON.stringify({ ...result.stats, preset: activePreset }, null, 2) + "\n", "utf8");
 
@@ -1018,6 +925,7 @@ export function cmdCompose(args: string[]): number {
             ...(gifPath ? { gif: gifPath } : {}),
             contact: contactPath,
             ...(todPath ? { timeOfDayContact: todPath } : {}),
+            ...expressive,
             ...(tiledRes ? { tiled: tiledRes.tmjPath } : {}),
             ...(ldtkRes ? { ldtk: ldtkRes.ldtkPath } : {}),
             stats: statsPath,
@@ -1035,6 +943,8 @@ export function cmdCompose(args: string[]): number {
         (gifPath ? `アニメ GIF: ${gifPath}\n` : "") +
         `確認シート: ${contactPath}\n` +
         (todPath ? `4 時間帯比較シート: ${todPath}\n` : "") +
+        (expressive.lutContact ? `LUT マトリクス: ${expressive.lutContact}\n` : "") +
+        (expressive.couplingsContact ? `接点監査シート: ${expressive.couplingsContact}\n` : "") +
         (tiledRes ? `Tiled マップ: ${tiledRes.tmjPath}\n` : "") +
         (ldtkRes ? `LDtk ワールド: ${ldtkRes.ldtkPath}\n` : "") +
         `所要時間: ${Date.now() - startedAt}ms\n`,

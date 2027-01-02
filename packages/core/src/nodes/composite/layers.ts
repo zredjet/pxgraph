@@ -59,10 +59,39 @@ export default defineNode({
     const out = new PixelBuffer(w, h);
     const entries = ctx.layers();
     const globalSnap = ctx.bool("snapToPalette");
+    const recSurface = ctx.recordSurface;
     let snapPool: readonly Rgba[] | null = null;
     const getSnapPool = (): readonly Rgba[] => {
       if (!snapPool) snapPool = collectPaletteOpaqueColors(ctx.palette);
       return snapPool;
+    };
+
+    const writeSurfaceForPixel = (
+      srcBuf: PixelBuffer,
+      sIdx: number,
+      dIdx: number,
+      entryPartId: number,
+      entryPartName: string,
+      sx: number,
+      sy: number,
+      minX: number,
+      minY: number,
+      spanX: number,
+      spanY: number,
+    ): void => {
+      if (!recSurface && !srcBuf.hasSurfaceChannels()) return;
+      out.copySurfaceMetaFrom(srcBuf, sIdx, dIdx);
+      if (recSurface) {
+        out.ensureSurfaceChannels();
+        if (out.partId![dIdx]! === 0 && entryPartId > 0) {
+          out.partId![dIdx] = entryPartId;
+          out.partNames!.set(entryPartId, entryPartName);
+        }
+        if (out.surfaceU![dIdx]! === 0 && out.surfaceV![dIdx]! === 0) {
+          out.surfaceU![dIdx] = Math.max(1, Math.min(65535, Math.round(((sx - minX) / spanX) * 65534) + 1));
+          out.surfaceV![dIdx] = Math.max(1, Math.min(65535, Math.round(((sy - minY) / spanY) * 65534) + 1));
+        }
+      }
     };
 
     for (let li = 0; li < entries.length; li++) {
@@ -78,7 +107,27 @@ export default defineNode({
           : entry.buffer;
       const dx = Math.round(entry.offset[0]);
       const dy = Math.round(entry.offset[1]);
-      const layerTag = li + 1;
+      const layerTag = entry.layerTag ?? li + 1;
+      const entryPartName = entry.part ?? entry.sourceId;
+      const entryPartId = entry.partId ?? layerTag;
+      let srcMinX = src.width;
+      let srcMaxX = -1;
+      let srcMinY = src.height;
+      let srcMaxY = -1;
+      if (recSurface) {
+        for (let y0 = 0; y0 < src.height; y0++) {
+          for (let x0 = 0; x0 < src.width; x0++) {
+            if (src.rgba[(y0 * src.width + x0) * 4 + 3]! > 0) {
+              if (x0 < srcMinX) srcMinX = x0;
+              if (x0 > srcMaxX) srcMaxX = x0;
+              if (y0 < srcMinY) srcMinY = y0;
+              if (y0 > srcMaxY) srcMaxY = y0;
+            }
+          }
+        }
+      }
+      const srcSpanX = Math.max(1, srcMaxX - srcMinX);
+      const srcSpanY = Math.max(1, srcMaxY - srcMinY);
       const ditherMode: DitherMode = (entry.dither ?? "none") as DitherMode;
       const doSnap = entry.snapToPalette ?? globalSnap;
 
@@ -138,6 +187,7 @@ export default defineNode({
               out.flags[dIdx] = src.flags[sIdx]!;
               out.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
               out.specularMap[dIdx] = src.specularMap[sIdx]!;
+              writeSurfaceForPixel(src, sIdx, dIdx, entryPartId, entryPartName, sx, sy, srcMinX, srcMinY, srcSpanX, srcSpanY);
               if (src.normalOverride && src.normalOverride[sp + 3]! > 0) {
                 const no = out.ensureNormalOverride();
                 no[dp] = src.normalOverride[sp]!;
@@ -163,6 +213,7 @@ export default defineNode({
               out.flags[dIdx] = src.flags[sIdx]!;
               out.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
               out.specularMap[dIdx] = src.specularMap[sIdx]!;
+              writeSurfaceForPixel(src, sIdx, dIdx, entryPartId, entryPartName, sx, sy, srcMinX, srcMinY, srcSpanX, srcSpanY);
               if (src.normalOverride && src.normalOverride[sp + 3]! > 0) {
                 const no = out.ensureNormalOverride();
                 no[dp] = src.normalOverride[sp]!;
@@ -250,6 +301,7 @@ export default defineNode({
               out.layerId[dIdx] = src.layerId[sIdx]! > 1 ? src.layerId[sIdx]! : layerTag;
               out.emissiveMap[dIdx] = Math.max(out.emissiveMap[dIdx]!, src.emissiveMap[sIdx]!);
               out.specularMap[dIdx] = Math.max(out.specularMap[dIdx]!, src.specularMap[sIdx]!);
+              writeSurfaceForPixel(src, sIdx, dIdx, entryPartId, entryPartName, sx, sy, srcMinX, srcMinY, srcSpanX, srcSpanY);
               continue;
             }
 
@@ -349,6 +401,7 @@ export default defineNode({
             out.flags[dIdx] = src.flags[sIdx]!;
             out.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
             out.specularMap[dIdx] = src.specularMap[sIdx]!;
+            writeSurfaceForPixel(src, sIdx, dIdx, entryPartId, entryPartName, sx, sy, srcMinX, srcMinY, srcSpanX, srcSpanY);
             if (src.normalOverride && src.normalOverride[sp + 3]! > 0) {
               const no = out.ensureNormalOverride();
               no[dp] = src.normalOverride[sp]!;
@@ -371,6 +424,7 @@ export default defineNode({
           }
         }
       }
+      out.copyPartNamesFrom(src);
     }
     return out;
   },

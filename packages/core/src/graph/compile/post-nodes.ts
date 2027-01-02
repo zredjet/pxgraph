@@ -5,8 +5,10 @@ import { parseHexColor } from "../color";
 import type { ParamTypeLookup } from "../expr";
 import { buildAllFrameContexts } from "../rig";
 import { suggest } from "../suggest";
+import type { CompiledContactDef, CompiledTransitionsConfig } from "../surface-types";
 import type {
   CompiledCanvas,
+  CompiledClipDef,
   CompiledEventDef,
   CompiledGroupDef,
   CompiledHitboxDef,
@@ -15,6 +17,7 @@ import type {
   CompiledPalette,
   CompiledParallaxLayer,
   CompiledParamDef,
+  CompiledPartInstance,
   CompiledRamp,
   CompiledRigBone,
   CompiledSlotDef,
@@ -27,6 +30,7 @@ import type {
   ValueResolver,
   Vec2,
 } from "../types";
+import { compileTransitionsAndPostCheck } from "./transitions-compile";
 import { compileBoolValue, compileNumAtom, compileVec2Value } from "./atoms";
 import {
   GROUP_KEYS,
@@ -47,8 +51,12 @@ export interface PostNodeInput {
   rootVal: JsonObject;
   rawNodesObj: JsonObject;
   nodeIds: ReadonlySet<string>;
+  partInstances: ReadonlyMap<string, CompiledPartInstance>;
   compiledNodes: ReadonlyMap<string, CompiledNode>;
   outputNodes: readonly string[];
+  clips: ReadonlyMap<string, CompiledClipDef>;
+  contacts: ReadonlyMap<string, CompiledContactDef>;
+  actionRigNodes: ReadonlySet<string>;
   canvas: CompiledCanvas;
   params: ReadonlyMap<string, CompiledParamDef>;
   paramValues: ReadonlyMap<string, number | boolean | Vec2 | Rgba>;
@@ -83,6 +91,7 @@ export interface PostNodeResult {
   sockets: CompiledSocketDef[];
   hitboxes: CompiledHitboxDef[];
   groups: Map<string, CompiledGroupDef>;
+  transitions?: CompiledTransitionsConfig;
 }
 
 export function compilePostNodeSections(input: PostNodeInput): PostNodeResult {
@@ -90,8 +99,12 @@ export function compilePostNodeSections(input: PostNodeInput): PostNodeResult {
     rootVal,
     rawNodesObj,
     nodeIds,
+    partInstances,
     compiledNodes,
     outputNodes,
+    clips,
+    contacts,
+    actionRigNodes,
     canvas,
     params,
     paramValues,
@@ -341,7 +354,19 @@ export function compilePostNodeSections(input: PostNodeInput): PostNodeResult {
     }
   }
 
-  // 到達性警告（parallax / slots / hitboxes からの参照も含む）
+  // R3: contacts.targetSocket 検証 & transitions（hubs / rules / carry）コンパイル
+  const { transitions, hubNodes } = compileTransitionsAndPostCheck(
+    rootVal.transitions,
+    contacts,
+    nodeIds,
+    partInstances,
+    clips,
+    slots,
+    sockets,
+    error,
+  );
+
+  // 到達性警告（parallax / slots / hitboxes / drawings / contacts / transitions.hubs からの参照も含む）
   if (outputNodes.length > 0) {
     const reachable = new Set<string>();
     const markReach = (id: string) => {
@@ -357,6 +382,8 @@ export function compilePostNodeSections(input: PostNodeInput): PostNodeResult {
     for (const hb of hitboxes) {
       if (hb.node) markReach(hb.node);
     }
+    for (const nid of actionRigNodes) markReach(nid);
+    for (const nid of hubNodes) markReach(nid);
     for (const id of compiledNodes.keys()) {
       if (!reachable.has(id)) {
         warn("W_UNREACHABLE", `nodes.${id}`, `ノード "${id}" は出力ノードにつながっていません。`, "不要なら消すか、合成ノード・出力ノードへつなぐ。");
@@ -516,5 +543,5 @@ export function compilePostNodeSections(input: PostNodeInput): PostNodeResult {
     }
   }
 
-  return { parallax, slots, sockets, hitboxes, groups };
+  return { parallax, slots, sockets, hitboxes, groups, ...(transitions ? { transitions } : {}) };
 }

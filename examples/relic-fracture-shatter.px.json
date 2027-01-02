@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "description": "D2 伏線破壊ノード（vfx.fractureEngrave）の結晶レリック盾：彫り込み紋様 → 発光亀裂 → 穴ゼロ回転飛散 → リング再編成。",
+  "canvas": { "size": [32, 32], "frames": 8, "fps": 10, "loop": false, "anchor": [16, 16] },
+  "palette": {
+    "slate": ["#1d2034", "#3d4666", "#6f7ea6", "#b2c2e0", "#eef4ff"],
+    "gold": ["#5a3818", "#a86c24", "#e8b038", "#fff099"],
+    "rune": "#66f2ff"
+  },
+  "nodes": {
+    "rim": {
+      "type": "draw.polygon",
+      "points": [[16, 6], [24, 10], [23, 21], [16, 26], [9, 21], [8, 10]],
+      "ramp": "@gold",
+      "height": 210
+    },
+    "core": {
+      "type": "draw.polygon",
+      "points": [[16, 8], [22, 11], [21, 20], [16, 24], [11, 20], [10, 11]],
+      "ramp": "@slate",
+      "height": 185
+    },
+    "crest": {
+      "type": "draw.ellipse",
+      "x": 14,
+      "y": 12,
+      "w": 5,
+      "h": 7,
+      "color": "@rune",
+      "height": 240
+    },
+    "shield_raw": {
+      "type": "composite.layers",
+      "layers": ["rim", "core", "crest"]
+    },
+    "shield_shaded": {
+      "type": "pixel.shade",
+      "in": "shield_raw",
+      "light": [-1, -1],
+      "material": "gem",
+      "specular": 0.55,
+      "rimStrength": 0.3
+    },
+    "fractured": {
+      "type": "vfx.fractureEngrave",
+      "in": "shield_shaded",
+      "pieces": 8,
+      "style": "crystal",
+      "progress": "max(0, (t - 0.25) / 0.75)",
+      "engraveDepth": 0.65,
+      "crackGlow": "min(1, t * 2.4)",
+      "crackColor": "#66f2ff",
+      "formation": "ring",
+      "spread": 7,
+      "spin": 45,
+      "negativeSpace": "center",
+      "seed": 7
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "fractured",
+      "emissive": true
+    }
+  }
+}

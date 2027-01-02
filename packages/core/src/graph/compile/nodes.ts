@@ -6,9 +6,11 @@ import type { PaletteTypeLookup, ParamTypeLookup } from "../expr";
 import { parseAndExpandParts } from "../parts";
 import type { ParsedStyleFile } from "../style";
 import { suggest } from "../suggest";
+import type { CompiledContactDef, CompiledDrawingVariant } from "../surface-types";
 import type {
   CompileOptions,
   CompiledCanvas,
+  CompiledClipDef,
   CompiledLayerSpec,
   CompiledLegendEntry,
   CompiledNode,
@@ -24,6 +26,7 @@ import type {
   ValueResolver,
   Vec2,
 } from "../types";
+import { compileActionRigPreSort } from "./action-rig";
 import { compileLayersParam } from "./complex-params";
 import { IDENT_RE, isObj, type CompileIssueFn } from "./constants";
 import { evalVarsForFrame } from "./eval-utils";
@@ -44,6 +47,9 @@ export interface CompiledNodesResult {
   outputNodes: string[];
   order: string[];
   numericChecks: NumericCheckEntry[];
+  drawings: Map<string, Map<string, CompiledDrawingVariant>>;
+  contacts: Map<string, CompiledContactDef>;
+  actionRigNodes: Set<string>;
 }
 
 export function getNodeDeps(node: CompiledNode): string[] {
@@ -65,6 +71,7 @@ export function compileNodesAndOrder(
   vars: ReadonlyMap<string, CompiledVarDef>,
   varOrder: readonly string[],
   rig: ReadonlyMap<string, CompiledRigBone>,
+  clips: Map<string, CompiledClipDef>,
   palette: CompiledPalette,
   addRamp: (name: string, colors: readonly Rgba[]) => CompiledRamp,
   fullParamLookup: ParamTypeLookup,
@@ -187,12 +194,14 @@ export function compileNodesAndOrder(
     }
 
     const paramResolvers = new Map<string, ValueResolver<unknown>>();
+    const explicitParams = new Set<string>();
     let compiledLayers: CompiledLayerSpec[] | undefined;
 
     const styleNodeDefaults = parsedStyle?.nodeDefaults.get(def.type);
     for (const [pName, pDef] of Object.entries(def.params)) {
       const pPath = `${nodePath}.${pName}`;
       const rawPVal = rawNode[pName] !== undefined ? rawNode[pName] : styleNodeDefaults?.[pName];
+      if (rawPVal !== undefined) explicitParams.add(pName);
 
       if (pDef.kind === "layers") {
         compiledLayers = compileLayersParam(rawPVal, pPath, nodeIds, rig, fullParamLookup, usedParams, usedVars, error);
@@ -275,6 +284,7 @@ export function compileNodesAndOrder(
       inputs,
       layers: compiledLayers,
       params: paramResolvers,
+      ...(explicitParams.size > 0 ? { explicitParams } : {}),
     });
   }
 
@@ -295,6 +305,17 @@ export function compileNodesAndOrder(
     }
   }
 
+  // R3: parts 展開後・トポロジカルソート前に drawings / contacts / clips.poses を解決し依存エッジを注入
+  const actionRig = compileActionRigPreSort(
+    rootVal,
+    nodeIds,
+    partInstances,
+    compiledNodes,
+    rig,
+    clips,
+    error,
+  );
+
   // トポロジカルソート & 循環検査
   const order: string[] = [];
   const state = new Map<string, "visiting" | "done">();
@@ -314,6 +335,12 @@ export function compileNodesAndOrder(
       for (const dep of getNodeDeps(node)) {
         if (compiledNodes.has(dep)) visit(dep, [...stack, id]);
       }
+      const extra = actionRig.extraDeps.get(id);
+      if (extra) {
+        for (const dep of extra) {
+          if (compiledNodes.has(dep)) visit(dep, [...stack, id]);
+        }
+      }
     }
     state.set(id, "done");
     order.push(id);
@@ -332,5 +359,8 @@ export function compileNodesAndOrder(
     outputNodes,
     order,
     numericChecks,
+    drawings: actionRig.drawings,
+    contacts: actionRig.contacts,
+    actionRigNodes: actionRig.referencedNodes,
   };
 }

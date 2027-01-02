@@ -11,6 +11,7 @@ import { compileHeaderAndCanvas } from "./compile/header";
 import { compileNodesAndOrder } from "./compile/nodes";
 import { compileParamsAndSelection } from "./compile/params-clips";
 import { compilePostNodeSections } from "./compile/post-nodes";
+import { compileSurfaceSection } from "./compile/surface";
 import { compileVarsRigAndPalette } from "./compile/vars-rig-palette";
 
 export { SUPPRESSIBLE_LINT_CODES, evalVarsForFrame, formatPaletteSummary, frameTime };
@@ -113,6 +114,7 @@ export function compileGraphValue(
     vrp.vars,
     vrp.varOrder,
     vrp.rig,
+    sel.clips,
     vrp.palette,
     vrp.addRamp,
     vrp.fullParamLookup,
@@ -127,13 +129,28 @@ export function compileGraphValue(
     warn,
   );
 
-  // 5. 後段セクション（parallax / slots / sockets / events.socket / hitboxes / 到達性・未使用警告 / groups / numericChecks）
+  // 5a. R1 トップレベル surface コンパイル（@palette 参照を usedPalette へ登録してから後段未使用チェックへ渡す）
+  const surface = compileSurfaceSection(
+    rootVal.surface,
+    vrp.palette,
+    header.parsedStyle?.resolveGrammar,
+    sel.canvas.loop,
+    error,
+    usedPalette,
+    sel.clips,
+  );
+
+  // 5b. 後段セクション（parallax / slots / sockets / events.socket / hitboxes / 到達性・未使用警告 / groups / numericChecks）
   const post = compilePostNodeSections({
     rootVal,
     rawNodesObj: rootVal.nodes,
     nodeIds: nodeRes.nodeIds,
+    partInstances: nodeRes.partInstances,
     compiledNodes: nodeRes.compiledNodes,
     outputNodes: nodeRes.outputNodes,
+    clips: sel.clips,
+    contacts: nodeRes.contacts,
+    actionRigNodes: nodeRes.actionRigNodes,
     canvas: sel.canvas,
     params: sel.params,
     paramValues: sel.paramValues,
@@ -161,6 +178,25 @@ export function compileGraphValue(
     error,
     warn,
   });
+
+  // 5c. R1 安定 partId テーブル採番
+  const hasResolveNode = [...nodeRes.compiledNodes.values()].some((n) => !n.disabled && n.type === "pixel.resolve");
+  const recordSurface = Boolean((surface && surface.enabled) || hasResolveNode);
+  const partIdTable = recordSurface
+    ? (() => {
+        const table = new Map<string, number>();
+        let nextId = 1;
+        for (const id of nodeRes.order) {
+          const n = nodeRes.compiledNodes.get(id);
+          if (!n?.layers) continue;
+          for (const spec of n.layers) {
+            const pName = spec.part ?? spec.in;
+            if (!table.has(pName)) table.set(pName, nextId++);
+          }
+        }
+        return table;
+      })()
+    : undefined;
 
   // 6. lintIgnore 適用＆最終結果組立
   const filteredIssues =
@@ -191,6 +227,13 @@ export function compileGraphValue(
       ...(header.locales.size > 0 ? { locales: header.locales } : {}),
       ...(header.activeLocale ? { activeLocale: header.activeLocale } : {}),
       ...(header.lintIgnore ? { lintIgnore: header.lintIgnore } : {}),
+      ...(header.parsedStyle?.resolveGrammar ? { styleResolveGrammar: header.parsedStyle.resolveGrammar } : {}),
+      ...(surface ? { surface } : {}),
+      ...(recordSurface ? { recordSurface: true } : {}),
+      ...(partIdTable && partIdTable.size > 0 ? { partIdTable } : {}),
+      ...(nodeRes.drawings.size > 0 ? { drawings: nodeRes.drawings } : {}),
+      ...(nodeRes.contacts.size > 0 ? { contacts: nodeRes.contacts } : {}),
+      ...(post.transitions ? { transitions: post.transitions } : {}),
       parallax: post.parallax,
       canvas: sel.canvas,
       params: finalParams,

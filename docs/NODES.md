@@ -2,7 +2,7 @@
 
 このファイルは `pnpm docs:nodes` でノード定義から自動生成されます。手で編集しないでください。
 
-全 106 種。
+全 109 種。
 
 ## `draw.rect`
 
@@ -1650,6 +1650,45 @@ RPG コマンド選択用の矢印・指差しポインタ・四隅ブラケッ�
   ],
   "yaw": "t * 360",
   "pitch": 28
+}
+```
+
+## `draw.proxyRig`
+
+正面 (front)・横 (side)・任意の斜め (q34)／背面 (back) の 2D ドット絵から 3D プロキシハルと『2D の嘘（チート残差）』を逆算構築し、任意の yaw / pitch 角度を逆投影レイマーチで穴ゼロ＆3D 法線付きで描画する。
+
+### 入力
+
+| 名前 | 必須 | 説明 |
+|---|---|---|
+| `front` | ○ | 正面（yaw=0°）の 2D ドット絵入力ノード。 |
+| `side` | ○ | 横向き（yaw=+90°）の 2D ドット絵入力ノード。 |
+| `q34` |  | 任意の 3/4 斜め視点（yaw=+45°）。ハル彫刻と 2D チート残差の逆算に使う。 |
+| `back` |  | 任意の背面（yaw=180°）。背面視の X 反転整合と逆サンプリングに使う。 |
+
+### パラメータ
+
+| 名前 | 型 | 既定 | 説明 |
+|---|---|---|---|
+| `yaw` | number (目安 -360..360) | `0` | 水平回転角（度）。0=正面、45=斜め3/4、90=横、180=背面。アニメ式（例: "t * 360"）で 360° ターンテーブルを生成できる。 |
+| `pitch` | number (制限 -45..45, 目安 -35..35) | `0` | 俯瞰・煽り角（度）。既定 0。 |
+| `sideFacing` | enum ("right" | "left") | `"right"` | 横視点入力 (side) が向いている方向（right=+90°、left=-90°）。 |
+| `cheatWindow` | number (制限 0..20, 目安 0..20) | `18` | q34 の 2D チート残差を適用する角度幅（±度、最大 20°）。 |
+| `cheatStrength` | number (制限 0..1, 目安 0..1) | `0.85` | 2D チート残差の反映強度（0..1）。 |
+| `preserveExactViews` | bool | `true` | true で 0° / 45° / 90° / 180° の基準角付近は元の手描き 2D 入力を 1px 完全一致で返す。 |
+| `outlineSnap` | bool | `true` | true で回転時の 1px 孤立欠けを自動補修して輪郭連続性を保つ。 |
+
+### 例
+
+```json
+{
+  "type": "draw.proxyRig",
+  "front": "heroFront",
+  "side": "heroSide",
+  "q34": "heroQ34",
+  "yaw": "round(t * 360)",
+  "pitch": 0,
+  "preserveExactViews": true
 }
 ```
 
@@ -3477,6 +3516,44 @@ OKLCH 知覚色空間でシャドウ／ハイライトのスプリットトー�
 }
 ```
 
+## `pixel.resolve`
+
+部位ローカル表面解決を行う。部位・材質境界を越えない微小クラスタ統合、曲線対応の単調ジャギー整形、部位境界 2px での選択的輪郭・内部線、2 パス成分別時間軸ヒステリシスを一括適用し、グラフの surface 定義・共有スタイル resolveGrammar と連動する
+
+### 入力
+
+| 名前 | 必須 | 説明 |
+|---|---|---|
+| `in` | ○ | 表面解決を適用する入力画像 |
+
+### パラメータ
+
+| 名前 | 型 | 既定 | 説明 |
+|---|---|---|---|
+| `minCluster` | int (制限 1..32, 目安 1..12) | `3` | 同一部位・同一材質内で統合対象とする微小色クラスタの最小面積（px） |
+| `contourMode` | enum ("selout" | "noOutline" | "occlusionInkOnly" | "uniform") | `"selout"` | 外周輪郭の解決モード（selout=光源連動選択輪郭 / noOutline=輪郭なし / occlusionInkOnly=影側のみ / uniform=均一輪郭） |
+| `innerLine` | enum ("none" | "depthGap" | "partBoundary") | `"depthGap"` | 内部線の発生条件（none=なし / depthGap=高さ段差 / partBoundary=部位境界） |
+| `depthGap` | int (制限 8..240, 目安 12..160) | `48` | innerLine=depthGap 時に内部線を引く高さマップ段差しきい値 |
+| `light` | vec2 | `[-1,-1]` | 選択的輪郭の基準光源方向 [lx, ly] |
+| `outlineColor` | color | `""` | 影側輪郭の明示色（省略時は各色の暗化色を自動算出） |
+| `hysteresis` | number (制限 0..0.6, 目安 0..0.4) | `0.14` | 複数フレーム時の表面固定成分の明度ヒステリシスしきい値（0 で無効、発光・高光沢は自動除外） |
+| `restFactor` | number (制限 1..4, 目安 1..3) | `1.5` | surface.restAreas 対象部位の minCluster 倍率 |
+| `useGraphSurface` | bool | `true` | true のときグラフ最上位の surface（features / shapeRules / acceptableShapes / locks / restAreas）を継承する |
+
+### 例
+
+```json
+{
+  "type": "pixel.resolve",
+  "in": "shaded",
+  "minCluster": 3,
+  "contourMode": "selout",
+  "innerLine": "depthGap",
+  "depthGap": 48,
+  "hysteresis": 0.14
+}
+```
+
 ## `vfx.smear`
 
 攻撃・ダッシュ時の高速モーションスミア（軌道引き伸ばし）を生成する。mode=arc で支点回りの本格アクション斬撃スミア、mode=linear で直線ダッシュスミアを半透明ゼロのドット絵規律で描ける
@@ -4309,6 +4386,49 @@ OKLCH 知覚色空間でシャドウ／ハイライトのスプリットトー�
   "angle": -18,
   "width": 4.2,
   "headGlow": true
+}
+```
+
+## `vfx.fractureEngrave`
+
+静止・待機状態の『彫り込み線／発光亀裂』がそのまま破壊時の破断面となり、フレーム 0 固定の破片グラフで穴ゼロ回転飛散・指定フォーメーション再編成まで一気通貫で行う伏線破壊ノード。
+
+### 入力
+
+| 名前 | 必須 | 説明 |
+|---|---|---|
+| `in` | ○ | 彫り線と破断対象となる入力画像ノード。 |
+
+### パラメータ
+
+| 名前 | 型 | 既定 | 説明 |
+|---|---|---|---|
+| `pieces` | int (制限 1..96, 目安 2..48) | `8` | 破片分割数（1..96、対象の不透明画素数へ自動安全クランプ）。 |
+| `style` | enum ("voronoi" | "crystal" | "radial" | "brick" | "organic") | `"voronoi"` | 破断面の分割スタイル（voronoi / crystal / radial / brick / organic）。 |
+| `progress` | number (制限 0..1, 目安 0..1) | `0` | 破壊進行度（0=彫り線のみ・1px 原画一致、0..1=飛散・フォーメーション再編成）。 |
+| `engraveDepth` | number (制限 0..1, 目安 0..1) | `0.55` | 静止時の彫り込み線の暗さ・高さ溝の深さ（0..1）。 |
+| `crackGlow` | number (制限 0..1, 目安 0..1) | `0` | 亀裂の発光強度（0..1）。RGBA と emissiveMap へ同時に書き込む。 |
+| `crackColor` | color | `"#88eeff"` | 発光亀裂の色（#rrggbb / @パレット）。 |
+| `formation` | enum ("scatter" | "ring" | "arc" | "vShape" | "wall" | "orbit") | `"scatter"` | 破壊後の破片目標フォーメーション（scatter / ring / arc / vShape / wall / orbit）。 |
+| `spread` | number (制限 0..128, 目安 0..64) | `12` | 破片の展開距離（px）。 |
+| `spin` | number (制限 -720..720, 目安 -360..360) | `45` | 破片ごとの最大回転角（度）。逆変換サンプリングにより 45° でも穴ゼロ。 |
+| `negativeSpace` | enum ("none" | "center" | "top" | "bottom" | "left" | "right") | `"none"` | 破片が避けるネガティブスペース領域（none / center / top / bottom / left / right）。 |
+| `seed` | int | `1` | 破片シードと回転方向の決定論シード。 |
+
+### 例
+
+```json
+{
+  "type": "vfx.fractureEngrave",
+  "in": "shield",
+  "pieces": 10,
+  "style": "crystal",
+  "progress": "max(0, (t - 0.3) / 0.7)",
+  "engraveDepth": 0.6,
+  "crackGlow": "min(1, t * 2)",
+  "crackColor": "#88eeff",
+  "formation": "ring",
+  "spread": 14
 }
 ```
 

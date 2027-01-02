@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "description": "D1 多視点プロキシ＆2D チート残差ソルバー（draw.proxyRig）の 8 コマ 360° ターンテーブル見本。",
+  "canvas": { "size": [32, 32], "frames": 8, "fps": 8, "loop": true, "anchor": [16, 28] },
+  "palette": {
+    "armor": ["#1e2438", "#3f4f78", "#6f89b8", "#b4cde8", "#f0f7ff"],
+    "gold": ["#5c3a14", "#b07424", "#f0b840", "#fff099"],
+    "visor": "#4ef0ff",
+    "cape": ["#3a1828", "#7e2640", "#c8465c"]
+  },
+  "nodes": {
+    "f_torso": { "type": "draw.rect", "x": 11, "y": 11, "w": 10, "h": 11, "ramp": "@armor", "height": 180 },
+    "f_head": { "type": "draw.rect", "x": 12, "y": 5, "w": 8, "h": 6, "ramp": "@armor", "height": 210 },
+    "f_visor": { "type": "draw.rect", "x": 13, "y": 7, "w": 6, "h": 2, "color": "@visor", "height": 235 },
+    "f_crest": { "type": "draw.polygon", "points": [[15, 3], [17, 3], [18, 5], [14, 5]], "ramp": "@gold", "height": 225 },
+    "f_legs": { "type": "draw.rect", "x": 12, "y": 22, "w": 8, "h": 6, "ramp": "@armor", "height": 165 },
+    "front_raw": { "type": "composite.layers", "layers": ["f_legs", "f_torso", "f_head", "f_crest", "f_visor"] },
+    "front": { "type": "pixel.shade", "in": "front_raw", "light": [-1, -1], "material": "metal", "specular": 0.4 },
+
+    "s_cape": { "type": "draw.polygon", "points": [[10, 12], [14, 12], [13, 27], [8, 26]], "ramp": "@cape", "height": 135 },
+    "s_torso": { "type": "draw.rect", "x": 13, "y": 11, "w": 6, "h": 11, "ramp": "@armor", "height": 185 },
+    "s_head": { "type": "draw.rect", "x": 13, "y": 5, "w": 6, "h": 6, "ramp": "@armor", "height": 210 },
+    "s_visor": { "type": "draw.rect", "x": 17, "y": 7, "w": 3, "h": 2, "color": "@visor", "height": 235 },
+    "s_crest": { "type": "draw.polygon", "points": [[15, 3], [18, 3], [17, 5], [14, 5]], "ramp": "@gold", "height": 225 },
+    "s_legs": { "type": "draw.rect", "x": 14, "y": 22, "w": 5, "h": 6, "ramp": "@armor", "height": 165 },
+    "side_raw": { "type": "composite.layers", "layers": ["s_cape", "s_legs", "s_torso", "s_head", "s_crest", "s_visor"] },
+    "side": { "type": "pixel.shade", "in": "side_raw", "light": [-1, -1], "material": "metal", "specular": 0.4 },
+
+    "q_body": { "type": "draw.rect", "x": 11, "y": 11, "w": 10, "h": 11, "ramp": "@armor", "height": 185 },
+    "q_head": { "type": "draw.rect", "x": 12, "y": 5, "w": 8, "h": 6, "ramp": "@armor", "height": 210 },
+    "q_visor": { "type": "draw.rect", "x": 15, "y": 7, "w": 5, "h": 2, "color": "@visor", "height": 235 },
+    "q_legs": { "type": "draw.rect", "x": 12, "y": 22, "w": 8, "h": 6, "ramp": "@armor", "height": 165 },
+    "q_plume": { "type": "draw.polygon", "points": [[11, 3], [16, 3], [17, 5], [10, 5]], "ramp": "@gold", "height": 230 },
+    "q34_raw": { "type": "composite.layers", "layers": ["q_legs", "q_body", "q_head", "q_plume", "q_visor"] },
+    "q34": { "type": "pixel.shade", "in": "q34_raw", "light": [-1, -1], "material": "metal", "specular": 0.4 },
+
+    "b_cape": { "type": "draw.polygon", "points": [[10, 11], [22, 11], [23, 27], [9, 27]], "ramp": "@cape", "height": 175 },
+    "b_head": { "type": "draw.rect", "x": 12, "y": 5, "w": 8, "h": 6, "ramp": "@armor", "height": 205 },
+    "b_crest": { "type": "draw.polygon", "points": [[15, 3], [17, 3], [18, 5], [14, 5]], "ramp": "@gold", "height": 225 },
+    "back_raw": { "type": "composite.layers", "layers": ["b_cape", "b_head", "b_crest"] },
+    "back": { "type": "pixel.shade", "in": "back_raw", "light": [-1, -1], "material": "cloth" },
+
+    "rig": {
+      "type": "draw.proxyRig",
+      "front": "front",
+      "side": "side",
+      "q34": "q34",
+      "back": "back",
+      "yaw": "round(t * 360)",
+      "pitch": 0,
+      "cheatWindow": 18,
+      "cheatStrength": 0.85,
+      "preserveExactViews": true,
+      "outlineSnap": true
+    },
+    "outlined": {
+      "type": "pixel.outline",
+      "in": "rig",
+      "mode": "selective",
+      "darkenAmount": 0.55
+    },
+    "out": {
+      "type": "output.sheet",
+      "in": "outlined",
+      "normal": true
+    }
+  }
+}

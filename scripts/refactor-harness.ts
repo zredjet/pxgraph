@@ -135,6 +135,18 @@ function hashSingleBuffer(b: PixelBuffer | undefined): string | null {
     h.update(":normalOverride:");
     h.update(b.normalOverride);
   }
+  if (b.partId) {
+    h.update(":partId:");
+    h.update(new Uint8Array(b.partId.buffer, b.partId.byteOffset, b.partId.byteLength));
+  }
+  if (b.materialId) {
+    h.update(":materialId:");
+    h.update(b.materialId);
+  }
+  if (b.provenance) {
+    h.update(":provenance:");
+    h.update(b.provenance);
+  }
   return h.digest("hex");
 }
 

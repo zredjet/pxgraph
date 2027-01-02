@@ -259,6 +259,7 @@ export default defineNode({
         out.flags[dIdx] = src.flags[bestIdx]!;
         out.emissiveMap[dIdx] = src.emissiveMap[bestIdx]!;
         out.specularMap[dIdx] = src.specularMap[bestIdx]!;
+        out.copySurfaceMetaFrom(src, bestIdx, dIdx);
         if (srcNorm && srcNorm[sp + 3]! > 0) {
           const dstNorm = out.ensureNormalOverride();
           dstNorm[dp] = srcNorm[sp]!;
@@ -269,6 +270,7 @@ export default defineNode({
       }
     }
 
+    out.copyPartNamesFrom(src);
     return out;
   },
 });

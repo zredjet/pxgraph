@@ -108,6 +108,7 @@ export default defineNode({
         shifted.flags[dIdx] = src.flags[sIdx]!;
         shifted.emissiveMap[dIdx] = src.emissiveMap[sIdx]!;
         shifted.specularMap[dIdx] = src.specularMap[sIdx]!;
+        shifted.copySurfaceMetaFrom(src, sIdx, dIdx);
         if (srcNorm && srcNorm[sp + 3]! > 0) {
           const dstNorm = shifted.ensureNormalOverride();
           dstNorm[dp] = srcNorm[sp]!;
@@ -117,6 +118,7 @@ export default defineNode({
         }
       }
     }
+    shifted.copyPartNamesFrom(src);
 
     // 外周暗い輪郭線保護判定（preserveOutline=true 時のみ有効。false 時は既存と 0 バイト完全一致）
     const isProtectedOutline = (x: number, y: number, idx: number): boolean => {

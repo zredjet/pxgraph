@@ -24,6 +24,7 @@ import {
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { buildComparisonSheet, buildContactSheet, buildDiffSheet, type ComparisonRowEntry, type SheetTheme } from "../../contact";
+import { buildMcpExpressiveDiagnosticPngs } from "../../contact-expressive";
 import { makeGraphLoader, makeStyleLoader } from "../../loaders";
 import { encodePng } from "../../png";
 import { analyzeWorld, buildWorldLineupSheet } from "../../world";
@@ -149,6 +150,9 @@ export const CORE_MCP_TOOLS: readonly McpToolSpec[] = [
         },
         showValue: { type: "boolean", description: "明度グレースケール（VALUE）パネルを追加するか" },
         showAnchor: { type: "boolean", description: "canvas.anchor 十字印を重ねるか" },
+        showProvenance: { type: "boolean", description: "R1 表面解決の決定由来マップを追加返却するか" },
+        showProxy: { type: "boolean", description: "D1 draw.proxyRig 診断シートを追加返却するか" },
+        showFracture: { type: "boolean", description: "D2 vfx.fractureEngrave 破断進行シートを追加返却するか" },
         theme: {
           type: "string",
           enum: ["dark", "light", "both"],
@@ -165,17 +169,16 @@ export const CORE_MCP_TOOLS: readonly McpToolSpec[] = [
       const nodeId = typeof args.node === "string" && args.node.length > 0 ? args.node : undefined;
       const overrides = toOverridesMap(args.set);
       const clip = typeof args.clip === "string" && args.clip.length > 0 ? args.clip : undefined;
-      const direction = typeof args.direction === "string" && isDirection4(args.direction) ? args.direction : undefined;
+      if (args.direction !== undefined && (typeof args.direction !== "string" || !isDirection4(args.direction))) {
+        return errResult(`ERROR [E_CLI] px_render: 未対応の direction "${String(args.direction)}" です（指定可能: ${VALID_DIRECTIONS.join(", ")}）。`);
+      }
+      const direction = typeof args.direction === "string" ? args.direction : undefined;
       const variant = typeof args.variant === "string" && args.variant.length > 0 ? args.variant : undefined;
       const locale = typeof args.locale === "string" && args.locale.length > 0 ? args.locale : undefined;
-      const lookRaw = typeof args.look === "string" ? args.look : undefined;
-      let lookOverride: LookPreset | undefined;
-      if (lookRaw !== undefined) {
-        if (!isLookPreset(lookRaw)) {
-          return errResult(`ERROR [E_CLI] px_render: 未対応の look "${lookRaw}" です（指定可能: ${LOOK_PRESETS.join(", ")}）。`);
-        }
-        lookOverride = lookRaw;
+      if (args.look !== undefined && (typeof args.look !== "string" || !isLookPreset(args.look))) {
+        return errResult(`ERROR [E_CLI] px_render: 未対応の look "${String(args.look)}" です（指定可能: ${LOOK_PRESETS.join(", ")}）。`);
       }
+      const lookOverride: LookPreset | undefined = typeof args.look === "string" ? args.look : undefined;
       const showValue = Boolean(args.showValue);
       const showAnchor = Boolean(args.showAnchor);
       const themeOpt = args.theme === "light" || args.theme === "both" ? args.theme : "dark";
@@ -204,7 +207,8 @@ export const CORE_MCP_TOOLS: readonly McpToolSpec[] = [
         );
       }
 
-      const res = renderGraph(compiled.graph, nodeId);
+      const showProvenance = Boolean(args.showProvenance), showProxy = Boolean(args.showProxy), showFracture = Boolean(args.showFracture);
+      const res = renderGraph(compiled.graph, nodeId, showProxy || showFracture ? { captureAudits: true } : undefined);
       const sc = scoreRender(compiled.graph, res, compiled.issues);
       const baseName = stripExt(file);
       const themes: SheetTheme[] = themeOpt === "both" ? ["dark", "light"] : [themeOpt];
@@ -224,13 +228,11 @@ export const CORE_MCP_TOOLS: readonly McpToolSpec[] = [
           const fname = th === "dark" ? `${baseName}.contact.png` : `${baseName}.contact.light.png`;
           writeFileSync(join(outDir, fname), png);
         }
-        content.push({
-          type: "image",
-          mimeType: "image/png",
-          data: Buffer.from(png).toString("base64"),
-        });
+        content.push({ type: "image", mimeType: "image/png", data: Buffer.from(png).toString("base64") });
       }
-
+      for (const d of buildMcpExpressiveDiagnosticPngs(res, { showProvenance, showProxy, showFracture }, outDir, baseName)) {
+        content.push({ type: "image", mimeType: "image/png", data: Buffer.from(d.png).toString("base64") });
+      }
       content.push({
         type: "text",
         text: JSON.stringify(

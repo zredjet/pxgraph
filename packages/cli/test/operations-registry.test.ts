@@ -34,9 +34,9 @@ afterEach(() => {
 });
 
 describe("operations registries (CLI & MCP single source) & tri-review regressions", () => {
-  it("registers all 53 CLI commands + pixelize alias and dispatches --help / unknown suggestion", async () => {
-    expect(CLI_COMMANDS.length).toBe(53);
-    expect(CLI_COMMAND_NAMES.length).toBe(54);
+  it("registers all 54 CLI commands + pixelize alias and dispatches --help / unknown suggestion", async () => {
+    expect(CLI_COMMANDS.length).toBe(54);
+    expect(CLI_COMMAND_NAMES.length).toBe(55);
     expect(CLI_COMMAND_MAP.get("pixelize")).toBe(CLI_COMMAND_MAP.get("ingest"));
 
     const help = formatCliHelp();
@@ -71,9 +71,9 @@ describe("operations registries (CLI & MCP single source) & tri-review regressio
     }
   });
 
-  it("registers all 30 MCP tools in exact order and survives malformed JSON-RPC requests without crashing", () => {
-    expect(MCP_TOOLS.length).toBe(30);
-    expect(MCP_TOOL_MAP.size).toBe(30);
+  it("registers all 31 MCP tools in exact order and survives malformed JSON-RPC requests without crashing", () => {
+    expect(MCP_TOOLS.length).toBe(31);
+    expect(MCP_TOOL_MAP.size).toBe(31);
     expect(MCP_TOOLS.map((t) => t.name)).toEqual([...MCP_TOOL_ORDER]);
     expect(getMcpToolDefinitions().map((t) => t.name)).toEqual([...MCP_TOOL_ORDER]);
 

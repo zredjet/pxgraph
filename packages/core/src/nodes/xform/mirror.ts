@@ -50,6 +50,7 @@ export default defineNode({
       out.flags[dIdx] = from.flags[sIdx]!;
       out.emissiveMap[dIdx] = from.emissiveMap[sIdx]!;
       out.specularMap[dIdx] = from.specularMap[sIdx]!;
+      out.copySurfaceMetaFrom(from, sIdx, dIdx);
     };
 
     if (axis === "diag1" || axis === "diag2") {

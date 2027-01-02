@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "description": "R2 色面パレット LUT 段照明（endesga32 共有パレット × torch/moon/day ファミリ）＋ D3 接点作画（immersion 浸水・yielding 押し分け・scar 4ch 傷）の商業レベル見本シーン。",
+  "canvas": {
+    "size": [160, 112],
+    "frames": 4,
+    "fps": 8,
+    "loop": true
+  },
+  "tileSize": 16,
+  "background": "#181425",
+  "camera": { "x": 0, "y": 0 },
+  "parallax": {
+    "graph": "../parallax-horizon.px.json",
+    "variant": "twilight",
+    "y": 0,
+    "scrollSpeed": 0.5,
+    "repeatX": true
+  },
+  "tilesets": {
+    "water": { "graph": "../verification/water-tile.px.json", "mode": "single" },
+    "island": { "graph": "../cliff-island-autotile.px.json", "mode": "autotile47", "solid": true }
+  },
+  "tilemaps": [
+    {
+      "name": "marsh_water",
+      "offset": [0, 32],
+      "z": 0,
+      "legend": { "~": "water", ".": null },
+      "rows": [
+        "~~~~~~~~~~",
+        "~~~~~~~~~~",
+        "~~~~~~~~~~",
+        "~~~~~~~~~~",
+        "~~~~~~~~~~"
+      ]
+    },
+    {
+      "name": "marsh_bank",
+      "offset": [0, 32],
+      "z": 1,
+      "legend": { "#": "island", ".": null },
+      "rows": [
+        ".########.",
+        "##########",
+        "##########",
+        "..........",
+        ".........."
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "id": "valkyrie_wader",
+      "graph": "../valkyrie-surface-resolve.px.json",
+      "x": 46,
+      "y": 90,
+      "anchor": "bottom-center",
+      "z": 10
+    },
+    {
+      "id": "sentinel",
+      "graph": "../sentinel-proxy-turnaround.px.json",
+      "x": 112,
+      "y": 72,
+      "anchor": "bottom-center",
+      "z": 10
+    },
+    {
+      "id": "bush_cluster",
+      "graph": "./sanctum-mushroom-cluster.px.json",
+      "x": 112,
+      "y": 74,
+      "anchor": "bottom-center",
+      "z": 10
+    },
+    {
+      "id": "relic",
+      "graph": "../relic-fracture-shatter.px.json",
+      "x": 80,
+      "y": 54,
+      "anchor": "center",
+      "z": 12,
+      "castShadow": false
+    }
+  ],
+  "waterReflection": {
+    "y": 80,
+    "height": 32,
+    "waveAmp": 1.2,
+    "strength": 0.55
+  },
+  "lighting": {
+    "enabled": true,
+    "mode": "lut",
+    "preset": "midnight",
+    "castShadows": true,
+    "contactShadows": true,
+    "lut": {
+      "palette": "endesga32",
+      "bands": [0.16, 0.36, 0.56, 0.76, 0.92],
+      "wholeShiftMax": 12,
+      "familyHysteresis": 0.12,
+      "normalSplit": true,
+      "skyFamily": "moon",
+      "presetFamilies": { "midnight": "moon", "sunset": "torch", "day": "day" },
+      "families": {
+        "moon": { "tint": "#5a6988", "shadowColor": "#181425", "highlightColor": "#c0cbdc", "maxShift": 2 },
+        "torch": { "tint": "#feae34", "shadowColor": "#262b44", "highlightColor": "#fee761", "terminatorTint": "#e43b44", "maxShift": 3 },
+        "day": { "tint": "#ffffff", "shadowColor": "#3a4466", "highlightColor": "#ffffff", "maxShift": 2 }
+      },
+      "bounceProbe": {
+        "enabled": true,
+        "cellSize": 8,
+        "strength": 0.5,
+        "maxStepShift": 1,
+        "excludeParts": ["eye"]
+      },
+      "lockFinal": true
+    },
+    "lights": [
+      { "id": "relic_flame", "family": "torch", "x": 80, "y": 54, "z": 16, "radius": 52, "color": "#feae34", "intensity": 1.05, "flicker": 0.12 },
+      { "id": "moon_beam", "family": "moon", "x": 36, "y": 32, "z": 24, "radius": 88, "color": "#8b9bb4", "intensity": 1.0 }
+    ]
+  },
+  "couplings": [
+    {
+      "type": "immersion",
+      "id": "valkyrie_wade",
+      "entity": "valkyrie_wader",
+      "surfaceY": 80,
+      "depth": 10,
+      "meniscusColor": "#c0cbdc",
+      "submergeTint": "#262b44",
+      "refractAmp": 1.2,
+      "refractFreq": 0.9,
+      "rippleWidth": 2
+    },
+    {
+      "type": "yielding",
+      "id": "sentinel_push_fungi",
+      "actor": "sentinel",
+      "prop": "bush_cluster",
+      "splitYOffset": 0,
+      "pushPx": 2,
+      "stiffness": 0.4,
+      "frontTint": "#63c74d"
+    },
+    {
+      "type": "scar",
+      "id": "relic_scorch_ground",
+      "source": "sentinel",
+      "target": "tilemap",
+      "style": "scorch",
+      "radius": 6,
+      "depth": 0.85,
+      "emissive": "#feae34"
+    }
+  ]
+}

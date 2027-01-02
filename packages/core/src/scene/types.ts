@@ -8,6 +8,7 @@ import type { DitherMode, PixelBuffer } from "../render/buffer";
 import type { RenderResult } from "../render/engine";
 
 export type SceneLightingPreset = "day" | "sunset" | "twilight" | "midnight";
+export type SceneLightingMode = "rgb" | "lut";
 export type SceneAnchor = "bottom-center" | "top-left" | "center";
 export type SceneTilesetMode = "autotile47" | "autotile16" | "single";
 export const SCENE_WEATHER_MODES = ["rain", "snow", "fireflies", "petals", "embers", "dustMotes"] as const;
@@ -165,10 +166,131 @@ export interface CompiledSceneLight {
   softness?: number;
   /** Phase 24: 大気中の可視コーン光条ボリューム強度（0..1、既定 0）。 */
   volumetric?: number;
+  /** R2: パレット LUT 照明時の光源ファミリ名（例: "torch" / "moon" / "arcane"）。 */
+  family?: string;
+}
+
+export interface CompiledSceneLutFamily {
+  name: string;
+  tint?: Rgba;
+  shadowColor?: Rgba;
+  highlightColor?: Rgba;
+  terminatorTint?: Rgba;
+  maxShift: number;
+  /** 明示整数 LUT テーブル（[paletteIdx][bandIdx] -> outPaletteIdx）。省略時は OKLCH から決定論生成。 */
+  table?: readonly (readonly number[])[];
+}
+
+export interface CompiledSceneBounceProbe {
+  enabled: boolean;
+  cellSize: number;
+  strength: number;
+  maxStepShift: number;
+  excludeParts: readonly string[];
+}
+
+export interface CompiledSceneLutConfig {
+  /** 共有マスターパレット（プリセット名 / #rrggbb[] 2..255 色 / "auto"）。 */
+  palette: string | readonly string[];
+  bands: readonly number[];
+  wholeShiftMax: number;
+  familyHysteresis: number;
+  normalSplit: boolean;
+  skyFamily?: string;
+  presetFamilies?: Readonly<Record<string, string>>;
+  families: readonly CompiledSceneLutFamily[];
+  bounceProbe?: CompiledSceneBounceProbe;
+  /** true（既定）のとき後段ポスト FX 後にマスターパレット内へ再スナップし色数増を防ぐ。 */
+  lockFinal: boolean;
+}
+
+export interface ComposedSceneLutData {
+  palette: readonly Rgba[];
+  paletteHex: readonly string[];
+  families: readonly string[];
+  bands: readonly number[];
+  /** 幅=palette.length、高さ=families.length * bands.length の RGBA8888 LUT テクスチャ。 */
+  lutTexture: PixelBuffer;
+  /** フレームごとの索引画像（R=basePaletteIdx, G=resolvedFamilyIdx, B=resolvedBandIdx, A=255/0）。 */
+  indexedFrames: PixelBuffer[];
+}
+
+// D3: シーン接点作画＆相互干渉（couplings[]）
+export interface CompiledImmersionCoupling {
+  type: "immersion";
+  id: string;
+  entity: string;
+  surfaceY: SceneNumberTrack;
+  depth: number;
+  meniscusColor: Rgba;
+  submergeTint: Rgba;
+  refractAmp: number;
+  refractFreq: number;
+  rippleWidth: number;
+  seed: number;
+}
+
+export interface CompiledYieldingCoupling {
+  type: "yielding";
+  id: string;
+  actor: string;
+  prop: string;
+  splitYOffset: number;
+  pushPx: number;
+  stiffness: number;
+  frontTint?: Rgba;
+}
+
+export interface CompiledInterleaveCoupling {
+  type: "interleave";
+  id: string;
+  actorA: string;
+  actorB: string;
+  /** 部位指定列（例: ["boss.palm", "hero.torso", "boss.fingers", "hero.cape"]）。 */
+  order: readonly string[];
+  indentPx: number;
+  creaseShadow: boolean;
+  shadowColor: Rgba;
+}
+
+export type ScarCouplingStyle = "cut" | "scorch" | "wet" | "footprint";
+
+export interface CompiledScarCoupling {
+  type: "scar";
+  id: string;
+  source: string;
+  /** 対象エンティティ ID または "tilemap"。 */
+  target: string;
+  style: ScarCouplingStyle;
+  depth: number;
+  radius: number;
+  frames?: readonly [number, number];
+  socket?: string;
+  emissive?: Rgba;
+  seed: number;
+}
+
+export type CompiledSceneCoupling =
+  | CompiledImmersionCoupling
+  | CompiledYieldingCoupling
+  | CompiledInterleaveCoupling
+  | CompiledScarCoupling;
+
+export interface SceneCouplingAuditEntry {
+  id: string;
+  type: CompiledSceneCoupling["type"];
+  frame: number;
+  bbox: readonly [x: number, y: number, w: number, h: number];
+  affectedPixels: number;
+  beforeCrop: PixelBuffer;
+  afterCrop: PixelBuffer;
+  seamMaskCrop: PixelBuffer;
 }
 
 export interface CompiledSceneLighting {
   enabled: boolean;
+  mode?: SceneLightingMode;
+  lut?: CompiledSceneLutConfig;
   preset: SceneLightingPreset;
   ambient?: readonly [number, number, number];
   sunDir?: readonly [number, number, number];
@@ -279,6 +401,8 @@ export interface CompiledScene {
   grade?: CompiledSceneGrade;
   vignette?: CompiledSceneVignette;
   chromatic?: CompiledSceneChromatic;
+  /** D3: 複数アセット間の物理接点作画（immersion / yielding / interleave / scar）。 */
+  couplings?: readonly CompiledSceneCoupling[];
 }
 
 export interface SceneCompileResult {
@@ -354,6 +478,8 @@ export interface ComposeSceneOptions {
   paletteLockOverride?: string;
   /** 単一の不変レンダリングセッション内で派生法線/発光/光沢チャンネルを再利用するオプトインキャッシュ。 */
   channelCache?: SceneChannelCache;
+  /** D3: true にすると接点監査用クロップ（couplingAudits）を記録する（既定 false）。 */
+  captureCouplingAudits?: boolean;
 }
 
 export interface ComposedSceneResult {
@@ -364,6 +490,10 @@ export interface ComposedSceneResult {
   normalFrames: PixelBuffer[];
   emissiveFrames: PixelBuffer[];
   specularFrames: PixelBuffer[];
+  /** R2: lighting.mode === "lut" 時のパレット LUT テクスチャ＆索引フレーム列。 */
+  lutData?: ComposedSceneLutData;
+  /** D3: captureCouplingAudits 有効時の 4x 接点監査クロップ一覧。 */
+  couplingAudits?: readonly SceneCouplingAuditEntry[];
   resolvedTilemaps: ResolvedTilemapLayer[];
   resolvedEntities: ResolvedEntityPlacement[];
   /** 各フレームの評価済みカメラ座標 `[camX, camY]`（シェイク込み）。 */

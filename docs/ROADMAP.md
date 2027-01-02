@@ -515,3 +515,14 @@
 - **Phase 38（MZ 運用構造改善 #1〜#4）**: `reportDir` / `--report-dir` ＆ `noContact` / `--no-contact` による `img/` クリーン分離、汎用単体画像ターゲット `kind: "image"`、16:9 ワイド戦闘背景（1280×720+）誤警告抑止＆`screenWidth`/`screenHeight`、統合 `hd2dManifest`（キャッシュ＆部分ビルド安全マージ対応）。
 - **Phase 39（DSL・Lint・量産体験改善 #5〜#8）**: 式関数の静的検証（`W_EXPR_CLAMP_ORDER` / `W_EXPR_CLAMP_RANGE` / `W_EXPR_LERP_RANGE` / `W_EXPR_DIV_ZERO`）、`pattern.noise` の `threshold`＋`mask` 入力＆`L_LAYER_OCCLUDED` リント、`rpgmaker-sv-actor`/`image` の `variants`＋`nameTemplate`、`canvas.allowEdges`/`allowBottomEdge` ＆グラフ単位 `lintIgnore`。
 - **Phase 40（HD-2D 4ch 品質確認 #9）**: 4ch 並置＋2D 点光源ブルーム合成＋定量品質監査カードの確認シート `*.hd2d.contact.png`、および `analyzeHd2dChannels` / `critiqueRender`（`pxgraph critique --hd2d-channels`）の 4ch 異常検知（`W_HD2D_EMISSIVE_FLOOD` / `W_HD2D_EMISSIVE_LEAK` / `C_HD2D_FLAT_NORMAL`）。
+
+---
+
+## Phase 41 商業レベル表現力 6 大強化（R1〜R3＋D1〜D3・全 109 ノード・MCP 31 ツール・完了）
+
+- **R1 部位ローカル表面解決**: 遅延表面チャンネル（`partId`/`materialId`/`rampStep`/`surfaceU,V`/`featureId`/`provenance`/`partNames`）、トップレベル `surface`、`pxgraph.style.json` `resolveGrammar`、新ノード **`pixel.resolve`**（107 番目）、2 パス成分別時間軸ヒステリシス、`--show-provenance` 決定由来比較シート。
+- **R2 色面単位パレット LUT 段照明**: シーン `lighting.mode: "lut"`・`lighting.lut`（共有マスターパレット 2〜255 色、色面クラスタ一体移動、法線別ファミリ選択、ワールド空間 `bounceProbe`、`*.lut.png`/`*.indexed.png`/`*.lut.json`/`*.lut.contact.png`）およびゼロ依存ランタイム `@pxgraph/runtime` `PxLutLightingRenderer`（WebGL2 `texelFetch` + Canvas2D フォールバック）。
+- **R3 接触作画 × 操作中断遷移アクションリグ**: `drawings` / `contacts` / `clips.poses`（`use`/`contacts`/`cadence`/`impact`）/ `transitions`（`hubs`/`rules`/`carry`・`smearOnly` 自動生成）、CLI **`pxgraph transitions`**（全 54 コマンド）、MCP **`px_transitions`**（全 31 ツール）、ゼロ依存ランタイム `PxTransitionPlayer`。
+- **D1 多視点プロキシ＆2D チート逆算**: 新ノード **`draw.proxyRig`**（108 番目、`front`/`side`/`q34`/`back` 交差ハル＋2D チート残差逆算・逆投影レイマーチ穴ゼロ描画・3D 法線出力・`--show-proxy` 8 方向＆矛盾ヒートマップ診断シート）。
+- **D2 伏線破壊＆フォーメーション再編成**: 新ノード **`vfx.fractureEngrave`**（109 番目、フレーム 0 固定破片グラフ・彫り込み線＆発光亀裂・逆変換サンプリング穴ゼロ回転・1 対 1 フォーメーション配置・`--show-fracture` 5 段階診断シート）。
+- **D3 シーン接点作画＆相互干渉エンジン**: シーン `couplings[]`（`immersion` 浸水屈折＆メニスカス＋`fgMask` 保護、`yielding` 前後 2 コマンド Z 分割押し分け、`interleave` 部位交互合成＆接触影、`scar` タイルマップ/エンティティ 4ch 傷・`*.couplings.contact.png`）。

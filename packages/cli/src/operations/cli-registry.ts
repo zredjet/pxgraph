@@ -1,4 +1,4 @@
-// CLI サブコマンド単一レジストリ（全 53 コマンド＋別名 pixelize・HELP 生成・O(1) Map ディスパッチ）。
+// CLI サブコマンド単一レジストリ（全 54 コマンド＋別名 pixelize・HELP 生成・O(1) Map ディスパッチ）。
 
 import { cmdBuild } from "../build";
 import { cmdCiDiff } from "../cidiff";
@@ -37,6 +37,7 @@ import { cmdPresets } from "../presets";
 import { cmdPreview } from "../preview";
 import { cmdPrompt } from "../prompt";
 import { cmdExportRom } from "../rom";
+import { cmdTransitions } from "../transitions";
 import { cmdWardrobe } from "../wardrobe";
 import { cmdCheckWorld } from "../world";
 import { defineCliCommand, type CliCommandSpec } from "./define";
@@ -69,6 +70,9 @@ const RENDER_OPTIONS_HELP = `render オプション:
   --all-looks              原画・FC・GB・SNES・HD-2D の 5 時代比較シートを生成する
   --split-slots            トップレベル slots 定義を部位別 PNG・JSON・スロット比較シートへ分割書き出しする
   --show-sockets           ソケット・ヒットボックス確認シート（*.sockets.contact.png）と *.sockets.json を出力する
+  --show-provenance        表面解決（surface / pixel.resolve）の決定由来確認シート（*.provenance.contact.png）を出力する
+  --show-proxy             draw.proxyRig の 8 方向ターンテーブル＆矛盾ヒートマップ診断シート（*.proxy.contact.png）を出力する
+  --show-fracture          vfx.fractureEngrave の破片 ID マップ＆5 段階進行シート（*.fracture.contact.png）を出力する
   --check-a11y             色覚多様性（P/D/T 型＋明度対比）確認シート（*.a11y.contact.png）と視認性統計を出力する
   --locale <lang>          多言語 UI グラフのロケールを選択して描画する（例: --locale en）
   --locale-file <json>     外部ロケール辞書 JSON（{ "ja": {...}, "en": {...} } または単一辞書）を読み込む
@@ -399,9 +403,17 @@ export const CLI_COMMANDS: readonly CliCommandSpec[] = [
     run: cmdCiDiff,
   }),
   defineCliCommand({
+    name: "transitions",
+    usages: [
+      "pxgraph transitions <file.px.json> [--out <dir>] [--top 12] [--variant <v>] [--direction <d>] [--style <f>] [--look <p>] [--strict] [--json]",
+    ],
+    summary: "全クリップ中断遷移のシルエット・重心・ソケット跳躍コストを監査し、比較シート・ハブ/スメアアトラス・ランタイム遷移マニフェストを出力する。",
+    run: cmdTransitions,
+  }),
+  defineCliCommand({
     name: "mcp",
     usages: ["pxgraph mcp"],
-    summary: "AI エージェント向けネイティブ Stdio JSON-RPC 2.0 MCP v5 サーバー（全 30 ツール＋3 リソース）を起動する。",
+    summary: "AI エージェント向けネイティブ Stdio JSON-RPC 2.0 MCP v5 サーバー（全 31 ツール＋3 リソース）を起動する。",
     run: () => cmdMcp(),
   }),
 ];

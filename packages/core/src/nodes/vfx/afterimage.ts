@@ -4,6 +4,7 @@ import { defineNode, p } from "../define";
 
 export default defineNode({
   type: "vfx.afterimage",
+  temporal: true,
   summary:
     "過去フレーム（frame - 1, frame - 2...）からマルチフレーム残像を生成して現在フレームの背後に重ねる。ループアニメでは先頭フレームも末尾フレームから滑らかに残像がつながる",
   inputs: {
